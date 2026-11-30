@@ -606,12 +606,12 @@ public class MainActivity extends Base {
         float room = Ui.px(this, getResources().getConfiguration().screenWidthDp - 32f - 12 - 10 - 26)
                 - label.getPaint().measureText("ГРАФІК") * 1.09f;
         if (words.measureText(line) <= room) {
-            // the tick stays at the time it confirms, at the right edge
-            row.addView(new View(this), weight());
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            tl.leftMargin = Ui.dp(this, 10);
-            row.addView(time, tl);
+            // the tick stays at the time it confirms, at the right edge; the box gives the time an exact budget
+            android.widget.FrameLayout right = new android.widget.FrameLayout(this);
+            right.addView(time, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
+            LinearLayout.LayoutParams tl = weight(); tl.leftMargin = Ui.dp(this, 10);
+            row.addView(right, tl);
             return row;
         }
         // a narrow screen or large text: the time under the word, whole

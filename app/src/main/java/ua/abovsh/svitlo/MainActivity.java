@@ -504,9 +504,10 @@ public class MainActivity extends Base {
         String today = Logic.day(d, p.group, base);
         String next = Logic.day(d, p.group, tomorrow);
         // one button for the picture of both days, on the first day that has a schedule
-        LocalDate shared = today != null ? base : next != null ? tomorrow : null;
-        String what = today != null && next != null ? "Поділитися графіком на сьогодні й завтра"
-                : today != null ? "Поділитися графіком на сьогодні" : "Поділитися графіком на завтра";
+        LocalDate shared = null;
+        if (today != null) shared = base;
+        else if (next != null) shared = tomorrow;
+        String what = shareLabel(today != null, next != null);
         day(card, p, base, "Сьогодні", today, cur, nowRel, base.equals(shared) ? what : null);
         LinearLayout.LayoutParams line = fill(); line.height = Ui.dp(this, 1); line.topMargin = Ui.dp(this, 2);
         View divider = divider();
@@ -516,6 +517,13 @@ public class MainActivity extends Base {
         day(card, p, tomorrow, "Завтра, " + tomorrow.getDayOfMonth() + "." + tomorrow.getMonthValue(),
                 next, -1, -1, tomorrow.equals(shared) ? what : null);
         return card;
+    }
+
+    /** What the one share button sends: the days that have a schedule. */
+    private static String shareLabel(boolean today, boolean tomorrow) {
+        String days = "завтра";
+        if (today) days = tomorrow ? "сьогодні й завтра" : "сьогодні";
+        return "Поділитися графіком на " + days;
     }
 
     private static boolean emergency(Logic.Data d) {

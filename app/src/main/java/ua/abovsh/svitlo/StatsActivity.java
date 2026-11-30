@@ -18,6 +18,7 @@ public class StatsActivity extends Base {
     private static final int WEEK_DP = 80;
     private static final int MONTH_DP = 48;
     private static final int CHANGE_DP = 88;
+    private float changePx;
 
     @Override
     protected void onCreate(Bundle state) { super.onCreate(state); place = Prefs.current(this); }
@@ -55,8 +56,40 @@ public class StatsActivity extends Base {
         box.setPadding(Ui.dp(this, 4), Ui.dp(this, 7), Ui.dp(this, 4), Ui.dp(this, 5));
         box.setBackground(Ui.card(this, pal, 0));
         if (!tableStacked()) box.addView(columns(), fill());
+        List<String> changes = new java.util.ArrayList<>();
+        for (Logic.Place p : places) changes.add(Logic.changeWords(change(p)));
+        changePx = changeSize(changes);
         for (Logic.Place p : places) box.addView(row(p), fill());
         return box;
+    }
+
+    /** The change of the last complete week against the one before, in minutes of power a day. */
+    private int change(Logic.Place p) {
+        return Logic.weekChange(Logic.fourWeeks(Prefs.history(this, p.id), Logic.today(Sync.now())));
+    }
+
+    /**
+     * One size for the whole «зміна» column: the widest value of all places fits one line, so a
+     * value never breaks after its hours and the rows keep the same size.
+     */
+    private float changeSize(List<String> words) {
+        float room = tableStacked()
+                ? (getResources().getConfiguration().screenWidthDp - 32f - 8 - 18) / 3f - 6
+                : (float) CHANGE_DP;
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(Ui.heavy(this));
+        float size = Ui.compactSp(this, 13f, 1.1f);
+        float least = Ui.px(this, 9f);
+        float step = Ui.px(this, .25f);
+        while (size > least && widest(words, paint, size) > Ui.px(this, room)) size -= step;
+        return size;
+    }
+
+    private static float widest(List<String> words, android.graphics.Paint paint, float size) {
+        paint.setTextSize(size);
+        float most = 0;
+        for (String w : words) most = Math.max(most, paint.measureText(w));
+        return most;
     }
 
     private LinearLayout.LayoutParams cell(int dp) {
@@ -96,9 +129,11 @@ public class StatsActivity extends Base {
         boolean chosen = p.id.equals(place);
         View name = rowName(p);
         View weekBox = weekCell(week);
-        FitText monthText = new FitText(this, 15, 13, 1, Ui.bold(this), pal.muted).compact(1.1f);
+        FitText monthText = new FitText(this, 15, 10, 1, Ui.bold(this), pal.muted).compact(1.1f);
         monthText.setText(percent(month));
-        FitText changeText = new FitText(this, 13, 12, 2, Ui.heavy(this), changeInk(change)).compact(1.1f);
+        TextView changeText = Ui.text(this, 13, Ui.heavy(this), changeInk(change));
+        changeText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, changePx);
+        changeText.setSingleLine(true);
         changeText.setText(Logic.changeWords(change));
         changeText.setGravity(android.view.Gravity.END);
         LinearLayout r = tableStacked() ? Ui.column(this) : Ui.row(this);
@@ -132,7 +167,7 @@ public class StatsActivity extends Base {
     }
 
     private static String percent(int share) {
-        return share < 0 ? "—" : share + " %";
+        return share < 0 ? "—" : share + "\u00A0%";  // the number never breaks away from its sign
     }
 
     private static String spoken(int share) {
@@ -161,7 +196,7 @@ public class StatsActivity extends Base {
     private View weekCell(int week) {
         LinearLayout box = Ui.column(this);
         box.setPadding(0, 0, Ui.dp(this, 12), 0);
-        FitText text = new FitText(this, 16, 14, 1, Ui.heavy(this), pal.onText).compact(1.1f);
+        FitText text = new FitText(this, 16, 10, 1, Ui.heavy(this), pal.onText).compact(1.1f);
         text.setText(percent(week));
         box.addView(text, fill());
         if (week < 0) return box;

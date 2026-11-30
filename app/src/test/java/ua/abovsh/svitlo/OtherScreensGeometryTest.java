@@ -111,7 +111,8 @@ public class OtherScreensGeometryTest {
     }
 
     @Test
-    public void statisticsWeekAndFourWeeksFit() {
+    public void statisticsWeekAndFourWeeksFit() throws Exception {
+        completeWeeks();
         try (var activity = Robolectric.buildActivity(StatsActivity.class).setup()) {
             View root = layoutScreen(activity.get());
             text(root, "Статистика");
@@ -243,8 +244,36 @@ public class OtherScreensGeometryTest {
         }
     }
 
+    /**
+     * The screen fixture's history has possible outages, so «зміна» showed only «—» and a wrapped
+     * «↓ 2 год 26 хв» went unnoticed (1.12.0-rc.1). Two places get complete weeks with real changes,
+     * one with two-digit hours.
+     */
+    private void completeWeeks() throws Exception {
+        LocalDate today = Logic.today(Sync.now());
+        int[][] last = {{35, 35, 35, 35, 35, 35, 36}, {14, 14, 14, 14, 15, 15, 15}};
+        var history = context.getSharedPreferences("history", 0).edit();
+        for (int p = 0; p < last.length; p++) {
+            org.json.JSONObject days = new org.json.JSONObject();
+            for (int back = 28; back >= 1; back--) {
+                int on = back <= 7 ? last[p][7 - back] : 40;
+                days.put(today.minusDays(back).toString(), "1".repeat(on) + "0".repeat(48 - on));
+            }
+            history.putString("p" + (p + 1), days.toString());
+        }
+        history.commit();
+    }
+
     private void inspectStatistics(String name, View root) {
         inspect(name, root);
+        // a value of the places table is one line: a number never breaks away from its unit
+        List<TextView> values = ViewGeometry.visible(root, TextView.class, v -> v.getText().toString().startsWith("↓ ")
+                || v.getText().toString().startsWith("↑ ") || v.getText().toString().endsWith("%"));
+        assertTrue(profile + " " + name + " the table shows real changes, not only «—»",
+                values.stream().filter(v -> v.getText().toString().startsWith("↓ ")).count() >= 2);
+        for (TextView v : values) {
+            assertEquals(profile + " " + name + " value on one line: " + v.getText(), 1, v.getLineCount());
+        }
         HorizontalScrollView scroll = ViewGeometry.one(root, HorizontalScrollView.class, v -> true, profile);
         int viewport = scroll.getWidth() - scroll.getPaddingLeft() - scroll.getPaddingRight();
         int scrollPx = scroll.getChildAt(0).getWidth() - viewport;

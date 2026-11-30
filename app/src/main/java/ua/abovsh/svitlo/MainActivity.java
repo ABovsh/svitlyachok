@@ -273,38 +273,44 @@ public class MainActivity extends Base {
         body.removeAllViews();
         Logic.Release update = Updates.offered(this);
         if (update != null) body.addView(updateCard(update), gap(8));
-        // the notice of the chosen place's region only, right under the places: one group with them
-        View notice = Notices.strip(this, d, p.region);
-        boolean many = places.size() > 1;
-        View group = null;
-        if (many) {
-            group = tiles(places, p, base, now);
-            body.addView(group, gap(notice == null ? 16 : 6));
-        }
-        if (notice != null) { body.addView(notice, gap(10)); group = notice; }
-        if (group != null) body.spring(group, false, notice == null ? 16 : 10, 21);
+        placesGroup(places, p, d, base, now);
         // no schedule of today: the card of the state would only repeat the grid below it
         if (!Logic.waitingForToday(d, p.group, base)) {
             View hero = hero(p, d, tl, base, now);
             body.addView(hero, gap(6));
-            body.spring(hero, false, 6, 20);
+            body.spring(hero, false, 6f, 20f);
         }
         View stale = stale(p, d, now);
         if (stale != null) body.addView(stale, gap(8));
         body.addView(scheduleHeading(p, d, now), gap(7));
-        View schedule = schedule(p, d, base, cur, nowRel);
+        View schedule = schedule(p, d, base, nowRel);
         body.addView(schedule, gap(8));
-        body.spring(schedule, false, 8, 20);
+        body.spring(schedule, false, 8f, 20f);
         body.addView(actions(p), gap(6));
         View blocked = blockedReminders(p); if (blocked != null) body.addView(blocked, gap(6));
         body.addView(footer(p), fill());
-        body.spring(body.getChildAt(0), true, 0, 5);  // under the header, before the first section
+        body.spring(body.getChildAt(0), true, 0f, 5f);  // under the header, before the first section
 
         // always offered, also beside an existing widget: this is where the other size is added
         boolean offer = android.appwidget.AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported();
         addWidget.setVisibility(offer ? View.VISIBLE : View.GONE);
         addWidget.setContentDescription("Додати віджет «" + p.name + "» на головний екран");
         if (openList != null) openList.run();
+    }
+
+    /** The places and the notice of the chosen place's region right under them: one group, then air. */
+    private void placesGroup(List<Logic.Place> places, Logic.Place p, Logic.Data d, LocalDate base, long now) {
+        View notice = Notices.strip(this, d, p.region);
+        View group = null;
+        if (places.size() > 1) {
+            group = tiles(places, p, base, now);
+            body.addView(group, gap(notice == null ? 16 : 6));
+        }
+        if (notice != null) {
+            body.addView(notice, gap(10));
+            group = notice;
+        }
+        if (group != null) body.spring(group, false, notice == null ? 16f : 10f, 21f);
     }
 
     /** A newer version on GitHub: what it is, and two ways on. The user decides; "later" hides it. */
@@ -492,7 +498,7 @@ public class MainActivity extends Base {
         return t;
     }
 
-    private View schedule(Logic.Place p, Logic.Data d, LocalDate base, int cur, float nowRel) {
+    private View schedule(Logic.Place p, Logic.Data d, LocalDate base, float nowRel) {
         LinearLayout card = Ui.column(this);
         card.setPadding(Ui.dp(this, 11), Ui.dp(this, 2), Ui.dp(this, 11), Ui.dp(this, 3));
         android.graphics.drawable.Drawable bg = Ui.card(this, pal, 0);
@@ -508,14 +514,14 @@ public class MainActivity extends Base {
         if (today != null) shared = base;
         else if (next != null) shared = tomorrow;
         String what = shareLabel(today != null, next != null);
-        day(card, p, base, "Сьогодні", today, cur, nowRel, base.equals(shared) ? what : null);
+        day(card, p, base, "Сьогодні", today, nowRel, base.equals(shared) ? what : null);
         LinearLayout.LayoutParams line = fill(); line.height = Ui.dp(this, 1); line.topMargin = Ui.dp(this, 2);
         View divider = divider();
         card.addView(divider, line);
-        body.spring(divider, true, 2, 12);
-        body.spring(divider, false, 0, 10);
+        body.spring(divider, true, 2f, 12f);
+        body.spring(divider, false, 0f, 10f);
         day(card, p, tomorrow, "Завтра, " + tomorrow.getDayOfMonth() + "." + tomorrow.getMonthValue(),
-                next, -1, -1, tomorrow.equals(shared) ? what : null);
+                next, -1, tomorrow.equals(shared) ? what : null);
         return card;
     }
 
@@ -549,9 +555,9 @@ public class MainActivity extends Base {
     }
 
     /** One section: the day and how much light it has, its bar, the times of its changes. */
-    private void day(LinearLayout card, Logic.Place p, LocalDate date, String title, String slots, int cur, float nowRel,
+    private void day(LinearLayout card, Logic.Place p, LocalDate date, String title, String slots, float nowRel,
                      String share) {
-        boolean tomorrow = cur < 0;
+        boolean tomorrow = nowRel < 0;  // only today has a "now" on its bar
         String noSchedule = tomorrow ? "графік ще не опубліковано" : "";
         ImageView button = null;
         if (slots != null && share != null) {

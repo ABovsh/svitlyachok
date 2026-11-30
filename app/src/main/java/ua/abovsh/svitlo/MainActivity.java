@@ -35,7 +35,7 @@ public class MainActivity extends Base {
     private TextView sub;
     private String shown = "";
     private View addWidget;
-    private LinearLayout body;
+    private SpacedColumn body;
     private Runnable openList;  // follows a new schedule while a list of a day is open
     private boolean loading;
     private final List<Runnable> clockUpdates = new ArrayList<>();
@@ -55,7 +55,7 @@ public class MainActivity extends Base {
         // the APK an older version downloaded: also when the update came without MY_PACKAGE_REPLACED
         // reaching the app (it was force-stopped), the first opening removes it
         Updates.forgetDownload(this);
-        body = Ui.column(this);
+        body = new SpacedColumn(this);
         page.addView(body, fill());
         pullToRefresh();
         Sync.ensureChannels(this);
@@ -273,20 +273,32 @@ public class MainActivity extends Base {
         body.removeAllViews();
         Logic.Release update = Updates.offered(this);
         if (update != null) body.addView(updateCard(update), gap(8));
-        // the notice of the chosen place's region only, right under the places
+        // the notice of the chosen place's region only, right under the places: one group with them
         View notice = Notices.strip(this, d, p.region);
         boolean many = places.size() > 1;
-        if (many) body.addView(tiles(places, p, base, now), gap(notice == null ? 16 : 10));
-        if (notice != null) body.addView(notice, gap(10));
+        View group = null;
+        if (many) {
+            group = tiles(places, p, base, now);
+            body.addView(group, gap(notice == null ? 16 : 6));
+        }
+        if (notice != null) { body.addView(notice, gap(10)); group = notice; }
+        if (group != null) body.spring(group, false, notice == null ? 16 : 10, 21);
         // no schedule of today: the card of the state would only repeat the grid below it
-        if (!Logic.waitingForToday(d, p.group, base)) body.addView(hero(p, d, tl, base, now), gap(6));
+        if (!Logic.waitingForToday(d, p.group, base)) {
+            View hero = hero(p, d, tl, base, now);
+            body.addView(hero, gap(6));
+            body.spring(hero, false, 6, 20);
+        }
         View stale = stale(p, d, now);
         if (stale != null) body.addView(stale, gap(8));
-        body.addView(schedule(p, d, base, cur, nowRel), gap(8));
-        View checked = checked(p, d, now); if (checked != null) body.addView(checked, gap(4));
+        body.addView(scheduleHeading(p, d, now), gap(7));
+        View schedule = schedule(p, d, base, cur, nowRel);
+        body.addView(schedule, gap(8));
+        body.spring(schedule, false, 8, 20);
         body.addView(actions(p), gap(6));
         View blocked = blockedReminders(p); if (blocked != null) body.addView(blocked, gap(6));
         body.addView(footer(p), fill());
+        body.spring(body.getChildAt(0), true, 0, 5);  // under the header, before the first section
 
         // always offered, also beside an existing widget: this is where the other size is added
         boolean offer = android.appwidget.AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported();
@@ -488,12 +500,21 @@ public class MainActivity extends Base {
         if (emergency(d) && bg instanceof android.graphics.drawable.GradientDrawable g) g.setStroke(Ui.dp(this, 1.5f), Ui.fade(pal.off, .75f));
         card.setBackground(bg);
         card.setOnClickListener(v -> tips.hide());  // a touch beside the bars takes the hint away
-        day(card, p, base, "Сьогодні", Logic.day(d, p.group, base), cur, nowRel);
-        LinearLayout.LayoutParams line = fill(); line.height = Ui.dp(this, 1); line.topMargin = Ui.dp(this, 2);
-        card.addView(divider(), line);
         LocalDate tomorrow = base.plusDays(1);
+        String today = Logic.day(d, p.group, base);
+        String next = Logic.day(d, p.group, tomorrow);
+        // one button for the picture of both days, on the first day that has a schedule
+        LocalDate shared = today != null ? base : next != null ? tomorrow : null;
+        String what = today != null && next != null ? "Поділитися графіком на сьогодні й завтра"
+                : today != null ? "Поділитися графіком на сьогодні" : "Поділитися графіком на завтра";
+        day(card, p, base, "Сьогодні", today, cur, nowRel, base.equals(shared) ? what : null);
+        LinearLayout.LayoutParams line = fill(); line.height = Ui.dp(this, 1); line.topMargin = Ui.dp(this, 2);
+        View divider = divider();
+        card.addView(divider, line);
+        body.spring(divider, true, 2, 12);
+        body.spring(divider, false, 0, 10);
         day(card, p, tomorrow, "Завтра, " + tomorrow.getDayOfMonth() + "." + tomorrow.getMonthValue(),
-                Logic.day(d, p.group, tomorrow), -1, -1);
+                next, -1, -1, tomorrow.equals(shared) ? what : null);
         return card;
     }
 
@@ -520,16 +541,17 @@ public class MainActivity extends Base {
     }
 
     /** One section: the day and how much light it has, its bar, the times of its changes. */
-    private void day(LinearLayout card, Logic.Place p, LocalDate date, String title, String slots, int cur, float nowRel) {
+    private void day(LinearLayout card, Logic.Place p, LocalDate date, String title, String slots, int cur, float nowRel,
+                     String share) {
         boolean tomorrow = cur < 0;
         String noSchedule = tomorrow ? "графік ще не опубліковано" : "";
-        ImageView share = null;
-        if (slots != null) {
-            share = iconButton(R.drawable.ic_share, "Поділитися графіком: " + title, v -> Share.send(this, p, date));
-            share.setBackground(null);
+        ImageView button = null;
+        if (slots != null && share != null) {
+            button = iconButton(R.drawable.ic_share, share, v -> Share.send(this, p, date));
+            button.setBackground(null);
         }
         DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots)
-                : java.util.Collections.singletonList(noSchedule), slots != null ? pal.onText : pal.muted, share);
+                : java.util.Collections.singletonList(noSchedule), slots != null ? pal.onText : pal.muted, button);
         if (slots == null) head.setContentDescription(Logic.describe(title, null));
         else intervals(head, p, date);
         android.widget.FrameLayout section = new android.widget.FrameLayout(this);
@@ -558,17 +580,46 @@ public class MainActivity extends Base {
         return Logic.missingSchedule(Store.data(this, p.region), p.group, Logic.today(Sync.now()));
     }
 
-    /** Right under the bars: when the schedule was published and when it was checked. */
-    private View checked(Logic.Place p, Logic.Data d, long now) {
+    /**
+     * «ГРАФІК» over the card of both days, and beside it when the schedule was published and checked:
+     * one time for both days, as the source publishes them together. A line too long for the row goes under.
+     */
+    private View scheduleHeading(Logic.Place p, Logic.Data d, long now) {
+        TextView label = Ui.text(this, 13, Ui.heavy(this), pal.muted);
+        label.setText("ГРАФІК");
+        label.setLetterSpacing(0.09f);
+        label.setIncludeFontPadding(false);
+        if (Build.VERSION.SDK_INT >= 28) label.setAccessibilityHeading(true);
         String line = Logic.checkedLine(Store.checkedAt(this, p.region), d != null ? d.updated : 0, now);
-        if (line.isEmpty()) return null;
-        FitText t = new FitText(this, 13, 12.5f, 1, Ui.body(this), pal.muted).compact(1.1f);
-        t.setText(line);
-        t.setLineSpacing(0, 1.1f);
-        t.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
-        t.setCompoundDrawablesRelative(Ui.toned(this, R.drawable.ic_check, pal.onText, pal.soft(Logic.ON), 20, 12), null, null, null);
-        t.setCompoundDrawablePadding(Ui.dp(this, 6));
-        return t;
+        LinearLayout row = Ui.row(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        row.setMinimumHeight(Ui.dp(this, 20));
+        row.addView(label);
+        if (line.isEmpty()) return row;
+        FitText time = new FitText(this, 13, 12, 1, Ui.body(this), pal.muted).compact(1.1f);
+        time.setText(line);
+        time.setCompoundDrawablesRelative(Ui.toned(this, R.drawable.ic_check, pal.onText, pal.soft(Logic.ON), 20, 12), null, null, null);
+        time.setCompoundDrawablePadding(Ui.dp(this, 6));
+        android.graphics.Paint words = new android.graphics.Paint(time.getPaint());
+        words.setTextSize(Ui.compactSp(this, 12, 1.1f));
+        float room = Ui.px(this, getResources().getConfiguration().screenWidthDp - 32f - 12 - 10 - 26)
+                - label.getPaint().measureText("ГРАФІК") * 1.09f;
+        if (words.measureText(line) <= room) {
+            // the tick stays at the time it confirms, at the right edge
+            row.addView(new View(this), weight());
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            tl.leftMargin = Ui.dp(this, 10);
+            row.addView(time, tl);
+            return row;
+        }
+        // a narrow screen or large text: the time under the word, whole
+        LinearLayout column = Ui.column(this);
+        column.addView(row, fill());
+        time.setPadding(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), 0);
+        column.addView(time, fill());
+        return column;
     }
 
     /**

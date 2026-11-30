@@ -2541,9 +2541,10 @@ public final class Logic {
     /** One line under the card: when the schedule was checked and, when known, published. */
     public static String checkedLine(long checked, long updated, long now) {
         if (checked <= 0) return "";
-        if (updated <= 0) return "Графік перевірено: " + hm(checked);
+        // it stands beside «ГРАФІК»: the line starts with the time itself
+        if (updated <= 0) return "перевірено " + hm(checked);
         String day = dayDiff(updated, now) == 0 ? "" : dayWord(updated, now) + " ";
-        return "Графік оновлено: " + day + hm(updated) + " · перевірено: " + hm(checked);
+        return "оновлено " + day + hm(updated) + " · перевірено " + hm(checked);
     }
 
     /** The button of the help on a power cut the schedule does not show. */

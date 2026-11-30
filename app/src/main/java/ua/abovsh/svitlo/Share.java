@@ -18,7 +18,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * "Поділитися": one day of a place as a picture, for a messenger the person picks. The picture
+ * "Поділитися": the schedule of a place as a picture, for a messenger the person picks: the day and,
+ * once it is published, the next one. The picture
  * names the region and queue, not the place, and says where to get the app: no text goes with it.
  * The app sends nothing itself: the picture goes through Android's own share sheet.
  */
@@ -59,7 +60,7 @@ final class Share {
     }
 
     /**
-     * One day of one place on a picture 1080 px wide, as compact as the main screen: the queue and its
+     * A day of one place, and the next one when published, on a picture 1080 px wide, as compact as the main screen: the queue and its
      * region on one line, the day and its light, the grid, its outages on a tray as tall as they need, and a footer.
      */
     static Bitmap draw(Context c, Logic.Place p, LocalDate day, long now) {
@@ -104,6 +105,13 @@ final class Share {
         int cur = today ? Logic.index(day, now) : -1;
         float nowRel = today ? cur + (Logic.z(now).getMinute() % 30) / 30f : -1;
         y = sh.day(Character.toUpperCase(date.charAt(0)) + date.substring(1), Logic.day(d, p.group, day), cur, nowRel, y + 10 * s);
+        // the next day on the same picture once it is published: neighbours plan both at once
+        LocalDate next = day.plusDays(1);
+        String nextSlots = Logic.day(d, p.group, next);
+        if (nextSlots != null) {
+            String nextDate = Ui.date(next);
+            y = sh.day(Character.toUpperCase(nextDate.charAt(0)) + nextDate.substring(1), nextSlots, -1, -1, y + 16 * s);
+        }
         y = sh.footer(y + 10 * s);
         if (today && !stampAbove) {  // a long region name took the room beside the queue
             Paint ink = sh.text(Ui.bold(c), 12, pal.muted);

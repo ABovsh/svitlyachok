@@ -77,6 +77,31 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
     }
 
     @Test
+    public void onePictureCarriesTomorrowWhenItIsPublished() throws Exception {
+        Logic.Place place = place("p1", "Музей");
+        String outages = "0011".repeat(12);
+        for (boolean dark : THEMES) {
+            Context sized = profile(360, dark);
+            var prefs = sized.getSharedPreferences(FEED, Context.MODE_PRIVATE);
+            prefs.edit().putString(STORED_FEED, feed(DAY, outages)).apply();
+            Bitmap today = Share.draw(sized, place, DAY, NOW);
+            prefs.edit().putString(STORED_FEED, new org.json.JSONObject(feed(DAY, outages)).put("days",
+                    new org.json.JSONObject().put(DAY.toString(), new org.json.JSONObject().put("1.1", outages))
+                            .put(DAY.plusDays(1).toString(), new org.json.JSONObject().put("1.1", outages))).toString()).apply();
+            Bitmap both = Share.draw(sized, place, DAY, NOW);
+            try {
+                assertEquals(today.getWidth(), both.getWidth());
+                // the second day brings its title, grid and tray of outages
+                assertTrue("tomorrow is on the same picture: " + today.getHeight() + " → " + both.getHeight(),
+                        both.getHeight() > today.getHeight() + 400);
+            } finally {
+                today.recycle();
+                both.recycle();
+            }
+        }
+    }
+
+    @Test
     public void pictureGrowsForTwentyFourOutagesAndKeepsTheFooter() throws Exception {
         String slots = "31".repeat(24);
         assertEquals(24, Logic.outages(slots, -1).size());

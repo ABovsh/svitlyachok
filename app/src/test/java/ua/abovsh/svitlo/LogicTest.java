@@ -2059,11 +2059,12 @@ public class LogicTest {
     }
 
     @Test
-    public void theFooterSaysWhenCheckedAndPublishedInOneLine() {
-        assertEquals("Графік оновлено: 12:00 · перевірено: 13:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 5)));
-        assertEquals("Графік перевірено: 13:00", Logic.checkedLine(at(13, 0), 0, at(13, 5)));
+    public void theScheduleHeaderSaysWhenCheckedAndPublishedInOneLine() {
+        // beside «ГРАФІК»: the word is already there, so the line starts with the time itself
+        assertEquals("оновлено 12:00 · перевірено 13:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 5)));
+        assertEquals("перевірено 13:00", Logic.checkedLine(at(13, 0), 0, at(13, 5)));
         assertEquals("", Logic.checkedLine(0, 0, at(13, 5)));
-        assertEquals("Графік оновлено: вчора 22:00 · перевірено: 13:00", Logic.checkedLine(at(13, 0), at(-2, 0), at(13, 5)));
+        assertEquals("оновлено вчора 22:00 · перевірено 13:00", Logic.checkedLine(at(13, 0), at(-2, 0), at(13, 5)));
     }
 
     @Test
@@ -2197,8 +2198,8 @@ public class LogicTest {
     }
 
     @Test public void publishedTimePrecedesTheSeparateCheckTime() {
-        assertEquals("Графік оновлено: 12:00 · перевірено: 13:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 0)));
-        assertEquals("Графік перевірено: 13:00", Logic.checkedLine(at(13, 0), 0, at(13, 0)));
+        assertEquals("оновлено 12:00 · перевірено 13:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 0)));
+        assertEquals("перевірено 13:00", Logic.checkedLine(at(13, 0), 0, at(13, 0)));
     }
 
     @Test public void helpLinkNamesTheSelectedRegion() {

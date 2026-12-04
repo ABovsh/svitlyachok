@@ -270,7 +270,7 @@ cd svitlyachok
 Чернівціобленерго.
 
 Для Прикарпаття застосунок запитує графік в обленерго, а якщо воно не відповідає, графік на сьогодні береться з відкритого архіву. Графіки Чернівецької області проєкт [svitlyachok-data](https://github.com/ABovsh/svitlyachok-data) збирає із сайту Чернівціобленерго й публікує на GitHub. Інші графіки беруться з відкритих архівів на GitHub, які збирають їх із сайтів обленерго:
-[Baskerville42/outage-data-ua](https://github.com/Baskerville42/outage-data-ua),
+[uapowerguardkit/outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua),
 [yaroslav2901/OE_OUTAGE_DATA](https://github.com/yaroslav2901/OE_OUTAGE_DATA),
 [olnet93/gpv-voe-vinnytsia](https://github.com/olnet93/gpv-voe-vinnytsia),
 [vn-progr/gpv-voe-vinnytsia](https://github.com/vn-progr/gpv-voe-vinnytsia) і

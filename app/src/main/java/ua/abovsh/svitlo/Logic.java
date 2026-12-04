@@ -84,7 +84,7 @@ public final class Logic {
         }
     }
 
-    private static final String B42 = "https://raw.githubusercontent.com/Baskerville42/outage-data-ua/main/data/";
+    private static final String B42 = "https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/";
     private static final String Y29 = "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/";
 
     /** Open community archives of the oblenergo schedules on GitHub, one JSON format for all. */

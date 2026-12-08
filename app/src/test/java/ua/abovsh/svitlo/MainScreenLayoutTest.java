@@ -28,7 +28,7 @@ import ua.abovsh.svitlo.MainScreenGeometryFixture.Scenario;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MainScreenLayoutTest {
     private static final int DPI = 420;
-    private static final String CHECKED = "оновлено 12:00 · перевірено 13:00";
+    private static final String CHECKED = "перевірено 13:00 · отримано 12:00";
 
     /** What one layout pass of the main screen gave, in dp. */
     private record Page(float heroToHeading, float cardToButtons, float content, float viewport,
@@ -109,6 +109,44 @@ public class MainScreenLayoutTest {
         Page one = open(360, 600, 1);
         assertTrue("one place fits on a small screen: " + one.content + " > " + one.viewport, one.content <= one.viewport + 1);
         assertTrue("its spare height goes to the gaps", one.heroToHeading > 7);
+    }
+
+    /** Since 2026-12-08: a change sits in the heading as yellow «змінено 12:40 ›», no line over the grid, and opens what moved. */
+    @Test
+    public void aChangeStandsInTheHeadingInYellowAndOpensWhatMoved() throws Exception {
+        var app = RuntimeEnvironment.getApplication();
+        MainScreenGeometryFixture.profile(393, 1f, "dark", DPI);
+        MainScreenGeometryFixture.seed(app, "dark", Scenario.NORMAL, 15, 4);
+        Logic.Place p = Prefs.place(app, Prefs.current(app));
+        long now = Sync.now();
+        java.time.LocalDate today = Logic.today(now);
+        String shown = Logic.day(Store.data(app, p.region), p.group, today);
+        String was = shown.charAt(40) == '1' ? shown.substring(0, 40) + "0" + shown.substring(41) : shown.substring(0, 40) + "1" + shown.substring(41);
+        Prefs.setChange(app, p.id, today + "|" + was + "|" + shown + "|" + (now - 1200) + "|26");
+        try (var controller = Robolectric.buildActivity(MainActivity.class).create().start().resume()) {
+            View root = controller.get().getWindow().getDecorView();
+            root.measure(View.MeasureSpec.makeMeasureSpec(1032, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(2339, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, 1032, 2339);
+            String line = "перевірено 13:00 · змінено 12:40 ›";
+            TextView heading = text(root, line);
+            assertTrue("the change replaces «отримано» in the heading", heading != null);
+            assertTrue("above the days", top(heading, root) < top(descendants(root, DayHeader.class).get(0), root));
+            android.text.Spanned words = (android.text.Spanned) heading.getText();
+            var yellow = words.getSpans(0, words.length(), android.text.style.ForegroundColorSpan.class);
+            assertEquals(1, yellow.length);
+            assertEquals("only «змінено 12:40 ›» is yellow", line.indexOf("змінено"), words.getSpanStart(yellow[0]));
+            assertEquals(new Ui.Pal(true).accentText, yellow[0].getForegroundColor());
+            assertFalse("no line over the grid any more", descendants(root, TextView.class).stream()
+                    .anyMatch(t -> t.getText().toString().contains("що змінилося")));
+            assertTrue("a finger's room: " + heading.getHeight() + " min " + heading.getMinHeight() + " parent " + ((View) heading.getParent()).getHeight(), heading.getHeight() >= Math.round(40 * DPI / 160f) - 1);
+            assertEquals("Графік перевірено о 13:00. Змінено о 12:40. Що змінилося", heading.getContentDescription().toString());
+            assertTrue(heading.performClick());
+            android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue("the tap opens what moved", sheet != null && sheet.isShowing() && descendants(sheet.getWindow().getDecorView(), TextView.class)
+                    .stream().anyMatch(t -> t.getText().toString().contains("Що змінилося · сьогодні")));
+            sheet.dismiss();
+        }
     }
 
     private static int top(View v, View root) {

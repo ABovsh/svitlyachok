@@ -1884,9 +1884,25 @@ public final class Logic {
         return c.at <= now && dayDiff(c.at, now) == 0 ? c : null;
     }
 
-    /** Over the grid of a changed day: "змінено 12:40 · що змінилося ›". */
+    /** In the heading, instead of the received time: "змінено 12:40 ›", a tap away from what moved. */
     public static String changedLine(Changed c) {
-        return "змінено " + hm(c.at) + " · що змінилося ›";
+        return "змінено " + hm(c.at) + " ›";
+    }
+
+    /**
+     * The change of a place still news for the heading, or null: told today, of today or tomorrow, and
+     * still the schedule shown. A later schedule without a new change gives «отримано» back.
+     */
+    public static Changed changeShown(String raw, java.util.function.Function<LocalDate, String> slots, long now) {
+        if (raw == null || raw.length() < 10) return null;
+        LocalDate day;
+        try {
+            day = LocalDate.parse(raw.substring(0, 10));
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+        Changed c = changed(raw, day, now);
+        return c != null && c.neu.equals(slots.apply(day)) ? c : null;
     }
 
     /** The day last told about `date`, from the memory of what was said, or null. */
@@ -3030,13 +3046,18 @@ public final class Logic {
         return a.any() ? "графік" : "вимкнено";
     }
 
-    /** One line under the card: when the schedule was checked and, when known, published. */
+    /** Beside «ГРАФІК»: when the schedule was checked, then when the one shown was received. */
     public static String checkedLine(long checked, long updated, long now) {
-        if (checked <= 0) return "";
+        return checkedLine(checked, updated, null, now);
+    }
+
+    /** The same, with a change still news in place of the received time (2026-12-08). */
+    public static String checkedLine(long checked, long updated, Changed change, long now) {
         // it stands beside «ГРАФІК»: the line starts with the time itself
-        if (updated <= 0) return "перевірено " + hm(checked);
-        String day = dayDiff(updated, now) == 0 ? "" : dayWord(updated, now) + " ";
-        return "оновлено " + day + hm(updated) + " · перевірено " + hm(checked);
+        String second = change != null ? changedLine(change)
+                : updated > 0 ? "отримано " + (dayDiff(updated, now) == 0 ? "" : dayWord(updated, now) + " ") + hm(updated) : "";
+        if (checked <= 0) return change != null ? second : "";
+        return second.isEmpty() ? "перевірено " + hm(checked) : "перевірено " + hm(checked) + " · " + second;
     }
 
     /** The button of the help on a power cut the schedule does not show. */

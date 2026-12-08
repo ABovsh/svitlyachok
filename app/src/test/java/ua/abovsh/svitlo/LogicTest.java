@@ -1481,7 +1481,7 @@ public class LogicTest {
         long now = at(13, 0);
         List<String[]> fresh = Logic.helpFacts(on, p, true, Logic.NOTICE_NONE, now - 600, now - 3600, now);
         assertArrayEquals(new String[] {"on", "За графіком світло є до 15:30", "черга 3.2 · з 09:00"}, fresh.get(0));
-        assertArrayEquals(new String[] {"fresh", "Графік свіжий", "оновлено 12:00 · перевірено 12:50"}, fresh.get(1));
+        assertArrayEquals(new String[] {"fresh", "Графік свіжий", "перевірено 12:50 · отримано 12:00"}, fresh.get(1));
         assertArrayEquals(new String[] {"calm", "Екстрених відключень немає", "за повідомленням обленерго"}, fresh.get(2));
         List<String[]> stale = Logic.helpFacts(on, p, true, Logic.NOTICE_EMERGENCY, now - 3 * 3600 - 60, 0, now);
         assertArrayEquals(new String[] {"stale", "Графік не оновлювався 3 год", "перевірено о 09:59 · він міг змінитися"}, stale.get(1));
@@ -1566,7 +1566,7 @@ public class LogicTest {
         Logic.Changed c = Logic.changed(raw, OCT30, at(18, 0));
         assertEquals(told, c.old);
         assertEquals(now, c.neu);
-        assertEquals("змінено 12:40 · що змінилося ›", Logic.changedLine(c));
+        assertEquals("змінено 12:40 ›", Logic.changedLine(c));
         assertNull(Logic.changed(raw, OCT30.plusDays(1), at(18, 0)));      // another day's section
         assertNull(Logic.changed(raw, OCT30, at(23, 59) + 120));          // the day it came on is over
         assertNull(Logic.changed("", OCT30, at(18, 0)));
@@ -2258,10 +2258,10 @@ public class LogicTest {
     @Test
     public void theScheduleHeaderSaysWhenCheckedAndPublishedInOneLine() {
         // beside «ГРАФІК»: the word is already there, so the line starts with the time itself
-        assertEquals("оновлено 12:00 · перевірено 13:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 5)));
+        assertEquals("перевірено 13:00 · отримано 12:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 5)));
         assertEquals("перевірено 13:00", Logic.checkedLine(at(13, 0), 0, at(13, 5)));
         assertEquals("", Logic.checkedLine(0, 0, at(13, 5)));
-        assertEquals("оновлено вчора 22:00 · перевірено 13:00", Logic.checkedLine(at(13, 0), at(-2, 0), at(13, 5)));
+        assertEquals("перевірено 13:00 · отримано вчора 22:00", Logic.checkedLine(at(13, 0), at(-2, 0), at(13, 5)));
     }
 
     @Test
@@ -2394,9 +2394,34 @@ public class LogicTest {
         assertFalse(n.text, n.text.contains(" – "));
     }
 
-    @Test public void publishedTimePrecedesTheSeparateCheckTime() {
-        assertEquals("оновлено 12:00 · перевірено 13:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 0)));
+    @Test public void theCheckTimeComesFirstThenWhenTheScheduleWasReceived() {
+        assertEquals("перевірено 13:00 · отримано 12:00", Logic.checkedLine(at(13, 0), at(12, 0), at(13, 0)));
         assertEquals("перевірено 13:00", Logic.checkedLine(at(13, 0), 0, at(13, 0)));
+    }
+
+    /** Since 2026-12-08: a change still news replaces «отримано» in the heading, in yellow, and opens what moved. */
+    @Test public void aChangeStillNewsStandsInTheHeadingInsteadOfReceived() {
+        String was = repeat('1', 30) + repeat('0', 8) + repeat('1', 10);
+        String now = repeat('1', 30) + repeat('0', 10) + repeat('1', 8);
+        String raw = OCT30 + "|" + was + "|" + now + "|" + at(12, 40) + "|26";
+        java.util.Map<LocalDate, String> days = new java.util.HashMap<>();
+        days.put(OCT30, now);
+        Logic.Changed c = Logic.changeShown(raw, days::get, at(13, 0));
+        assertEquals(at(12, 40), c.at);
+        assertEquals("перевірено 13:00 · змінено 12:40 ›", Logic.checkedLine(at(13, 0), at(12, 0), c, at(13, 0)));
+        assertEquals("перевірено 13:00 · отримано 12:00", Logic.checkedLine(at(13, 0), at(12, 0), null, at(13, 0)));
+        assertEquals("змінено 12:40 ›", Logic.checkedLine(0, 0, c, at(13, 0)));
+        // tomorrow's change is in the heading too: it is the one change of the place
+        String rawTomorrow = OCT30.plusDays(1) + "|" + was + "|" + now + "|" + at(12, 40) + "|0";
+        days.put(OCT30.plusDays(1), now);
+        assertEquals(OCT30.plusDays(1).toString(), Logic.changeShown(rawTomorrow, days::get, at(13, 0)).day);
+        // the schedule moved again without a new change, the change came yesterday, nothing stored: «отримано»
+        days.put(OCT30, was);
+        assertNull(Logic.changeShown(raw, days::get, at(13, 0)));
+        days.put(OCT30, now);
+        assertNull(Logic.changeShown(raw, days::get, at(23, 59) + 120));
+        assertNull(Logic.changeShown("", days::get, at(13, 0)));
+        assertNull(Logic.changeShown("junk", days::get, at(13, 0)));
     }
 
     @Test public void helpLinkNamesTheSelectedRegion() {

@@ -610,17 +610,6 @@ public class MainActivity extends Base {
             inner.addView(none, fill());
             return;
         }
-        // a change still news: over the grid, a line to the screen of what it moved
-        Logic.Changed change = Logic.changed(Prefs.change(this, p.id), date, Sync.now());
-        if (change != null && change.neu.equals(slots)) {
-            FitText line = new FitText(this, 13.5f, 12, 1, Ui.heavy(this), pal.accentText).compact(1.1f);
-            line.setText(Logic.changedLine(change));
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setMinHeight(Ui.dp(this, 40));
-            line.setContentDescription("Графік змінено о " + Logic.hm(change.at) + ". Що змінилося");
-            line.setOnClickListener(v -> ChangeSheet.show(this, p, change));
-            inner.addView(line, fill());
-        }
         BarView bar = new BarView(this, pal); bar.set(slots, tomorrow ? -1 : nowRel);
         if (!tomorrow) clockUpdates.add(() -> {
             long time=Sync.now();bar.set(slots,Logic.index(date,time)+(Logic.z(time).getMinute()%30)/30f);
@@ -644,7 +633,9 @@ public class MainActivity extends Base {
         label.setLetterSpacing(0.09f);
         label.setIncludeFontPadding(false);
         if (Build.VERSION.SDK_INT >= 28) label.setAccessibilityHeading(true);
-        String line = Logic.checkedLine(Store.checkedAt(this, p.region), d != null ? d.updated : 0, now);
+        // a change still news takes the place of «отримано», in yellow, and opens what it moved
+        Logic.Changed change = Logic.changeShown(Prefs.change(this, p.id), day -> Logic.day(d, p.group, day), now);
+        String line = Logic.checkedLine(Store.checkedAt(this, p.region), d != null ? d.updated : 0, change, now);
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
@@ -653,14 +644,14 @@ public class MainActivity extends Base {
         if (line.isEmpty()) return row;
         FitText time = new FitText(this, 13, 12, 1, Ui.body(this), pal.muted).compact(1.1f);
         time.setText(line);
-        time.setCompoundDrawablesRelative(Ui.toned(this, R.drawable.ic_check, pal.onText, pal.soft(Logic.ON), 20, 12), null, null, null);
-        time.setCompoundDrawablePadding(Ui.dp(this, 6));
+        if (change != null) changeLink(time, line, p, change);
+        // no tick (2026-12-08): an old schedule has its own card, a fresh one needs no sign
         android.graphics.Paint words = new android.graphics.Paint(time.getPaint());
         words.setTextSize(Ui.compactSp(this, 12, 1.1f));
-        float room = Ui.px(this, getResources().getConfiguration().screenWidthDp - 32f - 12 - 10 - 26)
+        float room = Ui.px(this, getResources().getConfiguration().screenWidthDp - 32f - 12 - 10)
                 - label.getPaint().measureText("ГРАФІК") * 1.09f;
-        if (words.measureText(line) <= room) {
-            // the tick stays at the time it confirms, at the right edge; the box gives the time an exact budget
+        if (words.measureText(line) * (change != null ? 1.05f : 1f) <= room) {  // the link is heavier
+            // the time at the right edge; the box gives it an exact budget
             android.widget.FrameLayout right = new android.widget.FrameLayout(this);
             right.addView(time, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
@@ -674,6 +665,21 @@ public class MainActivity extends Base {
         time.setPadding(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), 0);
         column.addView(time, fill());
         return column;
+    }
+
+    /** «змінено 12:40 ›» in the heading: yellow and heavier, and the line opens what the change moved. */
+    private void changeLink(TextView time, String line, Logic.Place p, Logic.Changed change) {
+        android.text.SpannableString words = new android.text.SpannableString(line);
+        int at = line.lastIndexOf("змінено");
+        words.setSpan(new android.text.style.ForegroundColorSpan(pal.accentText), at, line.length(), 0);
+        words.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, line.length(), 0);
+        time.setText(words);
+        time.setContentDescription(line.substring(0, at).replace(" · ", ". ").replace("перевірено", "Графік перевірено о")
+                + "Змінено о " + Logic.hm(change.at) + ". Що змінилося");
+        time.setOnClickListener(v -> ChangeSheet.show(this, p, change));
+        time.setGravity(Gravity.CENTER_VERTICAL);
+        // a finger's room; the view minimum, as single-line text resets TextView.setMinHeight
+        time.setMinimumHeight(Ui.dp(this, 40));
     }
 
     /**

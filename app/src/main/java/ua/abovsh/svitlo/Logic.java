@@ -3054,8 +3054,9 @@ public final class Logic {
     /** The same, with a change still news in place of the received time (2026-12-08). */
     public static String checkedLine(long checked, long updated, Changed change, long now) {
         // it stands beside «ГРАФІК»: the line starts with the time itself
-        String second = change != null ? changedLine(change)
-                : updated > 0 ? "отримано " + (dayDiff(updated, now) == 0 ? "" : dayWord(updated, now) + " ") + hm(updated) : "";
+        String second = "";
+        if (change != null) second = changedLine(change);
+        else if (updated > 0) second = "отримано " + (dayDiff(updated, now) == 0 ? "" : dayWord(updated, now) + " ") + hm(updated);
         if (checked <= 0) return change != null ? second : "";
         return second.isEmpty() ? "перевірено " + hm(checked) : "перевірено " + hm(checked) + " · " + second;
     }

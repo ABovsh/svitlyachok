@@ -2056,7 +2056,7 @@ public final class Logic {
     }
 
     /** One change in the words of the schedule: "16:00–20:00 замість 15:30–19:30". */
-    static String changePhrase(Change c) {
+    private static String changePhrase(Change c) {
         if (c.was.isEmpty()) {
             int[] r = c.now.get(0);
             return c.now.size() == 1 ? "Нове " + outageWord(r[2]) + " " + range(r[0], r[1]) : "Нові вимкнення " + ranges(c.now, ", ");
@@ -2079,7 +2079,7 @@ public final class Logic {
     }
 
     /** The first change as an event, in the words of the card: "вимкнуть о 16:00, а не о 15:30". */
-    static String changeEvent(Change c, int from) {
+    private static String changeEvent(Change c, int from) {
         if (c.was.isEmpty()) {
             int[] r = c.now.get(0);
             return "нове " + outageWord(r[2]) + " " + range(r[0], r[1]);
@@ -2114,7 +2114,7 @@ public final class Logic {
     }
 
     /** "Світла 9 год, було 11 год · 38 %": the light of the whole day, before and after. */
-    static String changeLight(String old, String neu) {
+    private static String changeLight(String old, String neu) {
         int a = lightSlots(old);
         int b = lightSlots(neu);
         int pct = Math.round(b * 100f / 48);

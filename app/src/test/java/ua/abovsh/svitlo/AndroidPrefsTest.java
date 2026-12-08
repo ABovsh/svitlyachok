@@ -39,6 +39,17 @@ public class AndroidPrefsTest extends AndroidRegressionFixture {
     }
 
     @Test
+    public void aRemovedPlaceOrANewQueueForgetsItsLastChange() {
+        Prefs.savePlaces(context, List.of(place(FIRST, "Дім"), place(SECOND, "Дача")));
+        Prefs.setChange(context, FIRST, "2026-11-20|a|b|1|2");
+        Prefs.setChange(context, SECOND, "2026-11-20|a|b|1|2");
+        Prefs.forgetNotices(context, FIRST);
+        assertEquals("", Prefs.change(context, FIRST));
+        Prefs.removePlace(context, SECOND);
+        assertEquals("", Prefs.change(context, SECOND));
+    }
+
+    @Test
     public void savedPlacesBecomeShortcutsThatOpenThem() {
         android.content.pm.ShortcutManager sm = context.getSystemService(android.content.pm.ShortcutManager.class);
         Prefs.savePlaces(context, List.of(place(FIRST, "Дім"), place(SECOND, "Дача")));

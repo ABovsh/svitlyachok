@@ -245,4 +245,34 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
         return new RectF(x + layout.getLineLeft(0), y + layout.getLineTop(0),
                 x + layout.getLineRight(0), y + layout.getLineBottom(0));
     }
+
+    @Test
+    public void aChangeVeilsEveryHalfHourItDidNotMove() {
+        boolean[] moved = new boolean[48];
+        moved[30] = moved[31] = true;  // 15:00-16:00 changed, the rest did not
+        String day = "1".repeat(28) + "0".repeat(12) + "1".repeat(8);
+        BarView.Range range = new BarView.Range(0, 24, moved);
+        assertTrue(range.singled() && range.in(30) && range.in(31) && !range.in(29) && !range.in(34));
+        int w = 1000;
+        Bitmap plain = drawBar(day, null, w);
+        Bitmap focused = drawBar(day, moved, w);
+        BarView probe = new BarView(context, new Ui.Pal(true));
+        probe.layout(0, 0, w, Ui.dp(context, 55));
+        int y = Ui.dp(context, 55) - Ui.dp(context, 3);
+        int inside = (int) probe.slotX(30), outside = (int) probe.slotX(34);
+        assertEquals("the changed hour keeps its colour", plain.getPixel(inside, y), focused.getPixel(inside, y));
+        assertTrue("an unchanged hour is veiled", plain.getPixel(outside, y) != focused.getPixel(outside, y));
+    }
+
+    private Bitmap drawBar(String day, boolean[] focus, int w) {
+        BarView bar = new BarView(context, new Ui.Pal(true));
+        bar.set(day, -1);
+        if (focus != null) bar.focus(focus);
+        int h = Ui.dp(context, 55);
+        bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        bar.layout(0, 0, w, h);
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        bar.draw(new android.graphics.Canvas(out));
+        return out;
+    }
 }

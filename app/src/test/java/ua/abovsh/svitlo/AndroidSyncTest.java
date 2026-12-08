@@ -91,6 +91,17 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
     }
 
     @Test
+    public void unblockOpensTheSwitchThatStopsTheNotifications() {
+        Logic.Blocked channel = new Logic.Blocked("x", "schedule");
+        Intent one = Sync.unblock(context, channel);
+        assertEquals(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, one.getAction());
+        assertEquals("schedule", one.getStringExtra(android.provider.Settings.EXTRA_CHANNEL_ID));
+        assertEquals(context.getPackageName(), one.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE));
+        Intent all = Sync.unblock(context, new Logic.Blocked("x", null));
+        assertEquals(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS, all.getAction());
+    }
+
+    @Test
     public void orderedAlarmFinishesAndRequestsANetworkConstrainedRetryOffline() throws Exception {
         Shadows.shadowOf(context.getSystemService(ConnectivityManager.class)).setActiveNetworkInfo(null);
         assertFalse(Store.online(context));

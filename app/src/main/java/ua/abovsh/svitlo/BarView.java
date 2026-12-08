@@ -89,7 +89,7 @@ final class BarView extends View {
         grid(b, slots, nowRel, bounds, text, new Range(firstHour, 12, -1, -1));
     }
 
-    private static final class Range {
+    static final class Range {
         final int first;
         final int count;
         final int from;

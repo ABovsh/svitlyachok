@@ -119,23 +119,28 @@ final class BarView extends View {
         List<int[]> runs = Logic.gridRuns(slots, nowRel, range.first, range.count);
         for (int[] run : runs) drawRun(b, slots, nowRel, range, g, run, radius);
         for (int[] run : runs) seams(b, g, run);
-        for (int hour = range.first; hour < range.first + range.count; hour++) {
-            g.cell(hour, b.r);
-            drawHour(b, slots, nowRel, text, range, hour, radius);
-        }
-        // the chosen run: a frame in the gaps around its hours, one per row; at the edge it stays inside
+        // the chosen run: a frame in the gaps around its hours, one per row, under the digits; a half
+        // hour ends it in the middle of its hour; at the edge it stays inside
         for (int[] frame : Logic.barFrames(range.from, range.to)) {
-            int row = (frame[0] - range.first) / 12;
+            int first = frame[0] / 2;
+            int last = (frame[1] - 1) / 2;
+            int row = (first - range.first) / 12;
             float top = bounds.top + (float) row * (cellH + rowGap);
             float half = rowGap / 2;
+            float left = frame[0] % 2 == 1 ? g.x(first) + cellW / 2 : g.x(first) - half;
+            float right = frame[1] % 2 == 1 ? g.x(last) + cellW / 2 : g.x(last) + cellW + half;
             RectF box = b.r;
-            box.set(Math.max(bounds.left + half / 2, g.x(frame[0]) - half),
+            box.set(Math.max(bounds.left + half / 2, left),
                     Math.max(bounds.top + half / 2, top - half),
-                    Math.min(bounds.right - half / 2, g.x(frame[1]) + cellW + half),
+                    Math.min(bounds.right - half / 2, right),
                     Math.min(bounds.bottom - half / 2, top + cellH + half));
             b.p.setStyle(Paint.Style.STROKE); b.p.setStrokeWidth(rowGap); b.p.setColor(b.pal.text);
             b.cv.drawRoundRect(box, radius + half, radius + half, b.p);
             b.p.setStyle(Paint.Style.FILL);
+        }
+        for (int hour = range.first; hour < range.first + range.count; hour++) {
+            g.cell(hour, b.r);
+            drawHour(b, slots, nowRel, text, range, hour, radius);
         }
     }
 

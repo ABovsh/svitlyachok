@@ -2295,8 +2295,9 @@ public final class Logic {
     }
 
     /**
-     * The chosen run of the hour grid as one frame per row of twelve: {first hour, last hour}. A run
-     * from 11:00 to 13:00 is two frames, the end of the first row and the start of the second.
+     * The chosen run of the hour grid as one frame per row of twelve, in half hours: {first, past the
+     * last}. A run from 11:00 to 13:00 is two frames, the end of the first row and the start of the
+     * second; one from 15:30 starts in the middle of hour 15.
      */
     static int[][] barFrames(int from, int to) {
         List<int[]> out = new ArrayList<>();
@@ -2304,7 +2305,7 @@ public final class Logic {
         for (int row = 0; row < 2; row++) {
             int a = Math.max(from, row * 24);
             int b = Math.min(to, row * 24 + 24);
-            if (a < b) out.add(new int[] {a / 2, (b - 1) / 2});
+            if (a < b) out.add(new int[] {a, b});
         }
         return out.toArray(new int[0][]);
     }

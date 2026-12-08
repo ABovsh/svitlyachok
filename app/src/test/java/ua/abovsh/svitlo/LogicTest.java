@@ -2585,15 +2585,15 @@ public class LogicTest {
         assertFalse(Logic.alertsFrom(null, null, false).tomorrow);
     }
 
-    @Test public void chosenRunIsFramedPerRowOfTheGrid() {
-        // 15:30–22:00: one frame, hours 15–21; the half before 15:30 is dimmed inside it
-        assertEquals("[[15, 21]]", Arrays.deepToString(Logic.barFrames(31, 44)));
+    @Test public void chosenRunIsFramedPerRowOfTheGridToTheHalfHour() {
+        // 15:30–22:00: one frame from the middle of hour 15, so the frame itself says 15:30
+        assertEquals("[[31, 44]]", Arrays.deepToString(Logic.barFrames(31, 44)));
         // 11:00–13:00 crosses the rows: the end of the first row and the start of the second
-        assertEquals("[[11, 11], [12, 12]]", Arrays.deepToString(Logic.barFrames(22, 26)));
-        assertEquals("[[10, 11], [12, 13]]", Arrays.deepToString(Logic.barFrames(21, 27)));
-        assertEquals("[[0, 11], [12, 23]]", Arrays.deepToString(Logic.barFrames(0, 48)));
-        assertEquals("[[12, 12]]", Arrays.deepToString(Logic.barFrames(24, 25)));
-        assertEquals("[[11, 11]]", Arrays.deepToString(Logic.barFrames(23, 24)));
+        assertEquals("[[22, 24], [24, 26]]", Arrays.deepToString(Logic.barFrames(22, 26)));
+        assertEquals("[[21, 24], [24, 27]]", Arrays.deepToString(Logic.barFrames(21, 27)));
+        assertEquals("[[0, 24], [24, 48]]", Arrays.deepToString(Logic.barFrames(0, 48)));
+        assertEquals("[[24, 25]]", Arrays.deepToString(Logic.barFrames(24, 25)));
+        assertEquals("[[23, 24]]", Arrays.deepToString(Logic.barFrames(23, 24)));
         assertEquals("[]", Arrays.deepToString(Logic.barFrames(-1, -1)));
     }
 

@@ -45,7 +45,7 @@ final class ChangeSheet {
         String[] note = Logic.changeNote(c.old, c.neu, c.from, today);
         List<String> lines = new ArrayList<>();
         String light = "";
-        if (note != null) {
+        if (note.length > 0) {
             String[] own = note[2].split("\n");
             for (int i = 0; i < own.length - 1; i++) lines.add(own[i].startsWith("• ") ? own[i].substring(2) : own[i]);
             light = own[own.length - 1];

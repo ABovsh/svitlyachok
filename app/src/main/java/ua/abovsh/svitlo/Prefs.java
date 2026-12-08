@@ -82,7 +82,7 @@ final class Prefs {
         list.removeIf(pl -> pl.id.equals(id));
         savePlaces(c, list);
         h(c).edit().remove(id).apply();
-        p(c).edit().remove(ALERTS + id).remove("mute_" + id).remove(NOTES + id).remove("change_" + id).apply();
+        p(c).edit().remove(ALERTS + id).remove("mute_" + id).remove(NOTES + id).remove(CHANGE + id).apply();
         if (id.equals(current(c))) setCurrent(c, "");
     }
 
@@ -214,17 +214,19 @@ final class Prefs {
     }
 
     /** The last change of a place's schedule, as Logic.changedRecord wrote it; empty: none. */
+    private static final String CHANGE = "change_";
+
     static String change(Context c, String place) {
-        return p(c).getString("change_" + place, "");
+        return p(c).getString(CHANGE + place, "");
     }
 
-    static void setChange(Context c, String place, String record) {
-        p(c).edit().putString("change_" + place, record).apply();
+    static void setChange(Context c, String place, String change) {
+        p(c).edit().putString(CHANGE + place, change).apply();
     }
 
     /** What was said about a place: a new queue starts clean. */
     static void forgetNotices(Context c, String place) {
-        p(c).edit().remove(NOTES + place).remove("change_" + place).putStringSet(FIRED, Logic.firedWithout(fired(c), place)).apply();
+        p(c).edit().remove(NOTES + place).remove(CHANGE + place).putStringSet(FIRED, Logic.firedWithout(fired(c), place)).apply();
     }
 
     static void reminderTiming(Context c, long planned, long actual) {

@@ -19,6 +19,9 @@ import java.time.LocalDate;
  * minutes left.
  */
 final class DayIntervals {
+    private static final String TODAY = "Сьогодні";
+    private static final String TOMORROW = "Завтра";
+
     private DayIntervals() {}
 
     /**
@@ -114,39 +117,50 @@ final class DayIntervals {
             long now = Sync.now();
             LocalDate today = Logic.today(now);
             int current = Logic.listNow(date, now);  // 48 for a day gone by: every row is over
-            String name = "";
-            if (date.equals(today)) name = "Сьогодні";
-            else if (date.equals(today.plusDays(1))) name = "Завтра";
-            else if (date.equals(today.minusDays(1))) name = "Вчора";
+            String name = dayName(today);
             String fullDate = date.getDayOfMonth() + " " + Ui.MONTHS[date.getMonthValue() - 1];
             title.setText(name.isEmpty() ? fullDate : name + ", " + fullDate);
-            // today and a published tomorrow: one list, a switch between the two days
+            boolean both = daySwitch(today);
+            String placeLine = place.name + " · " + Base.where(place);
+            where.setText(both ? fullDate + " · " + placeLine : placeLine);
+            summary.setText(Logic.intervalsSummary(day));
+            rows(current, now, date.equals(today) ? Logic.carryOver(day, tomorrow) : null);
+            change = Logic.nextIntervalChange(day, date, now);
+        }
+
+        private String dayName(LocalDate today) {
+            if (date.equals(today)) return TODAY;
+            if (date.equals(today.plusDays(1))) return TOMORROW;
+            return date.equals(today.minusDays(1)) ? "Вчора" : "";
+        }
+
+        /** Today and a published tomorrow: one list, a switch between the two days instead of the title. */
+        private boolean daySwitch(LocalDate today) {
             boolean both = (date.equals(today) && source.apply(today.plusDays(1)) != null)
                     || (date.equals(today.plusDays(1)) && source.apply(today) != null);
             title.setVisibility(both ? View.GONE : View.VISIBLE);
             days.setVisibility(both ? View.VISIBLE : View.GONE);
             days.removeAllViews();
             if (both) for (LocalDate d : new LocalDate[] {today, today.plusDays(1)}) days.addView(dayChoice(d, today), dayParams(d, today));
-            String placeLine = place.name + " · " + Base.where(place);
-            where.setText(both ? fullDate + " · " + placeLine : placeLine);
-            String carry = date.equals(today) ? Logic.carryOver(day, tomorrow) : null;
-            summary.setText(Logic.intervalsSummary(day));
+            return both;
+        }
+
+        /** One row per run of the day; the last says where it ends when the next day goes on. */
+        private void rows(int current, long now, String carry) {
             var history = Prefs.knownHistory(page, place, Store.data(page, place.region));
             intervals.removeAllViews();
             left = null; end = -1; runningRow = null;
             int from = 0;
             while (from < day.length()) {
                 int to = Logic.barRun(day, from)[1];
-                boolean running = current >= from && current < to;
-                if (running) end = to;
+                if (current >= from && current < to) end = to;
                 LinearLayout.LayoutParams lp = Base.fill();
                 if (from > 0) lp.topMargin = Ui.dp(page, 5);
                 int state = Logic.state(day.charAt(from));
                 String status = state == Logic.UNKNOWN ? "Даних немає" : Logic.intervalTitle(day, from, date, history);
-                intervals.addView(row(state, status, from, to, running, current >= to, now, to == day.length() ? carry : null), lp);
+                intervals.addView(row(state, status, from, to, current, now, to == day.length() ? carry : null), lp);
                 from = to;
             }
-            change = Logic.nextIntervalChange(day, date, now);
         }
 
         /** Every minute: the minutes left; at a change or midnight: the rows anew. */
@@ -200,13 +214,13 @@ final class DayIntervals {
             Ui.Pal pal = page.pal;
             boolean chosen = d.equals(date);
             FitText b = new FitText(page, 14, 12, 1, chosen ? Ui.heavy(page) : Ui.bold(page), chosen ? pal.accentInk : pal.text).compact(1.1f);
-            if (d.equals(today)) b.setText("Сьогодні");
-            else b.formats("Завтра, " + d.getDayOfMonth() + "." + String.format(java.util.Locale.ROOT, "%02d", d.getMonthValue()), "Завтра");
+            if (d.equals(today)) b.setText(TODAY);
+            else b.formats(TOMORROW + ", " + d.getDayOfMonth() + "." + String.format(java.util.Locale.ROOT, "%02d", d.getMonthValue()), TOMORROW);
             b.setGravity(Gravity.CENTER);
             b.setBackground(Ui.round(chosen ? pal.accent : pal.raised, Ui.px(page, 13)));
             b.setMinHeight(Ui.dp(page, 40));
             b.setPadding(Ui.dp(page, 12), Ui.dp(page, 4), Ui.dp(page, 12), Ui.dp(page, 4));
-            b.setContentDescription((d.equals(today) ? "Сьогодні" : "Завтра") + (chosen ? ", вибрано" : ", показати"));
+            b.setContentDescription((d.equals(today) ? TODAY : TOMORROW) + (chosen ? ", вибрано" : ", показати"));
             if (android.os.Build.VERSION.SDK_INT >= 28) b.setAccessibilityHeading(chosen);
             b.setOnClickListener(v -> {
                 if (d.equals(date)) return;
@@ -228,7 +242,9 @@ final class DayIntervals {
             return lp;
         }
 
-        private View row(int state, String status, int from, int to, boolean running, boolean past, long now, String carry) {
+        private View row(int state, String status, int from, int to, int current, long now, String carry) {
+            boolean running = current >= from && current < to;
+            boolean past = current >= to;
             Ui.Pal pal = page.pal;
             LinearLayout line = Ui.row(page);
             line.setGravity(Gravity.CENTER_VERTICAL);

@@ -7,6 +7,7 @@ import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -18,6 +19,8 @@ import java.util.List;
 
 /** A place: its region, its queue, a name. Also the first screen of the app. */
 public class SetupActivity extends Base {
+    private static final String CANCEL = "Скасувати";
+
     private static final String[] NAMES = {"Дім", "Дача", "Робота", "Батьки"};
     private static final int MAX_NAME = 24;
 
@@ -142,7 +145,7 @@ public class SetupActivity extends Base {
                         .setPositiveButton("Видалити",(dialog,which) -> {
                             Prefs.removePlace(this,edit.id); Sync.forget(getApplicationContext(),edit.id);
                             Sync.apply(getApplicationContext()); finish();
-                        }).setNegativeButton("Скасувати",null).show();
+                        }).setNegativeButton(CANCEL,null).show();
             });
             LinearLayout.LayoutParams dl = fill();
             dl.topMargin = Ui.dp(this, 8);
@@ -267,25 +270,9 @@ public class SetupActivity extends Base {
                 if (i > 0) rl.topMargin = Ui.dp(this, 8);
                 queues.addView(row, rl);
             }
-            String g = groups.get(i);
-            Logic.Place probe = new Logic.Place();
-            probe.region = region;
-            probe.group = g;
-            Logic.Place twin = Logic.duplicateOf(places, probe, editing);
-            View t = twin == null ? Ui.pill(this, pal, Logic.queue(g), g.equals(group), 16) : takenPill(g, twin);
-            if (t instanceof TextView free && twin == null) {
-                free.setTypeface(Ui.displayMid(this));
-                free.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
-                t.setContentDescription("черга " + Logic.queue(g));
-                t.setOnClickListener(v -> {
-                    group = g;
-                    showRegions(false);
-                    fillQueues();
-                    showName();
-                });
-            }
+            View t = queuePill(groups.get(i), places);
             LinearLayout.LayoutParams tl = weight();
-            tl.height = LinearLayout.LayoutParams.MATCH_PARENT;  // a taken queue has two lines: the row stays even
+            tl.height = ViewGroup.LayoutParams.MATCH_PARENT;  // a taken queue has two lines: the row stays even
             if (i % 4 > 0) tl.leftMargin = Ui.dp(this, 8);
             row.addView(t, tl);
         }
@@ -296,6 +283,26 @@ public class SetupActivity extends Base {
             row.addView(sp, sl);
         }
         fillPreview(d);
+    }
+
+    /** A free queue chooses it; a queue another place already follows offers that place. */
+    private View queuePill(String g, List<Logic.Place> places) {
+        Logic.Place probe = new Logic.Place();
+        probe.region = region;
+        probe.group = g;
+        Logic.Place twin = Logic.duplicateOf(places, probe, editing);
+        if (twin != null) return takenPill(g, twin);
+        TextView free = Ui.pill(this, pal, Logic.queue(g), g.equals(group), 16);
+        free.setTypeface(Ui.displayMid(this));
+        free.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
+        free.setContentDescription("черга " + Logic.queue(g));
+        free.setOnClickListener(v -> {
+            group = g;
+            showRegions(false);
+            fillQueues();
+            showName();
+        });
+        return free;
     }
 
     /** A queue another place already follows: its name under the number; a touch offers that place. */
@@ -311,10 +318,10 @@ public class SetupActivity extends Base {
         number.setText(Logic.queue(g));
         number.setGravity(Gravity.CENTER);
         pill.addView(number, fill());
-        FitText name = new FitText(this, 12.5f, 9, 1, Ui.bold(this), pal.accentText);
-        name.formats(twin.name, "зайнята");
-        name.setGravity(Gravity.CENTER);
-        pill.addView(name, fill());
+        FitText owner = new FitText(this, 12.5f, 9, 1, Ui.bold(this), pal.accentText);
+        owner.formats(twin.name, "зайнята");
+        owner.setGravity(Gravity.CENTER);
+        pill.addView(owner, fill());
         for (int k = 0; k < pill.getChildCount(); k++) pill.getChildAt(k).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         pill.setContentDescription(Logic.duplicateMessage(twin) + " Відкрити");
         pill.setOnClickListener(v -> Ui.dialog(this).setTitle("Таке місце вже додано")
@@ -323,7 +330,7 @@ public class SetupActivity extends Base {
                     startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_PLACE, twin.id)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                     finish();
-                }).setNegativeButton("Скасувати", null).show());
+                }).setNegativeButton(CANCEL, null).show());
         return pill;
     }
 
@@ -464,7 +471,7 @@ public class SetupActivity extends Base {
             Ui.dialog(this).setTitle("Змінити чергу?")
                     .setMessage("Збережену статистику цього місця буде видалено: вона стосується попередньої черги.")
                     .setPositiveButton("Змінити",(dialog,which) -> {confirmedQueueChange=true;save();})
-                    .setNegativeButton("Скасувати",null).show();
+                    .setNegativeButton(CANCEL,null).show();
             return;
         }
         if (before == null) Prefs.setAlerts(this, p.id, Logic.newPlaceAlerts());

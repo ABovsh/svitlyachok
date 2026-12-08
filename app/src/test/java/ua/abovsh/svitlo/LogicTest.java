@@ -1517,9 +1517,9 @@ public class LogicTest {
         check("111111111111111100000000000011111111111111111111", "111111111111111100001111000011111111111111111111", 0, false, "Графік на завтра змінено", "світло буде 10:00–12:00", "08:00–10:00 і 12:00–14:00 замість 08:00–14:00\nСвітла 20 год, було 18 год · 83 %");  // 9
         check("111111111111111111111111111111111111333311111111", "111111111111111111111111111111111111000011111111", 26, true, "Графік на сьогодні змінено", "18:00–20:00 тепер точно без світла", "Світла стільки ж: 22 год · 92 %");  // 10
         check("111111111111111100000000111111111111111111111111", "111111111111111111111111111100000000111111111111", 0, false, "Графік на завтра змінено", "вимкнуть о 14:00, а не о 08:00", "14:00–18:00 замість 08:00–12:00\nСвітла стільки ж: 20 год · 83 %");  // 11
-        assertNull(Logic.changeNote(repeat('1', 48), repeat('1', 47) + "2", 0, false));   // unknown counts as light
+        assertEquals(0, Logic.changeNote(repeat('1', 48), repeat('1', 47) + "2", 0, false).length);   // unknown counts as light
         // an outage already over changes nothing ahead
-        assertNull(Logic.changeNote(repeat('0', 4) + repeat('1', 44), repeat('0', 6) + repeat('1', 42), 26, true));
+        assertEquals(0, Logic.changeNote(repeat('0', 4) + repeat('1', 44), repeat('0', 6) + repeat('1', 42), 26, true).length);
     }
 
     private static void check(String old, String neu, int from, boolean today, String title, String brief, String lines) {
@@ -1583,14 +1583,21 @@ public class LogicTest {
         Logic.Notice n = Logic.scheduleNotice(p, Arrays.asList(today, tomorrow));
         assertEquals("Графік на сьогодні й завтра змінено", n.title);
         assertEquals("Дім · сьогодні вимкнуть о 16:00, а не о 15:30", n.brief);
-        assertEquals("Дім · сьогодні вимкнуть о 16:00, а не о 15:30\nСьогодні: 16:00–20:00 замість 15:30–19:30\n"
-                + "Завтра: 09:00–12:00 замість 08:00–11:00\nЗавтра: 18:00–22:00 замість 18:00–21:00\nСвітла сьогодні 11 год, завтра 17 год", n.text);
+        assertEquals("""
+                Дім · сьогодні вимкнуть о 16:00, а не о 15:30
+                Сьогодні: 16:00–20:00 замість 15:30–19:30
+                Завтра: 09:00–12:00 замість 08:00–11:00
+                Завтра: 18:00–22:00 замість 18:00–21:00
+                Світла сьогодні 11 год, завтра 17 год""", n.text);
         assertEquals("2026-10-30", n.changeDay);
         Logic.Notice one = Logic.scheduleNotice(p, Arrays.asList(tomorrow));
         assertEquals("Графік на завтра: 2 зміни", one.title);
         assertEquals("Дім · вимкнуть о 09:00, а не о 08:00", one.brief);
-        assertEquals("Дім · вимкнуть о 09:00, а не о 08:00\n• 09:00–12:00 замість 08:00–11:00\n• 18:00–22:00 замість 18:00–21:00\n"
-                + "Світла 17 год, було 18 год · 71 %", one.text);
+        assertEquals("""
+                Дім · вимкнуть о 09:00, а не о 08:00
+                • 09:00–12:00 замість 08:00–11:00
+                • 18:00–22:00 замість 18:00–21:00
+                Світла 17 год, було 18 год · 71 %""", one.text);
     }
 
     @Test public void aDayWhoseOutagesStayTheSameIsNotAChange() {

@@ -406,33 +406,40 @@ final class Sync {
     static void notifyNotes(Context c, String region, Logic.Data before, Logic.Data after, long now) {
         List<Logic.Place> places = Prefs.places(c);
         for (Logic.Place p : places) {
-            if (!p.region.equals(region)) continue;
-            Logic.Place named = Logic.inNotices(p, places.size());
-            String memory = Prefs.notes(c, p.id);
-            List<Logic.Note> told = new ArrayList<>();
-            boolean changed = false;
-            boolean published = false;
-            for (Logic.Note n : Logic.notes(named, before, after, now)) {
-                // the source may drop a day and bring it back unchanged: that is nothing new to the person
-                if (Logic.noteSeen(memory, n.day, n.key)) continue;
-                String shown = Logic.toldDay(memory, n.day);
-                boolean news = shown == null || shown.equals(n.old) || Logic.told(n, named, shown);
-                memory = Logic.rememberNote(memory, n.day, n.key);
-                if (!news) continue;
-                if (n.kind == Logic.Note.CHANGED) {
-                    Prefs.setChange(c, p.id, Logic.changedRecord(n, now));
-                    changed = true;
-                } else {
-                    published = true;
-                }
-                told.add(n);
-            }
-            Prefs.setNotes(c, p.id, memory);
-            if (published && !changed) Prefs.setChange(c, p.id, "");  // a new day: the last change is no news
-            if (!Prefs.alerts(c, p.id).schedule()) continue;
-            Logic.Notice notice = Logic.scheduleNotice(named, told);
-            if (notice != null) post(c, p.id, CH_SCHEDULE, notice, false);
+            if (p.region.equals(region)) notifyPlace(c, p, Logic.inNotices(p, places.size()), before, after, now);
         }
+    }
+
+    /** One place: what is new to it is kept for the line over the grid, then notified if wanted. */
+    private static void notifyPlace(Context c, Logic.Place p, Logic.Place named, Logic.Data before, Logic.Data after, long now) {
+        String[] memory = {Prefs.notes(c, p.id)};
+        List<Logic.Note> told = new ArrayList<>();
+        for (Logic.Note n : Logic.notes(named, before, after, now)) {
+            if (isNews(n, named, memory)) told.add(n);
+        }
+        Prefs.setNotes(c, p.id, memory[0]);
+        boolean changed = false;
+        for (Logic.Note n : told) {
+            if (n.kind == Logic.Note.CHANGED) {
+                Prefs.setChange(c, p.id, Logic.changedRecord(n, now));
+                changed = true;
+            }
+        }
+        if (!told.isEmpty() && !changed) Prefs.setChange(c, p.id, "");  // a new day: the last change is no news
+        Logic.Notice notice = Prefs.alerts(c, p.id).schedule() ? Logic.scheduleNotice(named, told) : null;
+        if (notice != null) post(c, p.id, CH_SCHEDULE, notice, false);
+    }
+
+    /**
+     * Whether a note tells the person something: not a day the source dropped and brought back
+     * unchanged, and as a change, a change from the day as they were last told it. Remembers it.
+     */
+    private static boolean isNews(Logic.Note n, Logic.Place named, String[] memory) {
+        if (Logic.noteSeen(memory[0], n.day, n.key)) return false;
+        String shown = Logic.toldDay(memory[0], n.day);
+        boolean news = shown == null || shown.equals(n.old) || Logic.told(n, named, shown);
+        memory[0] = Logic.rememberNote(memory[0], n.day, n.key);
+        return news;
     }
 
     /** The next notification of one place, or null. */

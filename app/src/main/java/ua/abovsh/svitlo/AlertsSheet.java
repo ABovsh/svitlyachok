@@ -119,8 +119,8 @@ final class AlertsSheet {
         String sign;
         switch (f[0]) {
             case "on": ink = pal.onText; fill = pal.soft(Logic.ON); sign = ""; break;
-            case "off": case "emergency": ink = pal.offText; fill = pal.soft(Logic.OFF); sign = "!"; break;
-            case "maybe": case "stale": ink = pal.maybeText; fill = pal.soft(Logic.MAYBE); sign = "!"; break;
+            case "off", "emergency": ink = pal.offText; fill = pal.soft(Logic.OFF); sign = "!"; break;
+            case "maybe", "stale": ink = pal.maybeText; fill = pal.soft(Logic.MAYBE); sign = "!"; break;
             default: ink = pal.text; fill = pal.raised; sign = "–"; break;
         }
         LinearLayout row = Ui.row(a);

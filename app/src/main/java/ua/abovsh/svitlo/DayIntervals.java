@@ -25,7 +25,7 @@ final class DayIntervals {
      * Opens the list of `date`; `slots` reads the day from the stored schedule each time it is asked.
      * Returns what to run when the schedule may have changed.
      */
-    static Runnable show(Base page, Logic.Place place, LocalDate date, java.util.function.Supplier<String> slots, Runnable closed) {
+    static Runnable show(Base page, Logic.Place place, LocalDate date, java.util.function.Function<LocalDate, String> slots, Runnable closed) {
         LinearLayout top = Ui.column(page);
         BottomSheet.grip(page, top);
 
@@ -34,6 +34,9 @@ final class DayIntervals {
         TextView title = Ui.text(page, 18, Ui.heavy(page), page.pal.text);
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         header.addView(title, Base.weight());
+        LinearLayout days = Ui.row(page);
+        days.setBaselineAligned(false);
+        header.addView(days, Base.weight());
         ImageView close = page.iconButton(R.drawable.ic_close, "Закрити", null);
         header.addView(close);
         top.addView(header, Base.fill());
@@ -49,6 +52,8 @@ final class DayIntervals {
         content.addView(intervals, Base.fill());
 
         Panel panel = new Panel(page, place, date, slots, title, summary, intervals);
+        panel.days = days;
+        panel.where = where;
         panel.render();
         android.app.Dialog dialog = BottomSheet.show(page, top, content, () -> { panel.stop(); closed.run(); });
         panel.dialog = dialog;
@@ -63,8 +68,11 @@ final class DayIntervals {
     private static final class Panel {
         private final Base page;
         private final Logic.Place place;
-        private final LocalDate date;
-        private final java.util.function.Supplier<String> source;
+        private LocalDate date;
+        private final java.util.function.Function<LocalDate, String> source;
+        private LinearLayout days;
+        private TextView where;
+        private String tomorrow;
         private final TextView title;
         private final TextView summary;
         private final LinearLayout intervals;
@@ -78,24 +86,27 @@ final class DayIntervals {
         private View runningRow;
         private boolean stopped;
 
-        Panel(Base page, Logic.Place place, LocalDate date, java.util.function.Supplier<String> source, TextView title,
+        Panel(Base page, Logic.Place place, LocalDate date, java.util.function.Function<LocalDate, String> source, TextView title,
                 TextView summary, LinearLayout intervals) {
             this.page = page; this.place = place; this.date = date; this.source = source;
-            this.day = source.get();
+            this.day = source.apply(date);
+            this.tomorrow = source.apply(date.plusDays(1));
             this.title = title; this.summary = summary; this.intervals = intervals;
         }
 
         /** A new schedule of the day redraws the rows; a day no longer published closes the list. */
         void follow() {
             if (stopped) return;
-            String fresh = source.get();
+            String fresh = source.apply(date);
             if (fresh == null) {
                 stop();
                 if (dialog != null) dialog.dismiss();
                 return;
             }
-            if (fresh.equals(day)) return;
+            String after = source.apply(date.plusDays(1));
+            if (fresh.equals(day) && java.util.Objects.equals(after, tomorrow)) return;
             day = fresh;
+            tomorrow = after;
             render();
         }
 
@@ -109,6 +120,16 @@ final class DayIntervals {
             else if (date.equals(today.minusDays(1))) name = "Вчора";
             String fullDate = date.getDayOfMonth() + " " + Ui.MONTHS[date.getMonthValue() - 1];
             title.setText(name.isEmpty() ? fullDate : name + ", " + fullDate);
+            // today and a published tomorrow: one list, a switch between the two days
+            boolean both = (date.equals(today) && source.apply(today.plusDays(1)) != null)
+                    || (date.equals(today.plusDays(1)) && source.apply(today) != null);
+            title.setVisibility(both ? View.GONE : View.VISIBLE);
+            days.setVisibility(both ? View.VISIBLE : View.GONE);
+            days.removeAllViews();
+            if (both) for (LocalDate d : new LocalDate[] {today, today.plusDays(1)}) days.addView(dayChoice(d, today), dayParams(d, today));
+            String placeLine = place.name + " · " + Base.where(place);
+            where.setText(both ? fullDate + " · " + placeLine : placeLine);
+            String carry = date.equals(today) ? Logic.carryOver(day, tomorrow) : null;
             summary.setText(Logic.intervalsSummary(day));
             var history = Prefs.knownHistory(page, place, Store.data(page, place.region));
             intervals.removeAllViews();
@@ -122,7 +143,7 @@ final class DayIntervals {
                 if (from > 0) lp.topMargin = Ui.dp(page, 5);
                 int state = Logic.state(day.charAt(from));
                 String status = state == Logic.UNKNOWN ? "Даних немає" : Logic.intervalTitle(day, from, date, history);
-                intervals.addView(row(state, status, from, to, running, current >= to, now), lp);
+                intervals.addView(row(state, status, from, to, running, current >= to, now, to == day.length() ? carry : null), lp);
                 from = to;
             }
             change = Logic.nextIntervalChange(day, date, now);
@@ -174,7 +195,40 @@ final class DayIntervals {
             return bg;
         }
 
-        private View row(int state, String status, int from, int to, boolean running, boolean past, long now) {
+        /** One day of the switch: today or tomorrow, the chosen one filled. */
+        private View dayChoice(LocalDate d, LocalDate today) {
+            Ui.Pal pal = page.pal;
+            boolean chosen = d.equals(date);
+            FitText b = new FitText(page, 14, 12, 1, chosen ? Ui.heavy(page) : Ui.bold(page), chosen ? pal.accentInk : pal.text).compact(1.1f);
+            if (d.equals(today)) b.setText("Сьогодні");
+            else b.formats("Завтра, " + d.getDayOfMonth() + "." + String.format(java.util.Locale.ROOT, "%02d", d.getMonthValue()), "Завтра");
+            b.setGravity(Gravity.CENTER);
+            b.setBackground(Ui.round(chosen ? pal.accent : pal.raised, Ui.px(page, 13)));
+            b.setMinHeight(Ui.dp(page, 40));
+            b.setPadding(Ui.dp(page, 12), Ui.dp(page, 4), Ui.dp(page, 12), Ui.dp(page, 4));
+            b.setContentDescription((d.equals(today) ? "Сьогодні" : "Завтра") + (chosen ? ", вибрано" : ", показати"));
+            if (android.os.Build.VERSION.SDK_INT >= 28) b.setAccessibilityHeading(chosen);
+            b.setOnClickListener(v -> {
+                if (d.equals(date)) return;
+                String other = source.apply(d);
+                if (other == null) return;
+                date = d;
+                day = other;
+                tomorrow = source.apply(d.plusDays(1));
+                render();
+                change = Logic.nextIntervalChange(day, date, Sync.now());
+                reveal();
+            });
+            return b;
+        }
+
+        private LinearLayout.LayoutParams dayParams(LocalDate d, LocalDate today) {
+            LinearLayout.LayoutParams lp = Base.wrap();
+            if (!d.equals(today)) lp.leftMargin = Ui.dp(page, 5);
+            return lp;
+        }
+
+        private View row(int state, String status, int from, int to, boolean running, boolean past, long now, String carry) {
             Ui.Pal pal = page.pal;
             LinearLayout line = Ui.row(page);
             line.setGravity(Gravity.CENTER_VERTICAL);
@@ -204,9 +258,18 @@ final class DayIntervals {
             TextView label = Ui.text(page, 14, Ui.heavy(page), pal.status(state));
             label.setText(status);
             words.addView(label);
-            line.addView(words, Base.weight());
+            if (carry != null) {
+                LinearLayout stack = Ui.column(page);
+                stack.addView(words, Base.fill());
+                TextView beyond = Ui.text(page, 13, Ui.bold(page), pal.muted);
+                beyond.setText(carry);
+                stack.addView(beyond, Base.fill());
+                line.addView(stack, Base.weight());
+            } else {
+                line.addView(words, Base.weight());
+            }
 
-            String spoken = time + ". " + status + ". ";
+            String spoken = time + ". " + status + ". " + (carry == null ? "" : carry + ". ");
             if (running) {  // among the words: with large text it goes to a line of its own, the time stays whole
                 TextView mark = Ui.text(page, 12, Ui.heavy(page), pal.accentInk);
                 mark.setText("Зараз · " + Logic.intervalLeft(Logic.intervalEnd(date, to, now), now));

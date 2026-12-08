@@ -537,7 +537,7 @@ public class MainActivity extends Base {
             boolean keyboard = trigger.isFocused();
             // the list reads its day anew from the stored schedule: a sync while it is open changes it too
             Runnable[] list = new Runnable[1];
-            list[0] = DayIntervals.show(this, p, date, () -> Logic.day(Store.data(this, p.region), p.group, date), () -> body.post(() -> {
+            list[0] = DayIntervals.show(this, p, date, d -> Logic.day(Store.data(this, p.region), p.group, d), () -> body.post(() -> {
                 if (openList == list[0]) openList = null;
                 // The visible header may have been rebuilt by a sync while the panel was open.
                 DayHeader visible = body.findViewWithTag(date);

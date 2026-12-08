@@ -63,12 +63,55 @@ public class DaySharingGeometryTest {
         try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
             LocalDate day = Logic.today(Scenario.NORMAL.now);
             Dialog previous = ShadowDialog.getLatestDialog();
-            DayIntervals.show(host.get(), place, day, () -> SLOTS, () -> {});
+            DayIntervals.show(host.get(), place, day, d -> d.equals(day) ? SLOTS : null, () -> {});
             Dialog dialog = ShadowDialog.getLatestDialog();
             assertNotNull(dialog);
             assertTrue(profile, dialog != previous && dialog.isShowing());
             try {
                 checkIntervals(dialog);
+            } finally {
+                dialog.dismiss();
+            }
+        }
+    }
+
+    @Test
+    public void todayAndTomorrowSwitchFitsAndTheLastRowSaysWhereItEnds() throws Exception {
+        Context context = MainScreenGeometryFixture.profile(width, scale, theme, DPI);
+        MainScreenGeometryFixture.seed(context, theme, Scenario.NORMAL, 15);
+        Logic.Place place = Prefs.places(context).get(3);
+        place.name = PLACE_NAME;
+        try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
+            LocalDate day = Logic.today(Scenario.NORMAL.now);
+            String tomorrow = "1".repeat(16) + "0".repeat(32);
+            DayIntervals.show(host.get(), place, day, d -> d.equals(day) ? SLOTS : d.equals(day.plusDays(1)) ? tomorrow : null, () -> {});
+            Dialog dialog = ShadowDialog.getLatestDialog();
+            try {
+                View root = dialog.<View>findViewById(android.R.id.content);
+                ViewGeometry.layout(root, Math.round(width * DPI / 160f), Ui.dp(root.getContext(), 780), View.MeasureSpec.AT_MOST);
+                shadowOf(Looper.getMainLooper()).idle();
+                ViewGeometry.one(root, TextView.class, v -> v.isAccessibilityHeading() && "Сьогодні".contentEquals(v.getText()), profile);
+                String next = String.format(java.util.Locale.ROOT, "Завтра, %d.%02d", day.plusDays(1).getDayOfMonth(), day.plusDays(1).getMonthValue());
+                TextView other = ViewGeometry.one(root, TextView.class, v -> next.contentEquals(v.getText()) || "Завтра".contentEquals(v.getText()), profile);
+                ScrollView scroll = ViewGeometry.one(root, ScrollView.class, v -> true, profile);
+                scroll.scrollTo(0, Integer.MAX_VALUE);
+                ViewGeometry.one(root, TextView.class, v -> "світло є до 08:00 завтра".contentEquals(v.getText()), profile);
+                ViewGeometry.one(root, TextView.class, v -> v.getText().toString().startsWith(day.getDayOfMonth() + " ")
+                        && v.getText().toString().contains(PLACE_NAME), profile);
+                List<String> failures = new ArrayList<>();
+                ViewGeometry.inspect(root, failures);
+                assertTrue(profile + " " + failures, failures.isEmpty());
+                GeometryEvidence.saveView("intervals/" + width + "-" + scale + "-" + theme + "-today.png", root);
+                assertTrue(profile + " switch to tomorrow", other.performClick());
+                ViewGeometry.layout(root, Math.round(width * DPI / 160f), Ui.dp(root.getContext(), 780), View.MeasureSpec.AT_MOST);
+                ViewGeometry.one(root, TextView.class, v -> v.isAccessibilityHeading() && v.getText().toString().startsWith("Завтра"), profile);
+                assertEquals(profile + " tomorrow's rows", 2, ViewGeometry.visible(scroll, View.class,
+                        v -> v.getContentDescription() != null
+                                && v.getContentDescription().toString().matches("\\d\\d:\\d\\d–\\d\\d:\\d\\d\\..*")).size());
+                failures.clear();
+                ViewGeometry.inspect(root, failures);
+                assertTrue(profile + " tomorrow " + failures, failures.isEmpty());
+                GeometryEvidence.saveView("intervals/" + width + "-" + scale + "-" + theme + "-tomorrow.png", root);
             } finally {
                 dialog.dismiss();
             }

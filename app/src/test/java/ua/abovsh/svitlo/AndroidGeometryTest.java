@@ -155,7 +155,7 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
         String slots = "0".repeat(24) + "3".repeat(4) + "1".repeat(20);
         var controller = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).create();
         try {
-            DayIntervals.show(controller.get(), place("p1", "Музей"), DAY, () -> slots,
+            DayIntervals.show(controller.get(), place("p1", "Музей"), DAY, d -> d.equals(DAY) ? slots : null,
                     controller.get()::finish);
             Dialog dialog = ShadowDialog.getLatestDialog();
             assertNotNull(dialog);

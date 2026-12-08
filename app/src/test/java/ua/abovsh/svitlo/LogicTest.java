@@ -1446,6 +1446,17 @@ public class LogicTest {
         assertNull(Logic.blocked(none, true, true, true, true, true));
     }
 
+    @Test public void theLastIntervalSaysWhereItEndsTomorrow() {
+        String today = repeat('0', 18) + repeat('1', 13) + repeat('0', 8) + repeat('1', 9);
+        assertEquals("світло є до 08:00 завтра", Logic.carryOver(today, repeat('1', 16) + repeat('0', 32)));
+        assertEquals("світла немає до 02:30 завтра", Logic.carryOver(repeat('1', 40) + repeat('0', 8), repeat('0', 5) + repeat('1', 43)));
+        assertEquals("світло є і весь завтрашній день", Logic.carryOver(today, repeat('1', 48)));
+        assertNull(Logic.carryOver(today, repeat('0', 48)));     // the state changes at midnight
+        assertNull(Logic.carryOver(today, null));                // tomorrow not published
+        assertNull(Logic.carryOver(repeat('1', 44) + repeat('3', 4), repeat('3', 4) + repeat('1', 44)));
+        assertNull(Logic.carryOver(today, repeat('2', 48)));
+    }
+
     @Test public void aDayWhoseOutagesStayTheSameIsNotAChange() {
         String day = repeat('1', 28) + repeat('0', 8) + repeat('1', 12);
         // a slot that only became known or unknown moves no outage

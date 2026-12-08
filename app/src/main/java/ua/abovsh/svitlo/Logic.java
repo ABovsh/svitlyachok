@@ -1199,6 +1199,19 @@ public final class Logic {
         return text.equals("Світла немає") && measured > available ? "Немає" : text;
     }
 
+    /**
+     * The last interval of a day that goes on past midnight: "світло є до 08:00 завтра". Null when the
+     * state changes at midnight, the next day is not known, or the state is not a plain on or off.
+     */
+    public static String carryOver(String day, String next) {
+        if (day == null || next == null || day.length() != 48 || next.length() != 48) return null;
+        char c = day.charAt(47);
+        if ((c != '0' && c != '1') || next.charAt(0) != c) return null;
+        int end = barRun(next, 0)[1];
+        String what = c == '1' ? "світло є" : "світла немає";
+        return end >= 48 ? what + " і весь завтрашній день" : what + " до " + clock(end) + " завтра";
+    }
+
     /** Why notifications the user asked for will not come, and the settings page that brings them back. */
     public static final class Blocked {
         public final String reason;

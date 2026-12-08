@@ -88,7 +88,10 @@ public class OtherScreensGeometryTest {
             assertTrue(profile + " choose Kyiv region", region.performClick());
             layoutScreen(setup.get());
             assertTrue(profile + " queue choices", !ViewGeometry.visible(root, TextView.class,
-                    v -> "1.1".contentEquals(v.getText())).isEmpty());
+                    v -> v.getText().toString().startsWith("1.1")).isEmpty());
+            String taken = "уже додана як «" + Prefs.place(context, "p1").name + "»";
+            assertTrue(profile + " taken queue names its place", !ViewGeometry.visible(root, View.class,
+                    v -> v.getContentDescription() != null && v.getContentDescription().toString().contains(taken)).isEmpty());
             inspect("setup-queue", root);
         }
         widgetSetup();

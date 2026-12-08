@@ -258,6 +258,7 @@ public class SetupActivity extends Base {
         queues.removeAllViews();
         Logic.Data d = Store.data(this, region);
         List<String> groups = !RegionalFeed.IF.equals(region) && d != null && !d.groups.isEmpty() ? d.groups : Logic.defaultGroups(region);
+        List<Logic.Place> places = Prefs.places(this);
         LinearLayout row = null;
         for (int i = 0; i < groups.size(); i++) {
             if (i % 4 == 0) {
@@ -267,17 +268,24 @@ public class SetupActivity extends Base {
                 queues.addView(row, rl);
             }
             String g = groups.get(i);
-            TextView t = Ui.pill(this, pal, Logic.queue(g), g.equals(group), 16);
-            t.setTypeface(Ui.displayMid(this));
-            t.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
-            t.setContentDescription("черга " + Logic.queue(g));
-            t.setOnClickListener(v -> {
-                group = g;
-                showRegions(false);
-                fillQueues();
-                showName();
-            });
+            Logic.Place probe = new Logic.Place();
+            probe.region = region;
+            probe.group = g;
+            Logic.Place twin = Logic.duplicateOf(places, probe, editing);
+            View t = twin == null ? Ui.pill(this, pal, Logic.queue(g), g.equals(group), 16) : takenPill(g, twin);
+            if (t instanceof TextView free && twin == null) {
+                free.setTypeface(Ui.displayMid(this));
+                free.setPadding(0, Ui.dp(this, 11), 0, Ui.dp(this, 11));
+                t.setContentDescription("черга " + Logic.queue(g));
+                t.setOnClickListener(v -> {
+                    group = g;
+                    showRegions(false);
+                    fillQueues();
+                    showName();
+                });
+            }
             LinearLayout.LayoutParams tl = weight();
+            tl.height = LinearLayout.LayoutParams.MATCH_PARENT;  // a taken queue has two lines: the row stays even
             if (i % 4 > 0) tl.leftMargin = Ui.dp(this, 8);
             row.addView(t, tl);
         }
@@ -288,6 +296,35 @@ public class SetupActivity extends Base {
             row.addView(sp, sl);
         }
         fillPreview(d);
+    }
+
+    /** A queue another place already follows: its name under the number; a touch offers that place. */
+    private View takenPill(String g, Logic.Place twin) {
+        LinearLayout pill = Ui.column(this);
+        pill.setGravity(Gravity.CENTER);
+        pill.setMinimumHeight(Ui.dp(this, 48));
+        pill.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6));
+        android.graphics.drawable.GradientDrawable bg = Ui.round(pal.card, Ui.px(this, 13));
+        bg.setStroke(Ui.dp(this, 1), pal.line);
+        pill.setBackground(bg);
+        TextView number = Ui.text(this, 15, Ui.displayMid(this), pal.muted);
+        number.setText(Logic.queue(g));
+        number.setGravity(Gravity.CENTER);
+        pill.addView(number, fill());
+        FitText name = new FitText(this, 12.5f, 9, 1, Ui.bold(this), pal.accentText);
+        name.formats(twin.name, "зайнята");
+        name.setGravity(Gravity.CENTER);
+        pill.addView(name, fill());
+        for (int k = 0; k < pill.getChildCount(); k++) pill.getChildAt(k).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        pill.setContentDescription(Logic.duplicateMessage(twin) + " Відкрити");
+        pill.setOnClickListener(v -> Ui.dialog(this).setTitle("Таке місце вже додано")
+                .setMessage(Logic.duplicateMessage(twin))
+                .setPositiveButton("Відкрити «" + twin.name + "»", (dialog, which) -> {
+                    startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_PLACE, twin.id)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    finish();
+                }).setNegativeButton("Скасувати", null).show());
+        return pill;
     }
 
     private void fillPreview(Logic.Data d) {

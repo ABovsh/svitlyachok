@@ -1457,6 +1457,22 @@ public class LogicTest {
         assertNull(Logic.carryOver(today, repeat('2', 48)));
     }
 
+    @Test public void shortcutsListThePlacesAndShareWhileThereIsRoom() {
+        Logic.Place home = new Logic.Place(); home.id = "p1"; home.name = "Дім"; home.region = "kyiv_region"; home.group = "GPV1.1";
+        Logic.Place work = new Logic.Place(); work.id = "p2"; work.name = "Черга 3.2"; work.region = "kyiv_region"; work.group = "GPV3.2";
+        List<String[]> two = Logic.shortcuts(Arrays.asList(home, work));
+        assertEquals(3, two.size());
+        assertArrayEquals(new String[] {"place-p1", "Дім", "Дім · черга 1.1"}, two.get(0));
+        assertArrayEquals(new String[] {"place-p2", "Черга 3.2", "Черга 3.2"}, two.get(1));   // named by its queue: said once
+        assertArrayEquals(new String[] {"share", "Поділитися", "Поділитися графіком"}, two.get(2));
+        List<String[]> four = Logic.shortcuts(Arrays.asList(home, work, home, work));
+        assertEquals(4, four.size());                       // launchers often show no more than four
+        for (String[] item : four) assertNotEquals("share", item[0]);
+        assertTrue(Logic.shortcuts(java.util.Collections.emptyList()).isEmpty());
+        // pinned on the home screen: one of a deleted place goes off, others and "share" stay
+        assertEquals(Arrays.asList("place-p9"), Logic.goneShortcuts(Arrays.asList("place-p1", "place-p9", "share"), Arrays.asList(home, work)));
+    }
+
     @Test public void aDayWhoseOutagesStayTheSameIsNotAChange() {
         String day = repeat('1', 28) + repeat('0', 8) + repeat('1', 12);
         // a slot that only became known or unknown moves no outage

@@ -39,6 +39,22 @@ public class AndroidPrefsTest extends AndroidRegressionFixture {
     }
 
     @Test
+    public void savedPlacesBecomeShortcutsThatOpenThem() {
+        android.content.pm.ShortcutManager sm = context.getSystemService(android.content.pm.ShortcutManager.class);
+        Prefs.savePlaces(context, List.of(place(FIRST, "Дім"), place(SECOND, "Дача")));
+        List<android.content.pm.ShortcutInfo> items = new java.util.ArrayList<>(sm.getDynamicShortcuts());
+        items.sort(java.util.Comparator.comparingInt(android.content.pm.ShortcutInfo::getRank));
+        assertEquals(List.of("place-p1", "place-p2", "share"), items.stream().map(android.content.pm.ShortcutInfo::getId).toList());
+        assertEquals("Дім", items.get(0).getShortLabel().toString());
+        assertEquals(FIRST, items.get(0).getIntent().getStringExtra(MainActivity.EXTRA_PLACE));
+        assertTrue(items.get(2).getIntent().getBooleanExtra(MainActivity.EXTRA_SHARE, false));
+
+        Prefs.savePlaces(context, List.of(place(FIRST, "Квартира")));
+        assertTrue(sm.getDynamicShortcuts().stream().anyMatch(i -> "Квартира".contentEquals(i.getShortLabel())));
+        assertEquals(2, sm.getDynamicShortcuts().size());
+    }
+
+    @Test
     public void cancellingConfigurationOfSecondWidgetKeepsFirstWidgetChoice() {
         var manager = Shadows.shadowOf(AppWidgetManager.getInstance(context));
         int firstWidget = 101;

@@ -56,6 +56,7 @@ final class Prefs {
             return;
         }
         p(c).edit().putString("places", a.toString()).apply();
+        Shortcuts.update(c);
     }
 
     static Logic.Place place(Context c, String id) {

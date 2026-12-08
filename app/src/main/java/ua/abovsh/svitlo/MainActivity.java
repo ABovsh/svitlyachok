@@ -27,6 +27,8 @@ public class MainActivity extends Base {
     /** A widget or a notification names the place to open. */
     static final String EXTRA_PLACE = "place";
     static final String EXTRA_OFFER_WIDGET = "offer_widget";
+    /** The shortcut on the app icon: share the schedule of the place on screen. */
+    static final String EXTRA_SHARE = "share";
     /** The sign on a widget opens the oblenergo's notice of this region. */
     static final String EXTRA_NOTICE = "notice";
     /** The version being downloaded now, and how far; the card shows it after a re-render too. */
@@ -60,6 +62,7 @@ public class MainActivity extends Base {
         pullToRefresh();
         Sync.ensureChannels(this);
         Sync.schedulePeriodic(this);
+        Shortcuts.update(this);  // the places on the app icon, also for those added by an older version
         askNotifications();
     }
 
@@ -105,9 +108,24 @@ public class MainActivity extends Base {
             getIntent().removeExtra(EXTRA_NOTICE);
             Notices.show(this, notice);
         }
+        shareFromShortcut();
         Updates.checkIfDue(this, () -> runOnUiThread(() -> {
             if (!isFinishing()) render();
         }));
+    }
+
+    /** "Поділитися графіком" on the app icon: today's picture of the place on screen, once. */
+    private void shareFromShortcut() {
+        if (!getIntent().getBooleanExtra(EXTRA_SHARE, false)) return;
+        getIntent().removeExtra(EXTRA_SHARE);
+        Logic.Place p = Prefs.place(this, Prefs.current(this));
+        if (p == null) p = Prefs.places(this).get(0);
+        LocalDate today = Logic.today(Sync.now());
+        if (Logic.day(Store.data(this, p.region), p.group, today) == null) {
+            android.widget.Toast.makeText(this, "Графіка на сьогодні ще немає", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Share.send(this, p, today);
     }
 
     /** Asked once: the extra stays in the intent when the screen comes back. */

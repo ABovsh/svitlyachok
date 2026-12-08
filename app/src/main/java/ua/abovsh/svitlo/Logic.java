@@ -1200,6 +1200,32 @@ public final class Logic {
     }
 
     /**
+     * The shortcuts on the app icon: {id, short label, long label} for each place in its order, then
+     * "share" while there is room among four. No state in them: the launcher may keep one for hours.
+     */
+    public static List<String[]> shortcuts(List<Place> places) {
+        List<String[]> out = new ArrayList<>();
+        for (Place p : places) {
+            String full = autoNamed(p) ? p.name : p.name + " · " + queueName(p.group).toLowerCase(java.util.Locale.ROOT);
+            out.add(new String[] {"place-" + p.id, p.name, full});
+        }
+        if (!places.isEmpty() && places.size() < 4) out.add(new String[] {"share", "Поділитися", "Поділитися графіком"});
+        return out;
+    }
+
+    /** Pinned shortcuts of places that no longer exist: they are switched off, not left to open nothing. */
+    public static List<String> goneShortcuts(List<String> pinned, List<Place> places) {
+        List<String> gone = new ArrayList<>();
+        for (String id : pinned) {
+            if (!id.startsWith("place-")) continue;
+            boolean found = false;
+            for (Place p : places) found |= id.equals("place-" + p.id);
+            if (!found) gone.add(id);
+        }
+        return gone;
+    }
+
+    /**
      * The last interval of a day that goes on past midnight: "світло є до 08:00 завтра". Null when the
      * state changes at midnight, the next day is not known, or the state is not a plain on or off.
      */

@@ -97,6 +97,11 @@ final class PlaceTile extends ViewGroup {
         Notices.sign(cv, signPaint, pal, Logic.NOTICE_EMERGENCY, signCircle, fill);
     }
 
+    /** The right margin of the words: the same as the bulb keeps on the left. */
+    private static int edge(Context c) {
+        return Ui.dp(c, 6);
+    }
+
     private void measureText(TextView text, int room) {
         text.measure(MeasureSpec.makeMeasureSpec(Math.max(1, room), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED);
     }
@@ -107,7 +112,7 @@ final class PlaceTile extends ViewGroup {
         int icon = Ui.dp(c, px < Ui.px(c, 160) ? 24 : 30);
         bulb.measure(MeasureSpec.makeMeasureSpec(icon, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(icon, MeasureSpec.EXACTLY));
         wordsLeft = Ui.dp(c, 10) + icon;
-        wordsRoom = Math.max(1, px - wordsLeft - Ui.dp(c, 4));
+        wordsRoom = Math.max(1, px - wordsLeft - edge(c));
         percent.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
         queue.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
         int nameRoom = Math.max(1, wordsRoom - percent.getMeasuredWidth() - Ui.dp(c, 4));
@@ -122,7 +127,7 @@ final class PlaceTile extends ViewGroup {
                 + queue.getMeasuredWidth() + Ui.dp(c, 4) <= nameRoom;
         queue.setVisibility(showQueue ? VISIBLE : GONE);
         if (showQueue) nameRoom -= queue.getMeasuredWidth() + Ui.dp(c, 4);
-        measureText(name, nameRoom); measureText(status, wordsRoom);
+        measureText(name, nameRoom); measureText(status, wordsRoom + status.getPaddingLeft());
         headerBaseline = Math.max(name.getBaseline(), percent.getBaseline());
         int descent = Math.max(name.getMeasuredHeight() - name.getBaseline(), percent.getMeasuredHeight() - percent.getBaseline());
         if (showQueue) {
@@ -143,7 +148,7 @@ final class PlaceTile extends ViewGroup {
     /** The name over the whole width; the bulb and the state under it, as in a row of their own. */
     private void measureStacked(Context c, int px, int width, int height, int icon) {
         queue.setVisibility(GONE);
-        int full = Math.max(1, px - Ui.dp(c, 6) - Ui.dp(c, 4));
+        int full = Math.max(1, px - Ui.dp(c, 6) - edge(c));
         measureText(name, full);
         measureText(status, wordsRoom);
         android.text.Layout lines = name.getLayout();
@@ -161,7 +166,7 @@ final class PlaceTile extends ViewGroup {
         int x = Ui.dp(c, 6);
         int top = Ui.dp(c, 6);
         name.layout(x, top, x + name.getMeasuredWidth(), top + name.getMeasuredHeight());
-        int right = getWidth() - Ui.dp(c, 4);
+        int right = getWidth() - edge(c);
         int shareTop = top + name.getMeasuredHeight() + Ui.dp(c, 2);
         android.text.Layout lines = name.getLayout();
         if (shareBeside && lines != null) {
@@ -191,10 +196,12 @@ final class PlaceTile extends ViewGroup {
         int y = (getHeight() - bulb.getMeasuredHeight()) / 2;
         bulb.layout(x, y, x + bulb.getMeasuredWidth(), y + bulb.getMeasuredHeight());
         layoutHeader(name, wordsLeft);
-        int percentLeft = getWidth() - Ui.dp(getContext(), 4) - percent.getMeasuredWidth();
+        int percentLeft = getWidth() - edge(getContext()) - percent.getMeasuredWidth();
         layoutHeader(percent, percentLeft);
         if (queue.getVisibility() == VISIBLE) layoutHeader(queue, percentLeft - Ui.dp(getContext(), 4) - queue.getMeasuredWidth());
         int statusTop = getHeight() - Ui.dp(getContext(), 6) - status.getMeasuredHeight();
-        status.layout(wordsLeft, statusTop, wordsLeft + wordsRoom, statusTop + status.getMeasuredHeight());
+        // the words of the state under the name; a pill around them reaches left into the gap
+        int statusLeft = wordsLeft - status.getPaddingLeft();
+        status.layout(statusLeft, statusTop, statusLeft + status.getMeasuredWidth(), statusTop + status.getMeasuredHeight());
     }
 }

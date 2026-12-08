@@ -386,7 +386,7 @@ public class MainActivity extends Base {
             Logic.Now state = Logic.now(Logic.timeline(data, place.group, base), base, now, data != null && data.none);
             if (data == null) { state.title = loading ? "Завантажую" : "Графіка немає"; state.big = ""; }
             boolean soon = Logic.highlight(state, Prefs.alerts(this, place.id), now);
-            String dayShare = Logic.dayPercent(Logic.day(data, place.group, base));
+            String dayShare = Logic.tilePercent(Logic.day(data, place.group, base));
             PlaceTile tile = new PlaceTile(this, pal, place, state, place.id.equals(chosen.id), soon, dayShare);
             if (emergency(data)) tile.emergency();
             tile.setOnClickListener(v -> { Prefs.setCurrent(this, place.id); render(); scroll.smoothScrollTo(0, 0); });

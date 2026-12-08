@@ -2228,6 +2228,9 @@ public class LogicTest {
         assertEquals("—", Logic.dayPercent(null));
         assertEquals("—", Logic.dayPercent(""));
         assertEquals("—", Logic.dayPercent(repeat('1', 47) + "2"));
+        assertEquals("46\u00A0%", Logic.tilePercent(repeat('1', 22) + repeat('0', 26)));
+        assertEquals("≥50\u00A0%", Logic.tilePercent(repeat('1', 24) + repeat('3', 24)));
+        assertEquals("—", Logic.tilePercent(null));
         assertEquals(java.util.Collections.nCopies(3, "Графік неповний"), Logic.daySummaries(repeat('1', 47) + "2"));
     }
 

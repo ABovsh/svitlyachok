@@ -1199,6 +1199,11 @@ public final class Logic {
         return text.equals("Світла немає") && measured > available ? "Немає" : text;
     }
 
+    /** The day's share on a place tile: "50 %", the sign apart from the number as in running text. */
+    public static String tilePercent(String day) {
+        return dayPercent(day).replace("%", "\u00A0%");
+    }
+
     /** Only a complete known day has a precise daily percentage; possible outages are not counted as power. */
     public static String dayPercent(String day) {
         if (day == null || day.length() != 48 || count(day, '2') > 0) return "—";

@@ -26,6 +26,7 @@ final class BarView extends View {
     private int chosenFrom = -1;
     private int chosenTo = -1;
     private int touched = -1;
+    private Range focus;
 
     BarView(Context c, Ui.Pal pal) {
         super(c);
@@ -44,6 +45,9 @@ final class BarView extends View {
     }
 
     void choose(int from, int to) { chosenFrom = from; chosenTo = to; invalidate(); }
+
+    /** Only these half hours in full colour, the rest veiled: what a change of the schedule moved. */
+    void focus(boolean[] slots) { focus = new Range(0, 24, slots); invalidate(); }
 
     void set(String slots, float nowRel) {
         this.slots = slots;
@@ -71,7 +75,8 @@ final class BarView extends View {
         b.on(cv);
         drawBounds.set(0, 0, (float) getWidth(), (float) getHeight());
         digits.setTextSize(Ui.sp(getContext(), 15.5f));
-        grid(b, slots, nowRel, drawBounds, digits, chosenFrom, chosenTo);
+        if (focus != null) grid(b, slots, nowRel, drawBounds, digits, focus);
+        else grid(b, slots, nowRel, drawBounds, digits, chosenFrom, chosenTo);
     }
 
     /** Shared app/widget grid: exact halves, readable hour numbers, possible hatching and unknown cells. */
@@ -89,12 +94,32 @@ final class BarView extends View {
         final int count;
         final int from;
         final int to;
+        /** Instead of a chosen run: the half hours in full colour. */
+        final boolean[] focus;
 
         Range(int first, int count, int from, int to) {
             this.first = first;
             this.count = count;
             this.from = from;
             this.to = to;
+            this.focus = null;
+        }
+
+        Range(int first, int count, boolean[] focus) {
+            this.first = first;
+            this.count = count;
+            this.from = -1;
+            this.to = -1;
+            this.focus = focus;
+        }
+
+        /** Something is singled out: the rest is veiled. */
+        boolean singled() {
+            return from >= 0 || focus != null;
+        }
+
+        boolean in(int slot) {
+            return focus != null ? slot >= 0 && slot < focus.length && focus[slot] : slot >= from && slot < to;
         }
     }
 
@@ -195,7 +220,7 @@ final class BarView extends View {
             b.p.setColor(Ui.fade(0xFF172428, PAST_VEIL));
             b.cv.drawRect(box, b.p);
         }
-        if (range.from >= 0) aside(b, range, g, run, box);
+        if (range.singled()) aside(b, range, g, run, box);
         b.cv.restore();
     }
 
@@ -203,7 +228,7 @@ final class BarView extends View {
     private static void aside(Brush b, Range range, Geometry g, int[] run, RectF box) {
         b.p.setColor(Ui.fade(b.pal.card, ASIDE_VEIL));
         for (int slot = run[0]; slot < run[1]; slot++) {
-            if (slot >= range.from && slot < range.to) continue;
+            if (range.in(slot)) continue;
             boolean second = slot % 2 == 1;
             float x = g.x(slot / 2) + (second ? g.cellW / 2 : 0);
             float x1 = x + g.cellW / 2 + (second && slot + 1 < run[1] ? g.gap : 0);  // and the gap a joined run spans
@@ -237,10 +262,10 @@ final class BarView extends View {
     private static void drawHour(Brush b, String slots, float nowRel, Paint text, Range range, int hour, float radius) {
         RectF cell = b.r;
         boolean past = nowRel >= (hour + 1) * 2;
-        boolean chosen = range.from >= 0;
+        boolean chosen = range.singled();
         int ink = at(slots, hour * 2) == '2' && at(slots, hour * 2 + 1) == '2' ? b.pal.muted : 0xFFFFFFFF;
         ink = past ? 0xFFB9C0BA : ink;
-        boolean inRun = chosen && hour * 2 < range.to && hour * 2 + 2 > range.from;
+        boolean inRun = chosen && (range.in(hour * 2) || range.in(hour * 2 + 1));
         text.setColor(chosen && !inRun ? Ui.blend(ink, Ui.fade(b.pal.card, ASIDE_VEIL)) : ink);
         float baseline = cell.centerY() - (text.ascent() + text.descent()) / 2;
         b.cv.drawText(HOURS[hour], cell.centerX(), baseline, text);

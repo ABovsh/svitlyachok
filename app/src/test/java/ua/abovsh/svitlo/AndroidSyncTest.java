@@ -57,6 +57,40 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
     }
 
     @Test
+    public void aChangeIsKeptForItsScreenAndItsNotificationSaysWhatHappenedAndOpensIt() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        Prefs.savePlaces(context, List.of(place(FIRST, "Бібліотека"), place(SECOND, "Музей")));
+        Logic.Alerts quiet = Logic.newPlaceAlerts();
+        quiet.schedule(false);
+        Prefs.setAlerts(context, FIRST, Logic.newPlaceAlerts());
+        Prefs.setAlerts(context, SECOND, quiet);
+        String was = "0".repeat(18) + "1".repeat(13) + "0".repeat(8) + "1".repeat(9);
+        String now = "0".repeat(18) + "1".repeat(14) + "0".repeat(8) + "1".repeat(8);
+        Logic.Data before = new Logic.Data();
+        before.days.put(DAY, Map.of(QUEUE, was));
+        Logic.Data after = new Logic.Data();
+        after.days.put(DAY, Map.of(QUEUE, now));
+        Sync.notifyNotes(context, REGION, before, after, NOW);
+
+        for (String id : List.of(FIRST, SECOND)) {
+            Logic.Changed kept = Logic.changed(Prefs.change(context, id), DAY, NOW + 60);
+            assertTrue("kept for " + id + ", notifications or not", kept != null && kept.old.equals(was) && kept.neu.equals(now));
+        }
+        Map<String, Integer> delivered = children();
+        assertEquals(Set.of(FIRST), delivered.keySet());
+        android.app.Notification shown = null;
+        for (StatusBarNotification active : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+            if (active.getId() == delivered.get(FIRST)) shown = active.getNotification();
+        }
+        assertEquals("Графік на сьогодні змінено", shown.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString());
+        assertEquals("Бібліотека · вимкнуть о 16:00, а не о 15:30", shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
+        assertTrue(shown.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString().contains("16:00–20:00 замість 15:30–19:30"));
+        Intent open = Shadows.shadowOf(shown.contentIntent).getSavedIntent();
+        assertEquals(DAY.toString(), open.getStringExtra(MainActivity.EXTRA_CHANGE));
+        assertEquals(FIRST, open.getStringExtra(MainActivity.EXTRA_PLACE));
+    }
+
+    @Test
     public void orderedAlarmFinishesAndRequestsANetworkConstrainedRetryOffline() throws Exception {
         Shadows.shadowOf(context.getSystemService(ConnectivityManager.class)).setActiveNetworkInfo(null);
         assertFalse(Store.online(context));

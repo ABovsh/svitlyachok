@@ -1659,6 +1659,10 @@ public final class Logic {
         public long planned;
         public int kind;
         public long until;
+        /** Collapsed, the first line only; empty: the text. */
+        public String brief = "";
+        /** A schedule change: the day the notification opens the change of. */
+        public String changeDay = "";
     }
 
     /**
@@ -1761,6 +1765,10 @@ public final class Logic {
         public String text = "";
         public String summary = "";
         public boolean today;
+        /** A change: the day as it was told before, and the lines under the first change. */
+        public String old;
+        public String lines = "";
+        public int from;
     }
 
     static String list(String day) {
@@ -1802,13 +1810,81 @@ public final class Logic {
         Note n = new Note();
         if (b != null && !outagesChanged(b, a, from)) return null;
         n.kind = b == null ? Note.PUBLISHED : Note.CHANGED;
-        if (n.kind == Note.PUBLISHED) n.title = "Графік на " + (today ? TODAY_WORD : TOMORROW_WORD);
-        else n.title = "Оновлення графіка на " + (today ? TODAY_WORD : TOMORROW_WORD);
         n.key = a;
         n.today = today;
+        n.from = from;
+        if (n.kind == Note.CHANGED) return told(n, p, b) ? n : null;
+        n.title = "Графік на " + (today ? TODAY_WORD : TOMORROW_WORD);
         n.summary = noticeSummary(a);
         n.text = named(p.name, n.summary);
         return n;
+    }
+
+    /**
+     * A note as a change from `shown`, the day as the person was last told it: false when the
+     * outages ahead are the same as then, so there is nothing to tell.
+     */
+    static boolean told(Note n, Place p, String shown) {
+        String[] change = changeNote(shown, n.key, n.from, n.today);
+        if (change == null) return false;
+        n.kind = Note.CHANGED;
+        n.old = shown;
+        n.title = change[0];
+        n.summary = change[1];
+        n.lines = change[2];
+        n.text = named(p.name, change[1]);
+        return true;
+    }
+
+    /** The last change of one day of a place: the line over its grid and the change screen show it. */
+    public static final class Changed {
+        public String day;
+        public String old;
+        public String neu;
+        public long at;
+        public int from;
+    }
+
+    /** "2026-12-08|old|new|1796723400|26": one line in the place's preferences. */
+    static String changedRecord(Note n, long at) {
+        return n.day + "|" + n.old + "|" + n.key + "|" + at + "|" + n.from;
+    }
+
+    /**
+     * The change of `date` while it is news: until the next change replaces it, a new day is
+     * published (that clears it) or the day it came on ends. Null otherwise.
+     */
+    public static Changed changed(String raw, LocalDate date, long now) {
+        if (raw == null || raw.isEmpty()) return null;
+        String[] f = raw.split("\\|");
+        if (f.length != 5 || !f[0].equals(date.toString()) || f[1].length() != 48 || f[2].length() != 48) return null;
+        Changed c = new Changed();
+        c.day = f[0];
+        c.old = f[1];
+        c.neu = f[2];
+        try {
+            c.at = Long.parseLong(f[3]);
+            c.from = Integer.parseInt(f[4]);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return c.at <= now && dayDiff(c.at, now) == 0 ? c : null;
+    }
+
+    /** Over the grid of a changed day: "змінено 12:40 · що змінилося ›". */
+    public static String changedLine(Changed c) {
+        return "змінено " + hm(c.at) + " · що змінилося ›";
+    }
+
+    /** The day last told about `date`, from the memory of what was said, or null. */
+    static String toldDay(String memory, String date) {
+        for (String line : memory.split("\n")) {
+            if (line.startsWith(date + "=")) {
+                String day = line.substring(date.length() + 1);
+                return day.length() == 48 ? day : null;
+            }
+        }
+        return null;
     }
 
     static String noticeSummary(String day) {
@@ -1826,16 +1902,257 @@ public final class Logic {
     static Notice scheduleNotice(Place p, List<Note> notes) {
         if (notes.isEmpty()) return null;
         Notice n = new Notice();
+        for (Note note : notes) if (note.kind == Note.CHANGED && n.changeDay.isEmpty()) n.changeDay = note.day;
         if (notes.size() == 1) {
-            n.title = notes.get(0).title;
-            n.text = named(p.name, notes.get(0).summary);
+            Note one = notes.get(0);
+            n.title = one.title;
+            n.brief = named(p.name, one.summary);
+            n.text = one.kind == Note.CHANGED ? n.brief + "\n" + one.lines : n.brief;
+            return n;
+        }
+        if (notes.get(0).kind == Note.CHANGED && notes.get(1).kind == Note.CHANGED) {
+            n.title = "Графік на сьогодні й завтра змінено";
+            n.brief = named(p.name, (notes.get(0).today ? TODAY_WORD : TOMORROW_WORD) + " " + notes.get(0).summary);
+            List<String> lines = new ArrayList<>();
+            lines.add(n.brief);
+            List<String> light = new ArrayList<>();
+            for (Note note : notes) {
+                String[] own = note.lines.split("\n");
+                for (int i = 0; i < own.length - 1; i++) {
+                    String line = own[i].startsWith("• ") ? own[i].substring(2) : own[i];
+                    lines.add((note.today ? "Сьогодні: " : TOMORROW_LABEL) + line);
+                }
+                if (own.length == 1) lines.add((note.today ? "Сьогодні: " : TOMORROW_LABEL) + note.summary);
+                light.add((note.today ? TODAY_WORD : TOMORROW_WORD) + " " + halfHours(lightSlots(note.key)));
+            }
+            lines.add("Світла " + String.join(", ", light));
+            n.text = String.join("\n", lines);
             return n;
         }
         n.title = "Оновлення графіка";
         List<String> days = new ArrayList<>();
         for (Note note : notes) days.add((note.today ? "Сьогодні: " : TOMORROW_LABEL) + note.summary);
         n.text = named(p.name, String.join("\n", days));
+        n.brief = named(p.name, days.get(0));
         return n;
+    }
+
+    // ---- what changed in a schedule (agreed 2026-12-08) --------------------------------
+
+    /** Changes beyond this many are not listed one by one: the day was rewritten. */
+    static final int CHANGE_LINES = 3;
+
+    /**
+     * Outages {from, to, kind} that end after `from`, at their full bounds: one going on started
+     * before now and keeps its start. kind '0' (in a day with unknown read as power) or '3'.
+     */
+    private static List<int[]> changeRuns(String day, char kind, int from) {
+        List<int[]> out = new ArrayList<>();
+        int i = 0;
+        while (i < day.length()) {
+            if (day.charAt(i) != kind) { i++; continue; }
+            int j = i;
+            while (j < day.length() && day.charAt(j) == kind) j++;
+            if (j > from) out.add(new int[] {i, j, kind});
+            i = j;
+        }
+        return out;
+    }
+
+    private static List<int[]> outagesAhead(String day, int from) {
+        List<int[]> out = changeRuns(day.replace('2', '1'), '0', from);
+        out.addAll(changeRuns(day, '3', from));
+        out.sort((x, y) -> x[0] != y[0] ? Integer.compare(x[0], y[0]) : x[1] != y[1] ? Integer.compare(x[1], y[1]) : Integer.compare(x[2], y[2]));
+        return out;
+    }
+
+    /** Outages before and after that overlap one another: one change. */
+    static final class Change {
+        final List<int[]> was = new ArrayList<>();
+        final List<int[]> now = new ArrayList<>();
+
+        int start() {
+            int s = Integer.MAX_VALUE;
+            for (int[] r : was) s = Math.min(s, r[0]);
+            for (int[] r : now) s = Math.min(s, r[0]);
+            return s;
+        }
+    }
+
+    private static boolean sameAhead(List<int[]> a, List<int[]> b, int from) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (Math.max(a.get(i)[0], from) != Math.max(b.get(i)[0], from) || a.get(i)[1] != b.get(i)[1] || a.get(i)[2] != b.get(i)[2]) return false;
+        }
+        return true;
+    }
+
+    /**
+     * What moved among the outages still ahead, in order of time. An outage cancelled and another
+     * added, as many of each, are moves; overlapping ones are one change.
+     */
+    static List<Change> changes(String old, String neu, int from) {
+        List<int[]> before = outagesAhead(old, from);
+        List<int[]> after = outagesAhead(neu, from);
+        int n = before.size() + after.size();
+        int[] parent = new int[n];
+        for (int i = 0; i < n; i++) parent[i] = i;
+        for (int i = 0; i < before.size(); i++) {
+            for (int j = 0; j < after.size(); j++) {
+                int[] o = before.get(i);
+                int[] w = after.get(j);
+                if (o[0] < w[1] && w[0] < o[1]) parent[root(parent, i)] = root(parent, before.size() + j);
+            }
+        }
+        java.util.LinkedHashMap<Integer, Change> groups = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < n; i++) {
+            Change c = groups.computeIfAbsent(root(parent, i), k -> new Change());
+            if (i < before.size()) c.was.add(before.get(i)); else c.now.add(after.get(i - before.size()));
+        }
+        List<Change> out = new ArrayList<>();
+        for (Change c : groups.values()) if (!sameAhead(c.was, c.now, from)) out.add(c);
+        out.sort((x, y) -> Integer.compare(x.start(), y.start()));
+        List<Change> gone = new ArrayList<>();
+        List<Change> born = new ArrayList<>();
+        for (Change c : out) {
+            if (c.now.isEmpty() && c.was.size() == 1) gone.add(c);
+            if (c.was.isEmpty() && c.now.size() == 1) born.add(c);
+        }
+        if (!gone.isEmpty() && gone.size() == born.size()) {
+            for (int i = 0; i < gone.size(); i++) {
+                Change moved = new Change();
+                moved.was.addAll(gone.get(i).was);
+                moved.now.addAll(born.get(i).now);
+                out.remove(gone.get(i));
+                out.remove(born.get(i));
+                out.add(moved);
+            }
+            out.sort((x, y) -> Integer.compare(x.start(), y.start()));
+        }
+        return out;
+    }
+
+    private static int root(int[] parent, int x) {
+        while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+        return x;
+    }
+
+    private static String slotClock(int slot) {
+        return String.format(Locale.ROOT, "%02d:%02d", slot / 2, (slot % 2) * 30);
+    }
+
+    private static String range(int a, int b) {
+        return slotClock(a) + "–" + slotClock(b);
+    }
+
+    private static String outageWord(int kind) {
+        return kind == '3' ? "можливе вимкнення" : "вимкнення";
+    }
+
+    private static String ranges(List<int[]> runs, String glue) {
+        List<String> out = new ArrayList<>();
+        for (int[] r : runs) out.add(range(r[0], r[1]));
+        return String.join(glue, out);
+    }
+
+    /** One change in the words of the schedule: "16:00–20:00 замість 15:30–19:30". */
+    static String changePhrase(Change c) {
+        if (c.was.isEmpty()) {
+            int[] r = c.now.get(0);
+            return c.now.size() == 1 ? "Нове " + outageWord(r[2]) + " " + range(r[0], r[1]) : "Нові вимкнення " + ranges(c.now, ", ");
+        }
+        if (c.now.isEmpty()) {
+            int[] r = c.was.get(0);
+            return c.was.size() == 1 ? "Скасовано " + outageWord(r[2]) + " " + range(r[0], r[1]) : "Скасовано вимкнення " + ranges(c.was, ", ");
+        }
+        if (c.was.size() == 1 && c.now.size() == 1) {
+            int[] o = c.was.get(0);
+            int[] w = c.now.get(0);
+            if (o[0] == w[0] && o[1] == w[1]) return range(w[0], w[1]) + (w[2] == '0' ? " тепер точно без світла" : " тепер лише можливе вимкнення");
+            return range(w[0], w[1]) + " замість " + range(o[0], o[1]);
+        }
+        return ranges(c.now, " і ") + " замість " + ranges(c.was, " і ");
+    }
+
+    private static String lowerFirst(String s) {
+        return s.substring(0, 1).toLowerCase(Locale.ROOT) + s.substring(1);
+    }
+
+    /** The first change as an event, in the words of the card: "вимкнуть о 16:00, а не о 15:30". */
+    static String changeEvent(Change c, int from) {
+        if (c.was.isEmpty()) {
+            int[] r = c.now.get(0);
+            return "нове " + outageWord(r[2]) + " " + range(r[0], r[1]);
+        }
+        if (c.now.isEmpty()) {
+            int[] r = c.was.get(0);
+            return "скасовано " + outageWord(r[2]) + " " + range(r[0], r[1]);
+        }
+        if (c.was.size() == 1 && c.now.size() == 1) {
+            int[] o = c.was.get(0);
+            int[] w = c.now.get(0);
+            if (o[2] != w[2]) return lowerFirst(changePhrase(c));
+            if (o[0] != w[0] && Math.max(o[0], from) != Math.max(w[0], from)) return "вимкнуть о " + slotClock(w[0]) + ", а не о " + slotClock(o[0]);
+            if (w[1] == 48) return "без світла до кінця доби, а не до " + slotClock(o[1]);
+            return o[1] < 48 ? "увімкнуть о " + slotClock(w[1]) + ", а не о " + slotClock(o[1]) : "увімкнуть о " + slotClock(w[1]);
+        }
+        if (c.was.size() == 1 && c.now.size() == 2 && c.now.get(0)[0] == c.was.get(0)[0] && c.now.get(1)[1] == c.was.get(0)[1]) {
+            return "світло буде " + range(c.now.get(0)[1], c.now.get(1)[0]);
+        }
+        if (c.was.size() == 2 && c.now.size() == 1 && c.was.get(0)[0] == c.now.get(0)[0] && c.was.get(1)[1] == c.now.get(0)[1]) {
+            return "світла не буде " + range(c.was.get(0)[1], c.was.get(1)[0]);
+        }
+        return lowerFirst(changePhrase(c));
+    }
+
+    private static int lightSlots(String day) {
+        return count(day.replace('2', '1'), '1');
+    }
+
+    private static String halfHours(int n) {
+        return n == 0 ? "0 хв" : hoursMinutes(n * 30);
+    }
+
+    /** "Світла 9 год, було 11 год · 38 %": the light of the whole day, before and after. */
+    static String changeLight(String old, String neu) {
+        int a = lightSlots(old);
+        int b = lightSlots(neu);
+        int pct = Math.round(b * 100f / 48);
+        if (a == b) return "Світла стільки ж: " + halfHours(b) + " · " + pct + " %";
+        return "Світла " + halfHours(b) + ", було " + halfHours(a) + " · " + pct + " %";
+    }
+
+    /**
+     * The notification of a changed day: {title, the first change as an event, lines}; null when the
+     * outages ahead are the same. Lines: each change, then the light; more than three: the new day.
+     */
+    public static String[] changeNote(String old, String neu, int from, boolean today) {
+        List<Change> all = changes(old, neu, from);
+        if (all.isEmpty()) return null;
+        String day = today ? TODAY_WORD : TOMORROW_WORD;
+        if (all.size() > CHANGE_LINES) {
+            List<int[]> outs = changeRuns(neu.replace('2', '1'), '0', from);
+            int a = lightSlots(old);
+            int b = lightSlots(neu);
+            String brief = outagesWord(outs.size()) + " · " + halfHours(b) + " світла" + (a == b ? "" : ", було " + halfHours(a));
+            return new String[] {"Графік на " + day + " переписано", brief, "Без світла: " + ranges(outs, ", ") + "\n" + changeLight(old, neu)};
+        }
+        String title = all.size() == 1 ? "Графік на " + day + " змінено" : "Графік на " + day + ": " + all.size() + " зміни";
+        String brief = changeEvent(all.get(0), from);
+        List<String> lines = new ArrayList<>();
+        for (Change c : all) lines.add((all.size() > 1 ? "• " : "") + changePhrase(c));
+        if (all.size() == 1 && lines.get(0).equalsIgnoreCase(brief)) lines.clear();
+        lines.add(changeLight(old, neu));
+        return new String[] {title, brief, String.join("\n", lines)};
+    }
+
+    /** The half hours ahead whose state changed: the change screen shows only these in full colour. */
+    public static boolean[] changedSlots(String old, String neu, int from) {
+        boolean[] out = new boolean[48];
+        String o = old.replace('2', '1');
+        String n = neu.replace('2', '1');
+        for (int i = Math.max(0, from); i < 48 && i < o.length() && i < n.length(); i++) out[i] = o.charAt(i) != n.charAt(i);
+        return out;
     }
 
     /** Whether the outages still ahead moved: a slot that only became known or unknown moves none. */

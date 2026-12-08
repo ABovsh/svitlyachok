@@ -246,6 +246,7 @@ final class Sync {
         if (Prefs.quietNights(c) && Logic.quiet(now)) channel = CH_QUIET;
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(MainActivity.EXTRA_PLACE, place);
+        if (!n.changeDay.isEmpty()) open.putExtra(MainActivity.EXTRA_CHANGE, n.changeDay);
         Intent dismissed = new Intent(c, AlarmReceiver.class).setAction(ACTION_DISMISS);
         Bundle identity = new Bundle();
         identity.putString(NOTICE_PLACE, place);
@@ -253,7 +254,7 @@ final class Sync {
                 .setSmallIcon(icon)
                 .setColor(colour)
                 .setContentTitle(tinted(n.title, colour))
-                .setContentText(n.text)
+                .setContentText(n.brief.isEmpty() ? n.text : n.brief)
                 .setWhen(now * 1000)
                 .setShowWhen(true)
                 .setAutoCancel(true)
@@ -398,18 +399,38 @@ final class Sync {
         return s;
     }
 
+    /**
+     * What a fetch changed, per place: each change is told against the day as last told, kept for
+     * the line "змінено … · що змінилося ›" (also with notifications off), then notified if wanted.
+     */
     static void notifyNotes(Context c, String region, Logic.Data before, Logic.Data after, long now) {
         List<Logic.Place> places = Prefs.places(c);
         for (Logic.Place p : places) {
-            if (!p.region.equals(region) || !Prefs.alerts(c, p.id).schedule()) continue;
-            List<Logic.Note> changed = new ArrayList<>();
-            for (Logic.Note n : Logic.notes(Logic.inNotices(p, places.size()), before, after, now)) {
+            if (!p.region.equals(region)) continue;
+            Logic.Place named = Logic.inNotices(p, places.size());
+            String memory = Prefs.notes(c, p.id);
+            List<Logic.Note> told = new ArrayList<>();
+            boolean changed = false;
+            boolean published = false;
+            for (Logic.Note n : Logic.notes(named, before, after, now)) {
                 // the source may drop a day and bring it back unchanged: that is nothing new to the person
-                if (Logic.noteSeen(Prefs.notes(c, p.id), n.day, n.key)) continue;
-                Prefs.setNotes(c, p.id, Logic.rememberNote(Prefs.notes(c, p.id), n.day, n.key));
-                changed.add(n);
+                if (Logic.noteSeen(memory, n.day, n.key)) continue;
+                String shown = Logic.toldDay(memory, n.day);
+                boolean news = shown == null || shown.equals(n.old) || Logic.told(n, named, shown);
+                memory = Logic.rememberNote(memory, n.day, n.key);
+                if (!news) continue;
+                if (n.kind == Logic.Note.CHANGED) {
+                    Prefs.setChange(c, p.id, Logic.changedRecord(n, now));
+                    changed = true;
+                } else {
+                    published = true;
+                }
+                told.add(n);
             }
-            Logic.Notice notice = Logic.scheduleNotice(Logic.inNotices(p, places.size()), changed);
+            Prefs.setNotes(c, p.id, memory);
+            if (published && !changed) Prefs.setChange(c, p.id, "");  // a new day: the last change is no news
+            if (!Prefs.alerts(c, p.id).schedule()) continue;
+            Logic.Notice notice = Logic.scheduleNotice(named, told);
             if (notice != null) post(c, p.id, CH_SCHEDULE, notice, false);
         }
     }

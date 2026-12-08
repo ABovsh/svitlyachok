@@ -106,6 +106,17 @@ public class OtherScreensGeometryTest {
             org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(true);
             AlertsSheet.help(host.get(), place);
             checkDialog("help", "Світла немає, хоча за графіком є");
+            long now = Sync.now();
+            java.time.LocalDate today = Logic.today(now);
+            int from = Logic.index(today, now);
+            String was = "0".repeat(18) + "1".repeat(13) + "0".repeat(8) + "1".repeat(9);
+            String moved = "0".repeat(18) + "1".repeat(13) + "0".repeat(12) + "1".repeat(5);
+            Logic.Note n = new Logic.Note();
+            n.day = today.toString(); n.key = moved; n.from = Math.min(from, 30); n.today = true;
+            assertTrue(Logic.told(n, place, was));
+            Prefs.setChange(context, place.id, Logic.changedRecord(n, now - 60));
+            ChangeSheet.show(host.get(), place, Logic.changed(Prefs.change(context, place.id), today, now));
+            checkDialog("change", "Що змінилося · сьогодні");
         }
         MainScreenGeometryFixture.seed(context, theme, Scenario.LONG, 15);
         try (var edit = Robolectric.buildActivity(SetupActivity.class,

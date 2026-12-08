@@ -27,6 +27,8 @@ public class MainActivity extends Base {
     /** A widget or a notification names the place to open. */
     static final String EXTRA_PLACE = "place";
     static final String EXTRA_OFFER_WIDGET = "offer_widget";
+    /** A notification of a changed schedule: the day whose change to show. */
+    static final String EXTRA_CHANGE = "change";
     /** The shortcut on the app icon: share the schedule of the place on screen. */
     static final String EXTRA_SHARE = "share";
     /** The sign on a widget opens the oblenergo's notice of this region. */
@@ -109,9 +111,25 @@ public class MainActivity extends Base {
             Notices.show(this, notice);
         }
         shareFromShortcut();
+        changeFromNotification();
         Updates.checkIfDue(this, () -> runOnUiThread(() -> {
             if (!isFinishing()) render();
         }));
+    }
+
+    /** The notification of a changed schedule opens what it moved, while that is still news. */
+    private void changeFromNotification() {
+        String day = getIntent().getStringExtra(EXTRA_CHANGE);
+        if (day == null) return;
+        getIntent().removeExtra(EXTRA_CHANGE);
+        Logic.Place p = Prefs.place(this, Prefs.current(this));
+        if (p == null) return;
+        try {
+            Logic.Changed c = Logic.changed(Prefs.change(this, p.id), LocalDate.parse(day), Sync.now());
+            if (c != null) ChangeSheet.show(this, p, c);
+        } catch (java.time.format.DateTimeParseException ignored) {
+            // not a day: nothing to show
+        }
     }
 
     /** "Поділитися графіком" on the app icon: today's picture of the place on screen, once. */
@@ -591,6 +609,17 @@ public class MainActivity extends Base {
             none.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 8));
             inner.addView(none, fill());
             return;
+        }
+        // a change still news: over the grid, a line to the screen of what it moved
+        Logic.Changed change = Logic.changed(Prefs.change(this, p.id), date, Sync.now());
+        if (change != null && change.neu.equals(slots)) {
+            FitText line = new FitText(this, 13.5f, 12, 1, Ui.heavy(this), pal.accentText).compact(1.1f);
+            line.setText(Logic.changedLine(change));
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setMinHeight(Ui.dp(this, 40));
+            line.setContentDescription("Графік змінено о " + Logic.hm(change.at) + ". Що змінилося");
+            line.setOnClickListener(v -> ChangeSheet.show(this, p, change));
+            inner.addView(line, fill());
         }
         BarView bar = new BarView(this, pal); bar.set(slots, tomorrow ? -1 : nowRel);
         if (!tomorrow) clockUpdates.add(() -> {

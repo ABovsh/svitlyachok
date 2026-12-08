@@ -1676,6 +1676,8 @@ public final class Logic {
         public String brief = "";
         /** A schedule change: the day the notification opens the change of. */
         public String changeDay = "";
+        /** The change this notice tells first, as Logic.changedRecord wrote it: its tap opens it. */
+        public String changeRecord = "";
     }
 
     /**
@@ -1868,9 +1870,21 @@ public final class Logic {
      * published (that clears it) or the day it came on ends. Null otherwise.
      */
     public static Changed changed(String raw, LocalDate date, long now) {
+        Changed c = changeRecord(raw);
+        if (c == null || !c.day.equals(date.toString())) return null;
+        return c.at <= now && dayDiff(c.at, now) == 0 ? c : null;
+    }
+
+    /** A record of Logic.changedRecord read back, or null when it is not one. */
+    private static Changed changeRecord(String raw) {
         if (raw == null || raw.isEmpty()) return null;
         String[] f = raw.split("\\|");
-        if (f.length != 5 || !f[0].equals(date.toString()) || f[1].length() != 48 || f[2].length() != 48) return null;
+        if (f.length != 5 || f[1].length() != 48 || f[2].length() != 48) return null;
+        try {
+            LocalDate.parse(f[0]);
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
         Changed c = new Changed();
         c.day = f[0];
         c.old = f[1];
@@ -1881,7 +1895,15 @@ public final class Logic {
         } catch (NumberFormatException e) {
             return null;
         }
-        return c.at <= now && dayDiff(c.at, now) == 0 ? c : null;
+        return c;
+    }
+
+    /** The change a notification carries, as Logic.changedRecord wrote it; null when it opens nothing. */
+    public static Changed notifiedChange(String raw, long now) {
+        Changed c = changeRecord(raw);
+        if (c == null || c.at > now) return null;
+        LocalDate date = LocalDate.parse(c.day), today = today(now);
+        return date.isBefore(today) || date.isAfter(today.plusDays(1)) ? null : c;
     }
 
     /** In the heading, instead of the received time: "змінено 12:40 ›", a tap away from what moved. */

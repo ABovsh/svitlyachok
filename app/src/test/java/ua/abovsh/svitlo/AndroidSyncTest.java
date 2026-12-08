@@ -86,8 +86,36 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         assertEquals("Бібліотека · вимкнуть о 16:00, а не о 15:30", shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
         assertTrue(shown.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString().contains("16:00–20:00 замість 15:30–19:30"));
         Intent open = Shadows.shadowOf(shown.contentIntent).getSavedIntent();
-        assertEquals(DAY.toString(), open.getStringExtra(MainActivity.EXTRA_CHANGE));
+        Logic.Changed carried = Logic.notifiedChange(open.getStringExtra(MainActivity.EXTRA_CHANGE), NOW + 60);
+        assertTrue("the notification carries its own change", carried != null && carried.day.equals(DAY.toString())
+                && carried.old.equals(was) && carried.neu.equals(now));
         assertEquals(FIRST, open.getStringExtra(MainActivity.EXTRA_PLACE));
+    }
+
+    /** 2026-12-09: both days changed, the place keeps one change; the notification still opens the one it names first. */
+    @Test
+    public void aNotificationOfBothDaysOpensItsOwnChangeNotTheOneThePlaceKeeps() {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        Prefs.savePlaces(context, List.of(place(FIRST, "Бібліотека")));
+        Prefs.setAlerts(context, FIRST, Logic.newPlaceAlerts());
+        String was = "0".repeat(18) + "1".repeat(13) + "0".repeat(8) + "1".repeat(9);
+        String now = "0".repeat(18) + "1".repeat(14) + "0".repeat(8) + "1".repeat(8);
+        Logic.Data before = new Logic.Data();
+        before.days.put(DAY, Map.of(QUEUE, was));
+        before.days.put(DAY.plusDays(1), Map.of(QUEUE, was));
+        Logic.Data after = new Logic.Data();
+        after.days.put(DAY, Map.of(QUEUE, now));
+        after.days.put(DAY.plusDays(1), Map.of(QUEUE, now));
+        Sync.notifyNotes(context, REGION, before, after, NOW);
+
+        android.app.Notification shown = null;
+        for (StatusBarNotification active : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+            if (active.getId() == children().get(FIRST)) shown = active.getNotification();
+        }
+        assertNotNull(shown);
+        Intent open = Shadows.shadowOf(shown.contentIntent).getSavedIntent();
+        Logic.Changed carried = Logic.notifiedChange(open.getStringExtra(MainActivity.EXTRA_CHANGE), NOW + 60);
+        assertTrue("today's change, named first", carried != null && carried.day.equals(DAY.toString()) && carried.neu.equals(now));
     }
 
     @Test

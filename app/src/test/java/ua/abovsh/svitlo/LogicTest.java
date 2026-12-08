@@ -1530,6 +1530,21 @@ public class LogicTest {
         assertEquals(lines, n[2]);
     }
 
+    /** 2026-12-09: the notification carries its change; it opens for today and tomorrow only. */
+    @Test public void aNotifiedChangeOpensForTodayAndTomorrowOnly() {
+        java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 9);
+        long now = today.atTime(15, 0).atZone(Logic.KYIV).toEpochSecond();
+        String a = "0".repeat(20) + "1".repeat(28), b = "0".repeat(22) + "1".repeat(26);
+        Logic.Changed c = Logic.notifiedChange(today + "|" + a + "|" + b + "|" + (now - 600) + "|20", now);
+        assertTrue(c != null && c.day.equals(today.toString()) && c.old.equals(a) && c.neu.equals(b) && c.from == 20);
+        assertNotNull("tomorrow, told yesterday evening", Logic.notifiedChange(today.plusDays(1) + "|" + a + "|" + b + "|" + (now - 80_000) + "|20", now));
+        assertNull("a day gone", Logic.notifiedChange(today.minusDays(1) + "|" + a + "|" + b + "|" + (now - 90_000) + "|20", now));
+        assertNull("not yet told", Logic.notifiedChange(today + "|" + a + "|" + b + "|" + (now + 600) + "|20", now));
+        assertNull(Logic.notifiedChange("2026-12-09", now));
+        assertNull(Logic.notifiedChange(null, now));
+        assertNull(Logic.notifiedChange("x|" + a + "|" + b + "|1|20", now));
+    }
+
     @Test public void onlyTheHalfHoursWhoseStateChangedAreHighlighted() {
         String old = repeat('0', 18) + repeat('1', 13) + repeat('0', 8) + repeat('1', 9);
         // the outage longer by two hours: 19:30–21:30 only, the rest of it stays as it was

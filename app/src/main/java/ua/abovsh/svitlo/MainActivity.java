@@ -117,19 +117,17 @@ public class MainActivity extends Base {
         }));
     }
 
-    /** The notification of a changed schedule opens what it moved, while that is still news. */
+    /**
+     * The notification of a changed schedule opens what it moved, from the change it carries: the place
+     * keeps only its last change. A notification of a day gone opens the app as usual.
+     */
     private void changeFromNotification() {
-        String day = getIntent().getStringExtra(EXTRA_CHANGE);
-        if (day == null) return;
+        String record = getIntent().getStringExtra(EXTRA_CHANGE);
+        if (record == null) return;
         getIntent().removeExtra(EXTRA_CHANGE);
         Logic.Place p = Prefs.place(this, Prefs.current(this));
-        if (p == null) return;
-        try {
-            Logic.Changed c = Logic.changed(Prefs.change(this, p.id), LocalDate.parse(day), Sync.now());
-            if (c != null) ChangeSheet.show(this, p, c);
-        } catch (java.time.format.DateTimeParseException ignored) {
-            // not a day: nothing to show
-        }
+        Logic.Changed c = Logic.notifiedChange(record, Sync.now());
+        if (p != null && c != null) ChangeSheet.show(this, p, c);
     }
 
     /** "Поділитися графіком" on the app icon: today's picture of the place on screen, once. */

@@ -246,7 +246,7 @@ final class Sync {
         if (Prefs.quietNights(c) && Logic.quiet(now)) channel = CH_QUIET;
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(MainActivity.EXTRA_PLACE, place);
-        if (!n.changeDay.isEmpty()) open.putExtra(MainActivity.EXTRA_CHANGE, n.changeDay);
+        if (!n.changeRecord.isEmpty()) open.putExtra(MainActivity.EXTRA_CHANGE, n.changeRecord);
         Intent dismissed = new Intent(c, AlarmReceiver.class).setAction(ACTION_DISMISS);
         Bundle identity = new Bundle();
         identity.putString(NOTICE_PLACE, place);
@@ -427,7 +427,14 @@ final class Sync {
         }
         if (!told.isEmpty() && !changed) Prefs.setChange(c, p.id, "");  // a new day: the last change is no news
         Logic.Notice notice = Prefs.alerts(c, p.id).schedule() ? Logic.scheduleNotice(named, told) : null;
-        if (notice != null) post(c, p.id, CH_SCHEDULE, notice, false);
+        if (notice == null) return;
+        // the notification carries its own change: the place keeps only the last one, and a new day clears it
+        for (Logic.Note n : told) {
+            if (n.kind == Logic.Note.CHANGED && n.day.equals(notice.changeDay) && notice.changeRecord.isEmpty()) {
+                notice.changeRecord = Logic.changedRecord(n, now);
+            }
+        }
+        post(c, p.id, CH_SCHEDULE, notice, false);
     }
 
     /**

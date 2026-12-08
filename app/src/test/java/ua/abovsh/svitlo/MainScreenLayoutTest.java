@@ -149,6 +149,39 @@ public class MainScreenLayoutTest {
         }
     }
 
+    /**
+     * 2026-12-09: the notification of a change opens what it moved from what it carries, even when the
+     * place no longer keeps it (a new day came after), and a notification of a day gone opens nothing.
+     */
+    @Test
+    public void aChangeNotificationOpensWhatItMovedFromItsOwnRecord() throws Exception {
+        var app = RuntimeEnvironment.getApplication();
+        MainScreenGeometryFixture.profile(393, 1f, "dark", DPI);
+        MainScreenGeometryFixture.seed(app, "dark", Scenario.NORMAL, 15, 4);
+        Logic.Place p = Prefs.place(app, Prefs.current(app));
+        long now = Sync.now();
+        java.time.LocalDate today = Logic.today(now);
+        String shown = Logic.day(Store.data(app, p.region), p.group, today);
+        String was = shown.charAt(40) == '1' ? shown.substring(0, 40) + "0" + shown.substring(41) : shown.substring(0, 40) + "1" + shown.substring(41);
+        Prefs.setChange(app, p.id, "");
+        android.content.Intent tap = new android.content.Intent(app, MainActivity.class)
+                .putExtra(MainActivity.EXTRA_PLACE, p.id)
+                .putExtra(MainActivity.EXTRA_CHANGE, today + "|" + was + "|" + shown + "|" + (now - 1200) + "|26");
+        try (var controller = Robolectric.buildActivity(MainActivity.class, tap).create().start().resume()) {
+            android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue("the tap on the notification opens what moved", sheet != null && sheet.isShowing()
+                    && descendants(sheet.getWindow().getDecorView(), TextView.class).stream()
+                    .anyMatch(t -> t.getText().toString().contains("Що змінилося · сьогодні")));
+            sheet.dismiss();
+        }
+        org.robolectric.shadows.ShadowDialog.reset();
+        java.time.LocalDate yesterday = today.minusDays(1);
+        tap.putExtra(MainActivity.EXTRA_CHANGE, yesterday + "|" + was + "|" + shown + "|" + (now - 86_400) + "|26");
+        try (var controller = Robolectric.buildActivity(MainActivity.class, tap).create().start().resume()) {
+            assertTrue("a day gone: the app opens as usual", org.robolectric.shadows.ShadowDialog.getLatestDialog() == null);
+        }
+    }
+
     private static int top(View v, View root) {
         int y = 0;
         while (v != root && v.getParent() instanceof View parent) {

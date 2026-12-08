@@ -1399,8 +1399,22 @@ public class LogicTest {
         assertEquals(e.change,Logic.eventText(e,tl(TODAY_ONLY),OCT30).until);
     }
     @Test public void supportedRegionsIncludeCherkasyAndKharkiv() {
-        assertEquals(18,Logic.regions().size());assertEquals("https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json",Logic.region("chernivtsi").urls[0]);assertTrue(Logic.region("cherkasy")!=null);assertTrue(Logic.region("kharkiv")!=null);
+        assertEquals(19,Logic.regions().size());assertEquals("https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json",Logic.region("chernivtsi").urls[0]);assertTrue(Logic.region("cherkasy")!=null);assertTrue(Logic.region("kharkiv")!=null);
         assertEquals("Місто Київ",Logic.regions().get(0).name);assertEquals("kyiv",Logic.regions().get(0).id);
+    }
+
+    @Test public void kirovohradReadsTheOfficialChannelArchiveAfterIvanoFrankivsk() {
+        Logic.Region k = Logic.region("kropyvnytskyi");
+        assertEquals("Кіровоградська область", k.name);
+        assertEquals("https://raw.githubusercontent.com/oldevnet/eos_ua/main/data/Kirovohradoblenerho.json", k.urls[0]);
+        List<Logic.Region> all = Logic.regions();
+        assertEquals("Івано-Франківська область", all.get(all.indexOf(k) - 1).name);
+    }
+
+    @Test public void vinnytsiaReadsTheMovedVolunteerArchiveFirstAndTheOldOneAsBackup() {
+        String[] urls = Logic.region("vinnytsia").urls;
+        assertEquals(Arrays.asList("https://raw.githubusercontent.com/oldevnet/eos_ua/main/data/Vinnytsiaoblenerho.json",
+                "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json"), Arrays.asList(urls));
     }
 
     @Test public void aDayWhoseOutagesStayTheSameIsNotAChange() {

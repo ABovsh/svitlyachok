@@ -86,15 +86,15 @@ public final class Logic {
 
     private static final String B42 = "https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/";
     private static final String Y29 = "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/";
+    private static final String EOS = "https://raw.githubusercontent.com/oldevnet/eos_ua/main/data/";
 
     /** Open community archives of the oblenergo schedules on GitHub, one JSON format for all. */
     private static final String KYIV_REGION = "kyiv_region";
     private static final Region[] REGIONS = {
         new Region("kyiv", "Місто Київ", "https://bezsvitla.com.ua/kyiv#street-search-widget", B42 + "kyiv.json"),
         new Region(KYIV_REGION, "Київська область", "https://www.dtek-krem.com.ua/ua/shutdowns", B42 + "kyiv-region.json"),
-        new Region("vinnytsia", "Вінницька область", "https://www.voe.com.ua/",
-                "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json",
-                "https://raw.githubusercontent.com/olnet93/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json"),
+        new Region("vinnytsia", "Вінницька область", "https://www.voe.com.ua/", EOS + "Vinnytsiaoblenerho.json",
+                "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json"),
         new Region("dnipro", "Дніпропетровська область", "https://www.dtek-dnem.com.ua/ua/shutdowns", B42 + "dnipro.json"),
         new Region("zhytomyr", "Житомирська область", "https://www.ztoe.com.ua/", Y29 + "Zhytomyroblenergo.json"),
         new Region("uzhhorod", "Закарпатська область", "https://zakarpat.energy/", Y29 + "Zakarpattiaoblenerho.json"),
@@ -102,6 +102,7 @@ public final class Logic {
                 "https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/main/data/Zaporizhzhiaoblenergo.json",
                 Y29 + "Zaporizhzhiaoblenergo.json"),
         new Region(RegionalFeed.IF, "Івано-Франківська область", "https://www.oe.if.ua/", RegionalFeed.API, Y29 + "Prykarpattiaoblenerho.json"),
+        new Region("kropyvnytskyi", "Кіровоградська область", "https://kiroe.com.ua/", EOS + "Kirovohradoblenerho.json"),
         new Region("lviv", "Львівська область", "https://loe.lviv.ua/", Y29 + "Lvivoblenerho.json"),
         new Region("odesa", "Одеська область", "https://www.dtek-oem.com.ua/ua/shutdowns", B42 + "odesa.json"),
         new Region("poltava", "Полтавська область", "https://www.poe.pl.ua/", Y29 + "Poltavaoblenergo.json"),

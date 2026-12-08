@@ -1199,6 +1199,40 @@ public final class Logic {
         return text.equals("Світла немає") && measured > available ? "Немає" : text;
     }
 
+    /** Why notifications the user asked for will not come, and the settings page that brings them back. */
+    public static final class Blocked {
+        public final String reason;
+        /** The one channel to open, or null: the app's page. */
+        public final String channel;
+
+        Blocked(String reason, String channel) {
+            this.reason = reason;
+            this.channel = channel;
+        }
+    }
+
+    /**
+     * Null when everything asked for can come. appOff: the whole app is off in the phone; the rest:
+     * that channel is off. quietWanted: quiet nights are chosen, so the night channel matters.
+     */
+    public static Blocked blocked(Alerts wanted, boolean appOff, boolean remindOff, boolean quietOff,
+            boolean quietWanted, boolean scheduleOff) {
+        if (!wanted.any()) return null;
+        if (appOff) return new Blocked(BLOCKED_HERE, null);
+        List<String[]> off = new ArrayList<>();
+        if (remindOff && (wanted.off || wanted.on)) {
+            String what = wanted.off && wanted.on ? "Перед вимкненням і увімкненням" : wanted.off ? "Перед вимкненням" : "Перед увімкненням";
+            off.add(new String[] {what, "remind"});
+        }
+        if (quietOff && quietWanted) off.add(new String[] {"Уночі без звуку", "quiet"});
+        if (scheduleOff && wanted.schedule()) off.add(new String[] {"Графік і його зміни", "schedule"});
+        if (off.isEmpty()) return null;
+        if (off.size() > 1) return new Blocked(BLOCKED_HERE, null);
+        return new Blocked("Вимкнено «" + off.get(0)[0] + "» у налаштуваннях телефона", off.get(0)[1]);
+    }
+
+    private static final String BLOCKED_HERE = "Вимкнено в налаштуваннях телефона";
+
     /** The day's share on a place tile: "50 %", the sign apart from the number as in running text. */
     public static String tilePercent(String day) {
         return dayPercent(day).replace("%", "\u00A0%");

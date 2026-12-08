@@ -1417,6 +1417,35 @@ public class LogicTest {
                 "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json"), Arrays.asList(urls));
     }
 
+    @Test public void blockedNotificationsNameTheSwitchThatStopsThem() {
+        Logic.Alerts both = Logic.alertsFrom(null, null, false);
+        both.off = true; both.on = true; both.schedule(true);
+        assertNull(Logic.blocked(both, false, false, false, false, false));
+        Logic.Blocked app = Logic.blocked(both, true, false, false, false, false);
+        assertEquals("Вимкнено в налаштуваннях телефона", app.reason);
+        assertNull(app.channel);
+        Logic.Blocked remind = Logic.blocked(both, false, true, false, false, false);
+        assertEquals("Вимкнено «Перед вимкненням і увімкненням» у налаштуваннях телефона", remind.reason);
+        assertEquals("remind", remind.channel);
+        Logic.Alerts off = Logic.alertsFrom(null, null, false);
+        off.off = true; off.on = false; off.schedule(false);
+        assertEquals("Вимкнено «Перед вимкненням» у налаштуваннях телефона", Logic.blocked(off, false, true, false, false, false).reason);
+        // a channel nobody here asked for stops nothing
+        assertNull(Logic.blocked(off, false, false, false, false, true));
+        Logic.Blocked schedule = Logic.blocked(both, false, false, false, false, true);
+        assertEquals("Вимкнено «Графік і його зміни» у налаштуваннях телефона", schedule.reason);
+        assertEquals("schedule", schedule.channel);
+        assertEquals("Вимкнено «Уночі без звуку» у налаштуваннях телефона", Logic.blocked(both, false, false, true, true, false).reason);
+        assertNull(Logic.blocked(both, false, false, true, false, false));   // quiet nights not chosen
+        // two switches: the app page, where both are
+        Logic.Blocked two = Logic.blocked(both, false, true, false, false, true);
+        assertEquals("Вимкнено в налаштуваннях телефона", two.reason);
+        assertNull(two.channel);
+        Logic.Alerts none = Logic.alertsFrom(null, null, false);
+        none.off = false; none.on = false; none.schedule(false);
+        assertNull(Logic.blocked(none, true, true, true, true, true));
+    }
+
     @Test public void aDayWhoseOutagesStayTheSameIsNotAChange() {
         String day = repeat('1', 28) + repeat('0', 8) + repeat('1', 12);
         // a slot that only became known or unknown moves no outage

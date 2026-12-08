@@ -29,6 +29,26 @@ final class Sync {
     static final String CH_REMIND = "remind";
     static final String CH_SCHEDULE = "schedule";
     static final String CH_QUIET = "quiet";
+
+    /** What the phone stops of the notifications this place asked for, or null. */
+    static Logic.Blocked blocked(Context c, String placeId) {
+        android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+        return Logic.blocked(Prefs.alerts(c, placeId), !nm.areNotificationsEnabled(), channelOff(nm, CH_REMIND),
+                channelOff(nm, CH_QUIET), Prefs.quietNights(c), channelOff(nm, CH_SCHEDULE));
+    }
+
+    private static boolean channelOff(android.app.NotificationManager nm, String id) {
+        android.app.NotificationChannel ch = nm.getNotificationChannel(id);
+        return ch != null && ch.getImportance() == android.app.NotificationManager.IMPORTANCE_NONE;
+    }
+
+    /** The settings page that brings blocked notifications back: one channel, or the whole app. */
+    static Intent unblock(Context c, Logic.Blocked b) {
+        Intent i = b.channel == null ? new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                : new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, b.channel);
+        return i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.getPackageName());
+    }
     private static final String CH_GROUP = "group";
     static final String ACTION_REFRESH = BuildConfig.APPLICATION_ID + ".REFRESH";
     static final String ACTION_NOTIFY = BuildConfig.APPLICATION_ID + ".NOTIFY";

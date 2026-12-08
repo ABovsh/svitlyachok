@@ -16,6 +16,7 @@ final class AlertsSheet {
     private final Logic.Place place;
     private final LinearLayout col;
     private Dialog shown;
+    private Logic.Blocked blocked;
 
     private AlertsSheet(Base a, Logic.Place place, LinearLayout col) {
         this.a = a;
@@ -29,6 +30,14 @@ final class AlertsSheet {
         AlertsSheet sheet = new AlertsSheet(a, place, col);
         sheet.build();
         sheet.shown = BottomSheet.show(a, col, closed);
+        // back from the phone's settings: the row about blocked notifications follows what was changed there
+        col.getViewTreeObserver().addOnWindowFocusChangeListener(focus -> {
+            if (focus && !java.util.Objects.equals(reason(sheet.blocked), reason(Sync.blocked(a, place.id)))) sheet.build();
+        });
+    }
+
+    private static String reason(Logic.Blocked b) {
+        return b == null ? null : b.reason;
     }
 
     /** Why there may be no power although the schedule says there is, and where to look. */
@@ -90,8 +99,10 @@ final class AlertsSheet {
         col.addView(box, Base.fill());
 
         long now = Sync.now();
+        blocked = Sync.blocked(a, place.id);
         Logic.Event next = Sync.nextAlert(a, place.id, now);
-        if (next != null) col.addView(nextBox(next, now), a.gapTop(8));
+        if (blocked != null) col.addView(blockedBox(blocked), a.gapTop(8));
+        else if (next != null) col.addView(nextBox(next, now), a.gapTop(8));
         col.addView(a.primary("Застосувати", v -> close()), a.gapTop(14));
         if (Prefs.places(a).size() > 1) {
             TextView all = Ui.text(a, 15, Ui.heavy(a), a.pal.accentText);
@@ -101,6 +112,38 @@ final class AlertsSheet {
             all.setOnClickListener(v -> confirmAll());
             col.addView(all, Base.fill());
         }
+    }
+
+    /** In place of the next notification, which will not come: why, in the words of the main screen. */
+    private View blockedBox(Logic.Blocked why) {
+        LinearLayout row = Ui.row(a);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(a, 10), Ui.dp(a, 9), Ui.dp(a, 12), Ui.dp(a, 9));
+        row.setBackground(Ui.round(a.pal.card, Ui.px(a, 14)));
+        android.widget.ImageView icon = new android.widget.ImageView(a);
+        icon.setImageDrawable(Ui.toned(a, R.drawable.ic_bell_off, a.pal.offText,
+                Ui.blend(a.pal.card, Ui.fade(a.pal.offText, .16f)), 30, 16));
+        icon.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 30));
+        il.rightMargin = Ui.dp(a, 10);
+        row.addView(icon, il);
+        LinearLayout box = Ui.column(a);
+        TextView title = Ui.text(a, 14, Ui.heavy(a), a.pal.offText);
+        title.setText("Сповіщення не прийдуть");
+        box.addView(title, Base.fill());
+        TextView reason = Ui.text(a, 13, Ui.body(a), a.pal.muted);
+        reason.setText(why.reason);
+        reason.setPadding(0, Ui.dp(a, 2), 0, 0);
+        box.addView(reason, Base.fill());
+        row.addView(box, new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView on = Ui.text(a, 14, Ui.heavy(a), a.pal.accentText);
+        on.setText("Увімкнути ›");
+        on.setPadding(Ui.dp(a, 8), 0, 0, 0);
+        row.addView(on);
+        row.setMinimumHeight(Ui.dp(a, 48));
+        row.setContentDescription("Сповіщення не прийдуть. " + why.reason + ". Увімкнути");
+        row.setOnClickListener(v -> a.startActivity(Sync.unblock(a, why)));
+        return row;
     }
 
     private View nextBox(Logic.Event next, long now) {

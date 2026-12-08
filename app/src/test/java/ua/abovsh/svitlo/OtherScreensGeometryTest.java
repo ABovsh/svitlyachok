@@ -96,6 +96,11 @@ public class OtherScreensGeometryTest {
             Logic.Place place = Prefs.place(context, "p4");
             AlertsSheet.show(host.get(), place, () -> {});
             checkDialog("alerts", "Перед вимкненням");
+            android.app.NotificationManager nm = context.getSystemService(android.app.NotificationManager.class);
+            org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(false);
+            AlertsSheet.show(host.get(), place, () -> {});
+            checkDialog("alerts-blocked", "Вимкнено в налаштуваннях телефона");
+            org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(true);
             AlertsSheet.help(host.get(), place);
             checkDialog("help", "Світла немає, хоча за графіком є");
         }

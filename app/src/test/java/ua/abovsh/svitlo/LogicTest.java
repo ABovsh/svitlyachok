@@ -1473,6 +1473,35 @@ public class LogicTest {
         assertEquals(Arrays.asList("place-p9"), Logic.goneShortcuts(Arrays.asList("place-p1", "place-p9", "share"), Arrays.asList(home, work)));
     }
 
+    @Test public void helpStatesTheFactsBeforeTheAdvice() {
+        Logic.Place p = new Logic.Place(); p.id = "p1"; p.name = "Робота"; p.region = "kyiv_region"; p.group = "GPV3.2";
+        Logic.Now on = new Logic.Now(); on.state = Logic.ON; on.big = "до 15:30"; on.since = "з 09:00";
+        long now = at(13, 0);
+        List<String[]> fresh = Logic.helpFacts(on, p, true, Logic.NOTICE_NONE, now - 600, now - 3600, now);
+        assertArrayEquals(new String[] {"on", "За графіком світло є до 15:30", "черга 3.2 · з 09:00"}, fresh.get(0));
+        assertArrayEquals(new String[] {"fresh", "Графік свіжий", "оновлено 12:00 · перевірено 12:50"}, fresh.get(1));
+        assertArrayEquals(new String[] {"calm", "Екстрених відключень немає", "за повідомленням обленерго"}, fresh.get(2));
+        List<String[]> stale = Logic.helpFacts(on, p, true, Logic.NOTICE_EMERGENCY, now - 3 * 3600 - 60, 0, now);
+        assertArrayEquals(new String[] {"stale", "Графік не оновлювався 3 год", "перевірено о 09:59 · він міг змінитися"}, stale.get(1));
+        assertArrayEquals(new String[] {"emergency", "Діють екстрені відключення", "за повідомленням обленерго"}, stale.get(2));
+        // a region whose source has no notices: no claim about emergencies at all
+        assertEquals(2, Logic.helpFacts(on, p, false, Logic.NOTICE_NONE, now - 600, 0, now).size());
+        Logic.Now off = new Logic.Now(); off.state = Logic.OFF; off.big = "до 18:00"; off.since = "";
+        assertArrayEquals(new String[] {"off", "За графіком світла немає до 18:00", "черга 3.2"}, Logic.helpFacts(off, p, false, 0, now, 0, now).get(0));
+        Logic.Now none = new Logic.Now(); none.big = Logic.NO_SCHEDULE;
+        assertEquals("Графіка для цієї черги немає", Logic.helpFacts(none, p, false, 0, now, 0, now).get(0)[1]);
+    }
+
+    @Test public void callCentreNumbersComeOnlyFromTheOfficialSites() {
+        assertEquals("0 800 30 95 95", Logic.region("vinnytsia").phone);
+        assertEquals("0 800 210 310", Logic.region("chernihiv").phone);
+        assertNull(Logic.region("kyiv").phone);          // not confirmed on the site: the site button stays
+        assertEquals("tel:0800309595", Logic.dialUri(Logic.region("vinnytsia").phone));
+        int with = 0;
+        for (Logic.Region r : Logic.regions()) if (r.phone != null) with++;
+        assertEquals(13, with);
+    }
+
     @Test public void aDayWhoseOutagesStayTheSameIsNotAChange() {
         String day = repeat('1', 28) + repeat('0', 8) + repeat('1', 12);
         // a slot that only became known or unknown moves no outage

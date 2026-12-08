@@ -1,10 +1,12 @@
 package ua.abovsh.svitlo;
 
 import android.app.Dialog;
+import android.content.Intent;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.List;
 
 /**
  * The notifications of one place, from its bell or from the settings: a sheet that rises from the
@@ -40,35 +42,121 @@ final class AlertsSheet {
         return b == null ? null : b.reason;
     }
 
-    /** Why there may be no power although the schedule says there is, and where to look. */
+    /**
+     * Why there may be no power although the schedule says there is: the facts first (the schedule now,
+     * how fresh it is, emergencies where the source tells them), then the call centre and the site.
+     */
     static void help(Base a, Logic.Place place) {
         LinearLayout col = Ui.column(a);
         BottomSheet.grip(a, col);
         TextView title = Ui.text(a, 17, Ui.display(a), a.pal.text);
         title.setText("Світла немає, хоча за графіком є");
         title.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         col.addView(title, Base.fill());
+        Logic.Region r = Logic.region(place.region);
+        Logic.Data d = Store.data(a, place.region);
+        long now = Sync.now();
+        java.time.LocalDate base = Logic.today(now);
+        Logic.Now state = Logic.now(Logic.timeline(d, place.group, base), base, now, d != null && d.none);
+        List<String[]> facts = Logic.helpFacts(state, place, r != null && r.notices(),
+                d == null ? Logic.NOTICE_NONE : Logic.noticeLevel(d.notice), Store.checkedAt(a, place.region),
+                d == null ? 0 : d.updated, now);
+        LinearLayout card = Ui.column(a);
+        android.graphics.drawable.GradientDrawable bg = Ui.round(a.pal.card, Ui.px(a, 16));
+        bg.setStroke(Ui.dp(a, 1), a.pal.line);
+        card.setBackground(bg);
+        card.setPadding(Ui.dp(a, 12), Ui.dp(a, 4), Ui.dp(a, 12), Ui.dp(a, 4));
+        for (String[] fact : facts) card.addView(fact(a, fact), Base.fill());
+        col.addView(card, a.gapTop(12));
         TextView why = Ui.text(a, 14, Ui.body(a), a.pal.muted);
         why.setLineSpacing(0, 1.1f);
-        why.setText("Графік не вимірює стан мережі. Можливі екстрені вимкнення, аварія, ремонт, затримка даних або несправність вводу чи автомата.");
-        why.setPadding(Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 6), Ui.dp(a, 12));
+        why.setText("Графік не вимірює стан мережі: можливі аварія, ремонт або несправність вводу чи автомата.");
+        why.setPadding(Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6), Ui.dp(a, 12));
         col.addView(why, Base.fill());
-        Logic.Region r = Logic.region(place.region);
+        if (r != null && r.phone != null) {
+            col.addView(a.primary("Зателефонувати в кол-центр", v -> open(a, Logic.dialUri(r.phone), Intent.ACTION_DIAL)), Base.fill());
+            TextView number = Ui.text(a, 13, Ui.body(a), a.pal.muted);
+            number.setText("відкриє набір " + r.phone);
+            number.setGravity(Gravity.CENTER);
+            number.setPadding(0, Ui.dp(a, 4), 0, 0);
+            col.addView(number, Base.fill());
+        }
         if (r != null && !r.dso.isEmpty()) {
-            col.addView(a.primary(Logic.helpSite(r), v -> {
-                try {
-                    a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.dso)));
-                } catch (Exception ignored) {
-                    // no browser
-                }
-            }), Base.fill());
+            if (r.phone == null) {
+                col.addView(a.primary(Logic.helpSite(r), v -> open(a, r.dso, Intent.ACTION_VIEW)), Base.fill());
+            } else {
+                TextView site = Ui.text(a, 15, Ui.heavy(a), a.pal.accentText);
+                site.setText(Logic.helpSite(r));
+                site.setGravity(Gravity.CENTER);
+                site.setMinHeight(Ui.dp(a, 48));
+                site.setOnClickListener(v -> open(a, r.dso, Intent.ACTION_VIEW));
+                col.addView(site, a.gapTop(4));
+            }
         }
         TextView note = Ui.text(a, 13, Ui.body(a), a.pal.muted);
         note.setLineSpacing(0, 1.1f);
-        note.setText("Якщо проблема лише у вашому будинку, зверніться до електрика.");
-        note.setPadding(Ui.dp(a, 6), Ui.dp(a, 10), Ui.dp(a, 6), 0);
+        note.setText("Якщо світла немає лише у вас — зверніться до електрика.");
+        note.setGravity(Gravity.CENTER);
+        note.setPadding(Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 6), 0);
         col.addView(note, Base.fill());
         BottomSheet.show(a, col, () -> { });
+    }
+
+    private static void open(Base a, String uri, String action) {
+        try {
+            a.startActivity(new Intent(action, android.net.Uri.parse(uri)));
+        } catch (Exception ignored) {
+            // no dialler or browser on this phone
+        }
+    }
+
+    /** One fact: a round sign, a line in the state's colour and a quiet detail under it. */
+    private static View fact(Base a, String[] f) {
+        Ui.Pal pal = a.pal;
+        int ink;
+        int fill;
+        String sign;
+        switch (f[0]) {
+            case "on": ink = pal.onText; fill = pal.soft(Logic.ON); sign = ""; break;
+            case "off": case "emergency": ink = pal.offText; fill = pal.soft(Logic.OFF); sign = "!"; break;
+            case "maybe": case "stale": ink = pal.maybeText; fill = pal.soft(Logic.MAYBE); sign = "!"; break;
+            default: ink = pal.text; fill = pal.raised; sign = "–"; break;
+        }
+        LinearLayout row = Ui.row(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
+        View icon;
+        if ("on".equals(f[0]) || "off".equals(f[0])) {
+            BulbView bulb = new BulbView(a, pal);
+            bulb.still(); bulb.set("on".equals(f[0]) ? Logic.ON : Logic.OFF);
+            icon = bulb;
+        } else {
+            TextView mark = Ui.text(a, 15, Ui.heavy(a), ink);
+            mark.setText(sign);
+            mark.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15);  // a sign in a fixed disc, not reading text
+            mark.setIncludeFontPadding(false);
+            mark.setGravity(Gravity.CENTER);
+            mark.setBackground(Ui.round(fill, Ui.px(a, 15)));
+            icon = mark;
+        }
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 30));
+        ip.rightMargin = Ui.dp(a, 12);
+        row.addView(icon, ip);
+        LinearLayout words = Ui.column(a);
+        TextView line = Ui.text(a, 15, Ui.heavy(a), ink);
+        line.setText(f[1]);
+        words.addView(line, Base.fill());
+        if (!f[2].isEmpty()) {
+            TextView detail = Ui.text(a, 13, Ui.body(a), pal.muted);
+            detail.setText(f[2]);
+            words.addView(detail, Base.fill());
+        }
+        row.addView(words, Base.weight());
+        row.setContentDescription(f[1] + (f[2].isEmpty() ? "" : ". " + f[2]));
+        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        for (int k = 0; k < row.getChildCount(); k++) row.getChildAt(k).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        return row;
     }
 
     private void close() {

@@ -74,14 +74,75 @@ public final class Logic {
         public final String id;
         public final String name;
         public final String dso;
+        /** The oblenergo's call centre as its own site shows it, or null where that was not confirmed. */
+        public final String phone;
         final String[] urls;
 
         Region(String id, String name, String dso, String... urls) {
             this.id = id;
             this.name = name;
             this.dso = dso;
+            this.phone = PHONES.get(id);
             this.urls = urls;
         }
+
+        /** The source carries the oblenergo's notice above its schedule: emergencies can be told. */
+        boolean notices() {
+            return urls[0].startsWith(B42);
+        }
+    }
+
+    /**
+     * Call centres, each read on the oblenergo's own site on 2026-12-08. A region missing here
+     * had none to confirm (a blocked or script-only site): its help offers the site instead.
+     */
+    private static final java.util.Map<String, String> PHONES = java.util.Map.ofEntries(
+            java.util.Map.entry("vinnytsia", "0 800 30 95 95"),
+            java.util.Map.entry("zhytomyr", "0 800 309 282"),
+            java.util.Map.entry("uzhhorod", "0 800 50 16 20"),
+            java.util.Map.entry("zaporizhzhia", "0 800 304 502"),
+            java.util.Map.entry(RegionalFeed.IF, "0 800 50 40 20"),
+            java.util.Map.entry("odesa", "0 800 409 090"),
+            java.util.Map.entry("poltava", "0 800 205 035"),
+            java.util.Map.entry("rivne", "0362 69 45 55"),
+            java.util.Map.entry("khmelnytskyi", "0 800 50 50 62"),
+            java.util.Map.entry("cherkasy", "0 800 501 328"),
+            java.util.Map.entry("kharkiv", "0 800 508 413"),
+            java.util.Map.entry(RegionalFeed.CV, "099 230 99 00"),
+            java.util.Map.entry("chernihiv", "0 800 210 310"));
+
+    /** "tel:0800309595": the dialler opens with the number, nothing is called without the person. */
+    public static String dialUri(String phone) {
+        return "tel:" + phone.replace(" ", "");
+    }
+
+    /**
+     * The facts of the help on a power cut, before any advice: {kind, title, detail}. The schedule now,
+     * how fresh it is, and the emergencies only where the source tells them.
+     */
+    public static List<String[]> helpFacts(Now n, Place p, boolean notices, int noticeLevel, long checked, long updated, long now) {
+        List<String[]> out = new ArrayList<>();
+        String q = QUEUE_WORD.toLowerCase(Locale.ROOT) + queue(p.group);
+        String until = n.big.startsWith("до ") || n.big.startsWith("понад") ? " " + n.big : "";
+        String sub = n.since.isEmpty() ? q : q + " · " + n.since;
+        switch (n.state) {
+            case ON: out.add(new String[] {"on", "За графіком світло є" + until, sub}); break;
+            case OFF: out.add(new String[] {"off", "За графіком світла немає" + until, sub}); break;
+            case MAYBE: out.add(new String[] {"maybe", "За графіком можливе вимкнення" + until, sub}); break;
+            default: out.add(new String[] {"none", "Графіка для цієї черги немає", q}); break;
+        }
+        if (checked > 0 && now - checked > STALE_S) {
+            out.add(new String[] {"stale", "Графік не оновлювався " + (now - checked) / 3600 + " год",
+                    "перевірено о " + hm(checked) + " · він міг змінитися"});
+        } else if (checked > 0) {
+            out.add(new String[] {"fresh", "Графік свіжий", checkedLine(checked, updated, now)});
+        }
+        if (notices) {
+            boolean on = noticeLevel == NOTICE_EMERGENCY;
+            out.add(new String[] {on ? "emergency" : "calm", on ? "Діють екстрені відключення" : "Екстрених відключень немає",
+                    "за повідомленням обленерго"});
+        }
+        return out;
     }
 
     private static final String B42 = "https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/";

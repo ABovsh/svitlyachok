@@ -17,6 +17,7 @@ final class BarView extends View {
     static final float PAST_VEIL = .50f;
     /** How much of the card covers what lies outside a chosen run, while its hint is shown. */
     static final float ASIDE_VEIL = .45f;
+    private static final int PAST_INK = 0xFFB9C0BA;
     private static final String[] HOURS = {"00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"};
     private final Brush b;
     private final RectF drawBounds = new RectF();
@@ -216,7 +217,8 @@ final class BarView extends View {
         b.p.setColor(Ui.blend(b.pal.card, b.pal.slot(state)));
         b.cv.drawRect(box, b.p);
         if (state == '3') stripes(b, box);
-        if (nowRel >= (firstHour + 1) * 2) {  // a run is past or not as a whole
+        // a run is past or not as a whole; on the change screen the veil of the past marks what did not move
+        if (range.focus == null && nowRel >= (firstHour + 1) * 2) {
             b.p.setColor(Ui.fade(0xFF172428, PAST_VEIL));
             b.cv.drawRect(box, b.p);
         }
@@ -224,9 +226,12 @@ final class BarView extends View {
         b.cv.restore();
     }
 
-    /** The halves of a run outside the chosen one fade, so its exact start and end read at once. */
+    /**
+     * The halves of a run outside the chosen one fade, so its exact start and end read at once. On the change
+     * screen what did not move takes the veil of the past, past or not, and what moved keeps its colour.
+     */
     private static void aside(Brush b, Range range, Geometry g, int[] run, RectF box) {
-        b.p.setColor(Ui.fade(b.pal.card, ASIDE_VEIL));
+        b.p.setColor(range.focus != null ? Ui.fade(0xFF172428, PAST_VEIL) : Ui.fade(b.pal.card, ASIDE_VEIL));
         for (int slot = run[0]; slot < run[1]; slot++) {
             if (range.in(slot)) continue;
             boolean second = slot % 2 == 1;
@@ -264,9 +269,12 @@ final class BarView extends View {
         boolean past = nowRel >= (hour + 1) * 2;
         boolean chosen = range.singled();
         int ink = at(slots, hour * 2) == '2' && at(slots, hour * 2 + 1) == '2' ? b.pal.muted : 0xFFFFFFFF;
-        ink = past ? 0xFFB9C0BA : ink;
         boolean inRun = chosen && (range.in(hour * 2) || range.in(hour * 2 + 1));
-        text.setColor(chosen && !inRun ? Ui.blend(ink, Ui.fade(b.pal.card, ASIDE_VEIL)) : ink);
+        if (range.focus != null) text.setColor(inRun ? ink : PAST_INK);  // as the veil: moved or not, not past
+        else {
+            ink = past ? PAST_INK : ink;
+            text.setColor(chosen && !inRun ? Ui.blend(ink, Ui.fade(b.pal.card, ASIDE_VEIL)) : ink);
+        }
         float baseline = cell.centerY() - (text.ascent() + text.descent()) / 2;
         b.cv.drawText(HOURS[hour], cell.centerX(), baseline, text);
         if (nowRel >= hour * 2 && nowRel < hour * 2 + 2) {

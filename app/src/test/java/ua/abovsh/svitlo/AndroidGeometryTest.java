@@ -264,9 +264,40 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
         assertTrue("an unchanged hour is veiled", plain.getPixel(outside, y) != focused.getPixel(outside, y));
     }
 
+    /**
+     * The change screen veils everything but what moved, with the veil of the past, and what moved keeps its
+     * colour even once it is past: rc.2 on a phone at 21:xx showed 20:30-21:00 added to 16:30-21:00 under the
+     * veil of the past run, hardly apart from the hours around it.
+     */
+    @Test
+    public void aChangeKeepsItsColourOncePastAndTheRestTakesTheVeilOfThePast() {
+        boolean[] moved = new boolean[48];
+        moved[40] = moved[41] = true;  // 20:00-21:00 added to an outage from 16:30
+        String day = "1".repeat(33) + "0".repeat(9) + "1".repeat(6);
+        int w = 1000;
+        float late = 43;  // 21:30: the outage and its change are past
+        Bitmap future = drawBar(day, null, w, -1);
+        Bitmap allPast = drawBar(day, null, w, 48);
+        Bitmap sheet = drawBar(day, moved, w, late);
+        BarView probe = new BarView(context, new Ui.Pal(true));
+        probe.layout(0, 0, w, Ui.dp(context, 55));
+        int y = Ui.dp(context, 55) - Ui.dp(context, 3);
+        int quarter = w / 48;
+        int changed = (int) probe.slotX(40) - quarter, pastOutage = (int) probe.slotX(34) - quarter;
+        int pastLight = (int) probe.slotX(28) - quarter, laterLight = (int) probe.slotX(44) - quarter;
+        assertEquals("what moved keeps its colour though past", future.getPixel(changed, y), sheet.getPixel(changed, y));
+        assertEquals("an unchanged past outage takes the veil of the past", allPast.getPixel(pastOutage, y), sheet.getPixel(pastOutage, y));
+        assertEquals("an unchanged past light, the same veil", allPast.getPixel(pastLight, y), sheet.getPixel(pastLight, y));
+        assertEquals("an unchanged hour still to come, the same veil", allPast.getPixel(laterLight, y), sheet.getPixel(laterLight, y));
+    }
+
     private Bitmap drawBar(String day, boolean[] focus, int w) {
+        return drawBar(day, focus, w, -1);
+    }
+
+    private Bitmap drawBar(String day, boolean[] focus, int w, float nowRel) {
         BarView bar = new BarView(context, new Ui.Pal(true));
-        bar.set(day, -1);
+        bar.set(day, nowRel);
         if (focus != null) bar.focus(focus);
         int h = Ui.dp(context, 55);
         bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));

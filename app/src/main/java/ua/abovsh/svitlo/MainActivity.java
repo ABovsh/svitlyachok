@@ -623,13 +623,13 @@ public class MainActivity extends Base {
         return Logic.missingSchedule(Store.data(this, p.region), p.group, Logic.today(Sync.now()));
     }
 
+    /** «змінено … ›» of the heading just built, if any: it gets a finger's room from the page around it. */
+    private View headingLink;
+
     /**
      * «ГРАФІК» over the card of both days, and beside it when the schedule was published and checked:
      * one time for both days, as the source publishes them together. A line too long for the row goes under.
      */
-    /** «змінено … ›» of the heading just built, if any: it gets a finger's room from the page around it. */
-    private View headingLink;
-
     private View scheduleHeading(Logic.Place p, Logic.Data d, long now) {
         headingLink = null;
         TextView label = Ui.text(this, 13, Ui.heavy(this), pal.muted);

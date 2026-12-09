@@ -1902,7 +1902,8 @@ public final class Logic {
     public static Changed notifiedChange(String raw, long now) {
         Changed c = changeRecord(raw);
         if (c == null || c.at > now) return null;
-        LocalDate date = LocalDate.parse(c.day), today = today(now);
+        LocalDate date = LocalDate.parse(c.day);
+        LocalDate today = today(now);
         return date.isBefore(today) || date.isAfter(today.plusDays(1)) ? null : c;
     }
 

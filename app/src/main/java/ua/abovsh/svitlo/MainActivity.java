@@ -122,11 +122,11 @@ public class MainActivity extends Base {
      * keeps only its last change. A notification of a day gone opens the app as usual.
      */
     private void changeFromNotification() {
-        String record = getIntent().getStringExtra(EXTRA_CHANGE);
-        if (record == null) return;
+        String carried = getIntent().getStringExtra(EXTRA_CHANGE);
+        if (carried == null) return;
         getIntent().removeExtra(EXTRA_CHANGE);
         Logic.Place p = Prefs.place(this, Prefs.current(this));
-        Logic.Changed c = Logic.notifiedChange(record, Sync.now());
+        Logic.Changed c = Logic.notifiedChange(carried, Sync.now());
         if (p != null && c != null) ChangeSheet.show(this, p, c);
     }
 

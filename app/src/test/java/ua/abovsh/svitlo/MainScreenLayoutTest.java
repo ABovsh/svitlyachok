@@ -139,13 +139,74 @@ public class MainScreenLayoutTest {
             assertEquals(new Ui.Pal(true).accentText, yellow[0].getForegroundColor());
             assertFalse("no line over the grid any more", descendants(root, TextView.class).stream()
                     .anyMatch(t -> t.getText().toString().contains("що змінилося")));
-            assertTrue("a finger's room: " + heading.getHeight() + " min " + heading.getMinHeight() + " parent " + ((View) heading.getParent()).getHeight(), heading.getHeight() >= Math.round(40 * DPI / 160f) - 1);
+            // a finger's room around the link without growing its row: a tap 8 dp above the text opens it;
+            // an attached window, as a click is posted to the view's handler
+            controller.visible();
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            heading = text(root, line);
+            View owner = (View) heading.getParent();
+            while (owner.getTouchDelegate() == null && owner.getParent() instanceof View up) owner = up;
+            assertTrue("the link has a touch delegate", owner.getTouchDelegate() != null);
+            android.graphics.Rect area = new android.graphics.Rect();
+            heading.getDrawingRect(area);
+            ((ViewGroup) owner).offsetDescendantRectToMyCoords(heading, area);
+            float x = area.centerX(), y = area.top - 8 * DPI / 160f;
+            boolean down = owner.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, x, y, 0));
+            boolean lifted = owner.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_UP, x, y, 0));
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            android.app.Dialog near = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue("a tap just above the link opens what moved; touched " + down + "/" + lifted + " at " + y + " of "
+                    + ((MainActivity.FingerRoom) owner.getTouchDelegate()).area(), near != null && near.isShowing());
+            near.dismiss();
+            org.robolectric.shadows.ShadowDialog.reset();
             assertEquals("Графік перевірено о 13:00. Змінено о 12:40. Що змінилося", heading.getContentDescription().toString());
             assertTrue(heading.performClick());
             android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue("the tap opens what moved", sheet != null && sheet.isShowing() && descendants(sheet.getWindow().getDecorView(), TextView.class)
                     .stream().anyMatch(t -> t.getText().toString().contains("Що змінилося · сьогодні")));
             sheet.dismiss();
+        }
+    }
+
+    /**
+     * 2026-12-09, rc.2 on a phone: a place with «змінено 15:33 ›» had «ГРАФІК» and the grid lower than
+     * a place with «отримано» — the link's 40 dp touch height grew the row. Switching places keeps every
+     * element where it was: the same top for the heading and the days, wide and narrow, with and without.
+     */
+    @Test
+    public void aChangeInTheHeadingMovesNothingOnTheScreen() throws Exception {
+        for (int[] screen : new int[][] {{393, 100}, {360, 130}}) {
+            int[] plain = headingAndDays(screen[0], screen[1] / 100f, false);
+            int[] changed = headingAndDays(screen[0], screen[1] / 100f, true);
+            String where = screen[0] + " dp, font " + screen[1] + " %";
+            assertEquals(where + ": «ГРАФІК» at the same height", plain[0], changed[0]);
+            assertEquals(where + ": the days at the same height", plain[1], changed[1]);
+            assertEquals(where + ": the buttons at the same height", plain[2], changed[2]);
+        }
+    }
+
+    private static int[] headingAndDays(int widthDp, float font, boolean change) throws Exception {
+        var app = RuntimeEnvironment.getApplication();
+        MainScreenGeometryFixture.profile(widthDp, font, "dark", DPI);
+        MainScreenGeometryFixture.seed(app, "dark", Scenario.NORMAL, 15, 4);
+        Logic.Place p = Prefs.place(app, Prefs.current(app));
+        long now = Sync.now();
+        java.time.LocalDate today = Logic.today(now);
+        String shown = Logic.day(Store.data(app, p.region), p.group, today);
+        String was = shown.charAt(40) == '1' ? shown.substring(0, 40) + "0" + shown.substring(41) : shown.substring(0, 40) + "1" + shown.substring(41);
+        Prefs.setChange(app, p.id, change ? today + "|" + was + "|" + shown + "|" + (now - 1200) + "|26" : "");
+        try (var controller = Robolectric.buildActivity(MainActivity.class).create().start().resume()) {
+            View root = controller.get().getWindow().getDecorView();
+            int width = Math.round(widthDp * DPI / 160f);
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(2339, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, width, 2339);
+            TextView word = text(root, "ГРАФІК");
+            View buttons = descendants(root, View.class).stream().filter(v -> v.getContentDescription() != null
+                    && v.getContentDescription().toString().startsWith("Сповіщення, ")).findFirst().orElseThrow();
+            assertTrue(change ? "the change is shown" : "no change is shown",
+                    change == descendants(root, TextView.class).stream().anyMatch(t -> t.getText().toString().contains("змінено")));
+            return new int[] {top(word, root), top(descendants(root, DayHeader.class).get(0), root), top(buttons, root)};
         }
     }
 

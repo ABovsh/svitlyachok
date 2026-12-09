@@ -317,6 +317,8 @@ public class MainActivity extends Base {
         View stale = stale(p, d, now);
         if (stale != null) body.addView(stale, gap(8));
         body.addView(scheduleHeading(p, d, now), gap(7));
+        if (headingLink != null) fingerRoom(headingLink, body, Ui.dp(this, 44));
+        else body.setTouchDelegate(null);
         View schedule = schedule(p, d, base, nowRel);
         body.addView(schedule, gap(8));
         body.spring(schedule, false, 8f, 20f);
@@ -625,7 +627,11 @@ public class MainActivity extends Base {
      * «ГРАФІК» over the card of both days, and beside it when the schedule was published and checked:
      * one time for both days, as the source publishes them together. A line too long for the row goes under.
      */
+    /** «змінено … ›» of the heading just built, if any: it gets a finger's room from the page around it. */
+    private View headingLink;
+
     private View scheduleHeading(Logic.Place p, Logic.Data d, long now) {
+        headingLink = null;
         TextView label = Ui.text(this, 13, Ui.heavy(this), pal.muted);
         label.setText("ГРАФІК");
         label.setLetterSpacing(0.09f);
@@ -676,8 +682,64 @@ public class MainActivity extends Base {
                 + "Змінено о " + Logic.hm(change.at) + ". Що змінилося");
         time.setOnClickListener(v -> ChangeSheet.show(this, p, change));
         time.setGravity(Gravity.CENTER_VERTICAL);
-        // a finger's room; the view minimum, as single-line text resets TextView.setMinHeight
-        time.setMinimumHeight(Ui.dp(this, 40));
+        // no taller view (2026-12-09): a 40 dp link moved «ГРАФІК» and the grid against a place without one
+        headingLink = time;
+    }
+
+    /**
+     * A finger's room for a small link without growing its row, so switching places moves nothing: the page
+     * around it takes the taps of at least {@code height} centred on the link. The area is measured at the
+     * touch, as the link moves with the page above it without a layout of its own.
+     */
+    static void fingerRoom(View link, ViewGroup owner, int height) {
+        owner.setTouchDelegate(new FingerRoom(link, owner, height));
+    }
+
+    /** Forwards a gesture that starts inside the link's room to the link, as if it touched its centre. */
+    static final class FingerRoom extends android.view.TouchDelegate {
+        private final View link;
+        private final ViewGroup owner;
+        private final int height;
+        private boolean targeted;
+
+        FingerRoom(View link, ViewGroup owner, int height) {
+            super(new android.graphics.Rect(), link);
+            this.link = link;
+            this.owner = owner;
+            this.height = height;
+        }
+
+        android.graphics.Rect area() {
+            android.graphics.Rect area = new android.graphics.Rect();
+            link.getDrawingRect(area);
+            owner.offsetDescendantRectToMyCoords(link, area);
+            area.inset(0, -Math.max(0, height - area.height()) / 2);
+            return area;
+        }
+
+        private boolean inPage() {
+            for (android.view.ViewParent at = link.getParent(); at != null; at = at.getParent()) {
+                if (at == owner) return link.getVisibility() == View.VISIBLE;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                targeted = inPage() && area().contains((int) event.getX(), (int) event.getY());
+            }
+            if (!targeted) return false;
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                targeted = false;
+            }
+            android.view.MotionEvent copy = android.view.MotionEvent.obtain(event);
+            copy.setLocation(link.getWidth() / 2f, link.getHeight() / 2f);
+            boolean handled = link.dispatchTouchEvent(copy);
+            copy.recycle();
+            return handled;
+        }
     }
 
     /**

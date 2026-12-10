@@ -291,6 +291,66 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
         assertEquals("an unchanged hour still to come, the same veil", allPast.getPixel(laterLight, y), sheet.getPixel(laterLight, y));
     }
 
+    /**
+     * Whatever the grid singles out stands apart from the same state beside it at any time of the day, in both
+     * themes: a change seen once it was past was lost under the veil of the past (rc.2, 2026-12-09). The matrix:
+     * a chosen run and the change screen, with no "now", at noon and after the whole day.
+     */
+    @Test
+    public void whatIsSingledOutStandsApartAtAnyTimeOfTheDay() {
+        String day = "1".repeat(12) + "0".repeat(6) + "1".repeat(15) + "0".repeat(9) + "1".repeat(6);
+        boolean[] moved = new boolean[48];
+        moved[40] = moved[41] = true;
+        int w = 1000;
+        BarView probe = new BarView(context, new Ui.Pal(true));
+        probe.layout(0, 0, w, Ui.dp(context, 55));
+        int quarter = w / 48;
+        int top = Ui.dp(context, 3), bottom = Ui.dp(context, 55) - Ui.dp(context, 3);
+        for (boolean dark : new boolean[] {true, false}) {
+            for (float now : new float[] {-1, 24, 48}) {
+                Bitmap chosen = drawChosen(day, 33, 42, w, now, dark);
+                assertApart("chosen run, dark=" + dark + ", now=" + now,
+                        chosen.getPixel((int) probe.slotX(36) - quarter, bottom), chosen.getPixel((int) probe.slotX(14) - quarter, top));
+                Bitmap sheet = drawFocused(day, moved, w, now, dark);
+                assertApart("change screen, dark=" + dark + ", now=" + now,
+                        sheet.getPixel((int) probe.slotX(40) - quarter, bottom), sheet.getPixel((int) probe.slotX(34) - quarter, bottom));
+            }
+        }
+    }
+
+    private static void assertApart(String what, int singled, int rest) {
+        double gap = Math.abs(luma(singled) - luma(rest));
+        assertTrue(what + ": singled out " + Integer.toHexString(singled) + " vs " + Integer.toHexString(rest) + ", luma gap " + gap,
+                gap >= 25);
+    }
+
+    private static double luma(int c) {
+        return .299 * ((c >> 16) & 0xFF) + .587 * ((c >> 8) & 0xFF) + .114 * (c & 0xFF);
+    }
+
+    private Bitmap drawChosen(String day, int from, int to, int w, float nowRel, boolean dark) {
+        BarView bar = new BarView(context, new Ui.Pal(dark));
+        bar.set(day, nowRel);
+        bar.choose(from, to);
+        return render(bar, w);
+    }
+
+    private Bitmap drawFocused(String day, boolean[] focus, int w, float nowRel, boolean dark) {
+        BarView bar = new BarView(context, new Ui.Pal(dark));
+        bar.set(day, nowRel);
+        bar.focus(focus);
+        return render(bar, w);
+    }
+
+    private Bitmap render(BarView bar, int w) {
+        int h = Ui.dp(context, 55);
+        bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        bar.layout(0, 0, w, h);
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        bar.draw(new android.graphics.Canvas(out));
+        return out;
+    }
+
     private Bitmap drawBar(String day, boolean[] focus, int w) {
         return drawBar(day, focus, w, -1);
     }

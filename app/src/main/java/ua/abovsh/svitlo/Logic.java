@@ -2163,18 +2163,24 @@ public final class Logic {
         return n == 0 ? "0 хв" : hoursMinutes(n * 30);
     }
 
-    /** The same period as the changes, with a minimum when the schedule is uncertain. */
-    private static String changeLight(String old, String neu, int from) {
-        String before = old.substring(from);
-        String after = neu.substring(from);
-        String a = scheduledLight(before);
-        String b = scheduledLight(after);
-        String scope = from == 0 ? "Світла " : "Від " + slotClock(from) + " до кінця доби · світла ";
-        String pct = from == 0 && !uncertain(after) ? " · " + Math.round(count(after, '1') * 100f / 48) + " %" : "";
-        if (a.equals(b) && !uncertain(after)) return scope + "стільки ж: " + b + pct;
-        String status = after.indexOf('2') >= 0 ? " · графік неповний" : "";
-        if (after.indexOf('3') >= 0) status += " · можливі вимкнення";
-        return scope + b + ", було " + a + pct + status;
+    /** Only the difference for today's remaining slots, so the slot boundary stays internal. */
+    private static String lightDifference(String before, String after) {
+        if (before.indexOf('2') >= 0 || after.indexOf('2') >= 0) return "Бракує даних для порівняння";
+        if (uncertain(before) || uncertain(after)) return "Через можливі вимкнення різниця невідома";
+        int difference = count(after, '1') - count(before, '1');
+        if (difference == 0) return "Світла за графіком стільки ж";
+        return "За новим графіком світла буде на " + halfHours(Math.abs(difference)) + (difference > 0 ? " більше" : " менше");
+    }
+
+    private static String changeLight(String old, String neu, int from, boolean today) {
+        if (today) return lightDifference(old.substring(from), neu.substring(from));
+        String a = scheduledLight(old);
+        String b = scheduledLight(neu);
+        String pct = uncertain(neu) ? "" : " · " + Math.round(count(neu, '1') * 100f / 48) + " %";
+        if (a.equals(b) && !uncertain(neu)) return "Світла стільки ж: " + b + pct;
+        String status = neu.indexOf('2') >= 0 ? " · графік неповний" : "";
+        if (neu.indexOf('3') >= 0) status += " · можливі вимкнення";
+        return "Світла " + b + ", було " + a + pct + status;
     }
 
     /**
@@ -2192,7 +2198,7 @@ public final class Logic {
             if (!outages.isEmpty()) lines.add("Без світла: " + ranges(outages, ", ", false));
             if (!possible.isEmpty()) lines.add("Можливі вимкнення: " + ranges(possible, ", ", false));
             if (lines.isEmpty()) lines.add("У новому графіку вимкнень немає");
-            lines.add(changeLight(old, neu, from));
+            lines.add(changeLight(old, neu, from, today));
             String brief = possible.isEmpty() ? outagesWord(outages.size()) : "Є можливі вимкнення";
             return new String[] {SCHEDULE_ON + day + " переписано", brief, String.join("\n", lines)};
         }
@@ -2200,7 +2206,7 @@ public final class Logic {
         String brief = changeEvent(all.get(0), from);
         List<String> lines = new ArrayList<>();
         for (Change c : all) lines.add((all.size() > 1 ? "• " : "") + changePhrase(c, from));
-        lines.add(changeLight(old, neu, from));
+        lines.add(changeLight(old, neu, from, today));
         return new String[] {title, brief, String.join("\n", lines)};
     }
 

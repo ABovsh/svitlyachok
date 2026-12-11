@@ -2104,20 +2104,21 @@ public final class Logic {
     private static String changePhrase(Change c, int from) {
         if (c.was.isEmpty()) {
             int[] r = c.now.get(0);
-            return c.now.size() == 1 ? "Нове " + outageWord(r[2]) + " " + range(r[0], r[1]) : "Нові вимкнення " + ranges(c.now, ", ", true);
+            return "Нове " + outageWord(r[2]) + " " + range(r[0], r[1]);
         }
-        if (c.now.isEmpty()) {
-            int[] r = c.was.get(0);
-            if (c.was.size() > 1) return "Скасовано вимкнення " + ranges(c.was, ", ", true);
-            if (r[0] < from) return "Скасовано решту " + (r[2] == '3' ? "можливого вимкнення" : "вимкнення") + " до " + slotClock(r[1]);
-            return "Скасовано " + outageWord(r[2]) + " " + range(r[0], r[1]);
-        }
+        if (c.now.isEmpty()) return cancelledPhrase(c.was.get(0), from);
         if (c.was.size() == 1 && c.now.size() == 1) {
             int[] o = c.was.get(0);
             int[] w = c.now.get(0);
             if (o[0] == w[0] && o[1] == w[1]) return range(w[0], w[1]) + (w[2] == '0' ? " тепер точно без світла" : " тепер лише можливе вимкнення");
         }
         return ranges(c.now, " і ", true) + " замість " + ranges(c.was, " і ", true);
+    }
+
+    private static String cancelledPhrase(int[] run, int from) {
+        if (run[0] >= from) return "Скасовано " + outageWord(run[2]) + " " + range(run[0], run[1]);
+        String kind = (run[2] == '3' ? "можливого " : "") + OUTAGE_WORD;
+        return "Скасовано решту " + kind + " до " + slotClock(run[1]);
     }
 
     private static String lowerFirst(String s) {

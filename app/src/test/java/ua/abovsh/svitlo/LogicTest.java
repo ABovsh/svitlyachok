@@ -675,7 +675,7 @@ public class LogicTest {
         assertEquals(Logic.Note.CHANGED, n.get(0).kind);
         assertEquals("Графік на сьогодні змінено", n.get(0).title);
         assertEquals("Дім · нове вимкнення 19:00–20:00", n.get(0).text);
-        assertEquals("Світла 17 год, було 18 год · 71 %", n.get(0).lines);
+        assertEquals("Нове вимкнення 19:00–20:00\nВід 12:00 до кінця доби · світла 7 год, було 8 год", n.get(0).lines);
     }
 
     @Test
@@ -1506,17 +1506,17 @@ public class LogicTest {
 
     /** The texts agreed on 2026-12-08 (round mockups, diff.py): eleven ways a schedule changes. */
     @Test public void aChangeIsToldAsWhatHappensThenEachRangeAndTheLight() {
-        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111110000000011111111", 26, true, "Графік на сьогодні змінено", "вимкнуть о 16:00, а не о 15:30", "16:00–20:00 замість 15:30–19:30\nСвітла стільки ж: 11 год · 46 %");  // 1
-        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111100000000000011111", 26, true, "Графік на сьогодні змінено", "увімкнуть о 21:30, а не о 19:30", "15:30–21:30 замість 15:30–19:30\nСвітла 9 год, було 11 год · 38 %");  // 2
-        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111100000000111110000", 26, true, "Графік на сьогодні змінено", "нове вимкнення 22:00–24:00", "Світла 9 год, було 11 год · 38 %");  // 3
-        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111111111111111111111", 26, true, "Графік на сьогодні змінено", "скасовано вимкнення 15:30–19:30", "Світла 15 год, було 11 год · 63 %");  // 4
+        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111110000000011111111", 26, true, "Графік на сьогодні змінено", "вимкнуть о 16:00, а не о 15:30", "16:00–20:00 замість 15:30–19:30\nВід 13:00 до кінця доби · світла стільки ж: 7 год");  // 1
+        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111100000000000011111", 26, true, "Графік на сьогодні змінено", "увімкнуть о 21:30, а не о 19:30", "15:30–21:30 замість 15:30–19:30\nВід 13:00 до кінця доби · світла 5 год, було 7 год");  // 2
+        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111100000000111110000", 26, true, "Графік на сьогодні змінено", "нове вимкнення 22:00–24:00", "Нове вимкнення 22:00–24:00\nВід 13:00 до кінця доби · світла 5 год, було 7 год");  // 3
+        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111111111111111111111", 26, true, "Графік на сьогодні змінено", "скасовано вимкнення 15:30–19:30", "Скасовано вимкнення 15:30–19:30\nВід 13:00 до кінця доби · світла 11 год, було 7 год");  // 4
         check("111111111111111100000011111111111111000000111111", "111111111111111111000000111111111111000000001111", 0, false, "Графік на завтра: 2 зміни", "вимкнуть о 09:00, а не о 08:00", "• 09:00–12:00 замість 08:00–11:00\n• 18:00–22:00 замість 18:00–21:00\nСвітла 17 год, було 18 год · 71 %");  // 5
         check("111111111111000000111111111100000011111111111111", "111111111111110000001111111100000000111111110000", 0, false, "Графік на завтра: 3 зміни", "вимкнуть о 07:00, а не о 06:00", "• 07:00–10:00 замість 06:00–09:00\n• 14:00–18:00 замість 14:00–17:00\n• Нове вимкнення 22:00–24:00\nСвітла 15 год, було 18 год · 63 %");  // 6
-        check("000000111111111100000011111111110000001111111111", "111111110000001111000011111111000000111111000011", 0, false, "Графік на завтра переписано", "4 вимкнення · 14 год світла, було 15 год", "Без світла: 04:00–07:00, 09:00–11:00, 15:00–18:00, 21:00–23:00\nСвітла 14 год, було 15 год · 58 %");  // 7
-        check("111111111111111111111111000000001111111111111111", "111111111111111111111111000000000000111111111111", 26, true, "Графік на сьогодні змінено", "увімкнуть о 18:00, а не о 16:00", "12:00–18:00 замість 12:00–16:00\nСвітла 18 год, було 20 год · 75 %");  // 8
+        check("000000111111111100000011111111110000001111111111", "111111110000001111000011111111000000111111000011", 0, false, "Графік на завтра переписано", "4 вимкнення", "Без світла: 04:00–07:00, 09:00–11:00, 15:00–18:00, 21:00–23:00\nСвітла 14 год, було 15 год · 58 %");  // 7
+        check("111111111111111111111111000000001111111111111111", "111111111111111111111111000000000000111111111111", 26, true, "Графік на сьогодні змінено", "увімкнуть о 18:00, а не о 16:00", "12:00–18:00 замість 12:00–16:00\nВід 13:00 до кінця доби · світла 6 год, було 8 год");  // 8
         check("111111111111111100000000000011111111111111111111", "111111111111111100001111000011111111111111111111", 0, false, "Графік на завтра змінено", "світло буде 10:00–12:00", "08:00–10:00 і 12:00–14:00 замість 08:00–14:00\nСвітла 20 год, було 18 год · 83 %");  // 9
-        check("111111111111111111111111111111111111333311111111", "111111111111111111111111111111111111000011111111", 26, true, "Графік на сьогодні змінено", "18:00–20:00 тепер точно без світла", "Світла стільки ж: 22 год · 92 %");  // 10
-        check("111111111111111100000000111111111111111111111111", "111111111111111111111111111100000000111111111111", 0, false, "Графік на завтра змінено", "вимкнуть о 14:00, а не о 08:00", "14:00–18:00 замість 08:00–12:00\nСвітла стільки ж: 20 год · 83 %");  // 11
+        check("111111111111111111111111111111111111333311111111", "111111111111111111111111111111111111000011111111", 26, true, "Графік на сьогодні змінено", "18:00–20:00 тепер точно без світла", "18:00–20:00 тепер точно без світла\nВід 13:00 до кінця доби · світла 9 год, було від 9 год");  // 10
+        check("111111111111111100000000111111111111111111111111", "111111111111111111111111111100000000111111111111", 0, false, "Графік на завтра: 2 зміни", "скасовано вимкнення 08:00–12:00", "• Скасовано вимкнення 08:00–12:00\n• Нове вимкнення 14:00–18:00\nСвітла стільки ж: 20 год · 83 %");  // 11
         assertEquals(0, Logic.changeNote(repeat('1', 48), repeat('1', 47) + "2", 0, false).length);   // unknown counts as light
         // an outage already over changes nothing ahead
         assertEquals(0, Logic.changeNote(repeat('0', 4) + repeat('1', 44), repeat('0', 6) + repeat('1', 42), 26, true).length);
@@ -1528,6 +1528,62 @@ public class LogicTest {
         assertEquals(title, n[0]);
         assertEquals(brief, n[1]);
         assertEquals(lines, n[2]);
+    }
+
+    @Test public void aNotificationListsEachChangeOnceAndTotalsTheSameHours() {
+        Logic.Place place = home();
+        Logic.Note change = new Logic.Note();
+        change.today = true;
+        change.from = 2;  // 01:22, comparing the schedule from the current half hour
+        change.key = "00" + repeat('1', 18) + repeat('0', 14) + repeat('1', 6) + "00011111";
+        String before = repeat('0', 9) + repeat('1', 13) + repeat('0', 12) + repeat('1', 6) + "00011111";
+        assertTrue(Logic.told(change, place, before));
+        Logic.Notice notice = Logic.scheduleNotice(place, List.of(change));
+        assertEquals("Дім · скасовано решту вимкнення до 04:30", notice.brief);
+        assertEquals("""
+                Дім
+                • Скасовано решту вимкнення до 04:30
+                • 10:00–17:00 замість 11:00–17:00
+                Від 01:00 до кінця доби · світла 14 год 30 хв, було 12 год""", notice.text);
+
+        Logic.Note published = new Logic.Note();
+        published.summary = "Без планових вимкнень · 24 год світла";
+        assertEquals(notice.text.replace("Дім\n", "Дім\nСьогодні:\n") + "\nЗавтра: " + published.summary,
+                Logic.scheduleNotice(place, List.of(change, published)).text);
+
+        Logic.Data oldSchedule = new Logic.Data();
+        Logic.Data newSchedule = new Logic.Data();
+        LocalDate nextDay = OCT30.plusDays(1);
+        oldSchedule.days.put(nextDay, java.util.Map.of(place.group, before));
+        newSchedule.days.put(nextDay, java.util.Map.of(place.group, change.key));
+        assertFalse(Logic.notes(place, oldSchedule, newSchedule, at(23, 59)).get(0).today);
+        Logic.Note atMidnight = Logic.notes(place, oldSchedule, newSchedule, at(23, 59) + 60).get(0);
+        assertTrue(atMidnight.today);
+        assertEquals(0, atMidnight.from);
+    }
+
+    @Test public void possibleAndUnknownHoursNeverBecomeCertainInChangeNotices() {
+        String on = repeat('1', 48);
+        String possible = "331111".repeat(4) + repeat('1', 24);
+        String[] rewritten = Logic.changeNote(on, possible, 0, false);
+        assertEquals("Є можливі вимкнення", rewritten[1]);
+        assertTrue(rewritten[2].startsWith("Можливі вимкнення: 00:00–01:00, 03:00–04:00"));
+        assertTrue(rewritten[2].contains("Світла від 20 год"));
+
+        String off = repeat('0', 4) + repeat('1', 44);
+        String partial = repeat('2', 4) + repeat('1', 44);
+        assertEquals(0, Logic.changeNote(off, partial, 0, true).length);
+        String anotherOutage = partial.substring(0, 8) + "00" + partial.substring(10);
+        String[] known = Logic.changeNote(off, anotherOutage, 0, true);
+        assertEquals("нове вимкнення 04:00–05:00", known[1]);
+        assertTrue(known[2].contains("Світла від 21 год, було 22 год · графік неповний"));
+        assertFalse(Logic.changedSlots(off, anotherOutage, 0)[0]);
+
+        String oldPossible = "113333" + repeat('1', 42);
+        String newPossible = "11113333" + repeat('1', 40);
+        assertEquals("02:00–04:00 (можливе вимкнення) замість 01:00–03:00 (можливе вимкнення)",
+                Logic.changeNote(oldPossible, newPossible, 0, false)[1]);
+        assertEquals("Графік на завтра: 2 зміни", Logic.changeNote(off, newPossible, 0, false)[0]);
     }
 
     /** 2026-12-09: the notification carries its change; it opens for today and tomorrow only. */
@@ -1599,17 +1655,20 @@ public class LogicTest {
         assertEquals("Графік на сьогодні й завтра змінено", n.title);
         assertEquals("Дім · сьогодні вимкнуть о 16:00, а не о 15:30", n.brief);
         assertEquals("""
-                Дім · сьогодні вимкнуть о 16:00, а не о 15:30
-                Сьогодні: 16:00–20:00 замість 15:30–19:30
-                Завтра: 09:00–12:00 замість 08:00–11:00
-                Завтра: 18:00–22:00 замість 18:00–21:00
-                Світла сьогодні 11 год, завтра 17 год""", n.text);
+                Дім
+                Сьогодні:
+                16:00–20:00 замість 15:30–19:30
+                Від 13:00 до кінця доби · світла стільки ж: 7 год
+                Завтра:
+                • 09:00–12:00 замість 08:00–11:00
+                • 18:00–22:00 замість 18:00–21:00
+                Світла 17 год, було 18 год · 71 %""", n.text);
         assertEquals("2026-10-30", n.changeDay);
         Logic.Notice one = Logic.scheduleNotice(p, Arrays.asList(tomorrow));
         assertEquals("Графік на завтра: 2 зміни", one.title);
         assertEquals("Дім · вимкнуть о 09:00, а не о 08:00", one.brief);
         assertEquals("""
-                Дім · вимкнуть о 09:00, а не о 08:00
+                Дім
                 • 09:00–12:00 замість 08:00–11:00
                 • 18:00–22:00 замість 18:00–21:00
                 Світла 17 год, було 18 год · 71 %""", one.text);
@@ -2636,8 +2695,8 @@ public class LogicTest {
         assertTrue(notes.get(1).title.startsWith("Графік на завтра"));
         Logic.Notice combined = Logic.scheduleNotice(home(), notes);
         assertEquals("Графік на сьогодні й завтра змінено", combined.title);
-        assertTrue(combined.text, combined.text.startsWith("Дім · сьогодні "));
-        assertTrue(combined.text, combined.text.endsWith("Світла сьогодні 0 хв, завтра 24 год"));
+        assertTrue(combined.text, combined.text.startsWith("Дім\nСьогодні:\n"));
+        assertTrue(combined.text, combined.text.contains("Завтра:\n") && combined.text.endsWith("Світла 24 год, було 20 год · 100 %"));
         assertEquals(notes.get(1).title, Logic.scheduleNotice(home(), notes.subList(1, 2)).title);
         assertNull(Logic.scheduleNotice(home(), java.util.Collections.emptyList()));
         Logic.Place single = Logic.inNotices(home(), 1);

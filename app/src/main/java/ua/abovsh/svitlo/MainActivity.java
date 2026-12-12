@@ -648,7 +648,7 @@ public class MainActivity extends Base {
         if (line.isEmpty()) return row;
         FitText time = new FitText(this, 13, 12, 1, Ui.body(this), pal.muted).compact(1.1f);
         time.setText(line);
-        if (change != null) changeLink(time, line, p, change);
+        if (change != null) changeLink(time, line, change);
         // no tick (2026-12-08): an old schedule has its own card, a fresh one needs no sign
         android.graphics.Paint words = new android.graphics.Paint(time.getPaint());
         words.setTextSize(Ui.compactSp(this, 12, 1.1f));
@@ -672,7 +672,7 @@ public class MainActivity extends Base {
     }
 
     /** «змінено 12:40 ›» in the heading: yellow and heavier, and the line opens what the change moved. */
-    private void changeLink(TextView time, String line, Logic.Place p, Logic.Changed change) {
+    private void changeLink(TextView time, String line, Logic.Changed change) {
         android.text.SpannableString words = new android.text.SpannableString(line);
         int at = line.lastIndexOf("змінено");
         words.setSpan(new android.text.style.ForegroundColorSpan(pal.accentText), at, line.length(), 0);

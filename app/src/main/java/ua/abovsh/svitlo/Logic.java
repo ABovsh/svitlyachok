@@ -1964,7 +1964,7 @@ public final class Logic {
 
     static String noticeSummary(String day) {
         boolean maybe = count(day, '3') > 0;
-        if (count(day, '2') > 0) return "Графік неповний" + (maybe ? " · можливі вимкнення" : "");
+        if (count(day, '2') > 0) return INCOMPLETE + (maybe ? " · можливі вимкнення" : "");
         int on = count(day, '1');
         if (maybe && on == 0) return count(day, '3') == 48 ? "Можливі вимкнення протягом доби" : "Є можливі вимкнення";
         if (maybe) return "Від " + hoursMinutes(on * 30) + " світла · можливі вимкнення";

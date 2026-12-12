@@ -402,7 +402,7 @@ final class Sync {
     private static CharSequence emphasize(String text) {
         android.text.SpannableString styled = new android.text.SpannableString(text);
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "(?m)^(?:⚡|\\d{1,2} [а-яіїє]).*|\\d{2}:\\d{2}–\\d{2}:\\d{2}").matcher(text);
+                "(?m)(?:^(?:⚡|\\d{1,2} [а-яіїє]).*)|\\d{2}:\\d{2}–\\d{2}:\\d{2}").matcher(text);
         while (m.find()) styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                 m.start(), m.end(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return styled;

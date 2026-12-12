@@ -2192,7 +2192,7 @@ public final class Logic {
             if (after.indexOf('2') >= 0) return "";
             int on = count(after, '1');
             if (after.indexOf('3') >= 0) return on == 0 ? "" : "Від " + halfHours(on) + " світла";
-            return lightHours(on) + " світла";  // collapsed: hours only, the share is in the expanded footer
+            return lightHours(on) + " світла · " + Math.round(on * 100f / 48) + "%";
         }
 
         /** One line of a two-day notice: "30.10 · 1 зміна · −1 год", "31.10 · 1 вимкнення · 20 год світла". */

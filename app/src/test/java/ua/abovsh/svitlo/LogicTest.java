@@ -663,7 +663,7 @@ public class LogicTest {
         assertEquals(1, n.size());
         assertEquals(Logic.Note.PUBLISHED, n.get(0).kind);
         assertEquals("Графік на завтра", n.get(0).title);
-        assertEquals("Дім · 31.10 · 2 вимкнення\n20 год світла", n.get(0).text);
+        assertEquals("Дім · 31.10 · 2 вимкнення\n20 год світла · 83%", n.get(0).text);
     }
 
     @Test
@@ -694,7 +694,7 @@ public class LogicTest {
         String clean = HOURS_11_TOMORROW.replace("\"no\"", "\"yes\"");
         Logic.Data after = data(feed("{\"" + D30 + "\":{\"GPV1.1\":" + HOURS_11 + "},\"" + D31
                 + "\":{\"GPV1.1\":" + clean + "}}"));
-        assertEquals("Дім · 31.10 · без вимкнень\n24 год світла", Logic.notes(home(), data(TODAY_ONLY), after, at(19, 0)).get(0).text);
+        assertEquals("Дім · 31.10 · без вимкнень\n24 год світла · 100%", Logic.notes(home(), data(TODAY_ONLY), after, at(19, 0)).get(0).text);
     }
 
     @Test
@@ -2542,8 +2542,7 @@ public class LogicTest {
         Logic.Note n = Logic.notes(home(), data(TODAY_ONLY), data(WITH_TOMORROW), at(19, 0)).get(0);
         assertEquals("Графік на завтра", n.title);
         assertTrue(n.text, n.text.startsWith("Дім · "));
-        assertEquals("Дім · 31.10 · 2 вимкнення\n20 год світла", n.text);
-        assertFalse(n.text.contains("%"));
+        assertEquals("Дім · 31.10 · 2 вимкнення\n20 год світла · 83%", n.text);  // since rc.4 the share is in the collapsed text too
         assertFalse(n.text, n.text.contains(" – "));
     }
 
@@ -2759,14 +2758,14 @@ public class LogicTest {
     }
 
     @Test public void scheduleSummariesDoNotInventPowerForMissingOrPossibleHours() {
-        assertEquals("без вимкнень\n24 год світла", published(repeat('1', 48)));
-        assertEquals("1 вимкнення\n0 год світла", published(repeat('0', 48)));
+        assertEquals("без вимкнень\n24 год світла · 100%", published(repeat('1', 48)));
+        assertEquals("1 вимкнення\n0 год світла · 0%", published(repeat('0', 48)));
         assertEquals("Графік неповний", published(repeat('1', 24) + repeat('2', 24)));
         assertEquals("Графік неповний · можливі вимкнення", published(repeat('3', 24) + repeat('2', 24)));
         assertEquals("Є можливі вимкнення", published(repeat('3', 48)));
         assertEquals("Є можливі вимкнення", published(repeat('0', 24) + repeat('3', 24)));
         assertEquals("Є можливі вимкнення\nВід 12 год 30 хв світла", published(repeat('1', 25) + repeat('3', 23)));
-        assertEquals("1 вимкнення\n17 год 30 хв світла", published(repeat('1', 35) + repeat('0', 13)));
+        assertEquals("1 вимкнення\n17 год 30 хв світла · 73%", published(repeat('1', 35) + repeat('0', 13)));
     }
 
     @Test public void combinedDayNoticeDoesNotRepeatThePlaceAndKeepsBothDays() throws Exception {
@@ -2881,7 +2880,7 @@ public class LogicTest {
         assertEquals(1, n.size());
         assertEquals(Logic.Note.PUBLISHED, n.get(0).kind);
         assertEquals("Графік на завтра", n.get(0).title);
-        assertEquals("2 вимкнення\n9 год світла", n.get(0).summary);
+        assertEquals("2 вимкнення\n9 год світла · 38%", n.get(0).summary);
         assertTrue(tomorrowOnly.schedule());
         Logic.Data revised = Logic.withoutDraft(real("2026-11-07-2326"), KYIV_REGION, kyiv(11, 7, 23, 30));
         List<Logic.Note> r = Logic.notes(queue("GPV4.2"), first, revised, kyiv(11, 7, 23, 30));

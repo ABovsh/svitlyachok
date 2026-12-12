@@ -284,7 +284,7 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
             assertEquals(title + (day.today ? " · 10 грудня" : " · 11 грудня"),
                     extras.getCharSequence(android.app.Notification.EXTRA_TITLE_BIG, "").toString());
             String date = day.today ? "10.12" : "11.12";
-            assertEquals("Дім · " + date + " · 3 вимкнення\n12 год світла",
+            assertEquals("Дім · " + date + " · 3 вимкнення\n12 год світла · 50%",
                     extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
             android.text.Spanned big = (android.text.Spanned) extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
             assertEquals("📍 Дім · черга 3.2\n" + PUBLISHED_ROWS + "\n⚡ Світло 12 год · 50% · 3 вимкнення", big.toString());
@@ -296,7 +296,7 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
             }
             Logic.Notice single = Logic.scheduleNotice(Logic.inNotices(home, 1), List.of(day));
             assertTrue(single.text.startsWith(PUBLISHED_ROWS));
-            assertEquals(date + " · 3 вимкнення\n12 год світла", single.brief);
+            assertEquals(date + " · 3 вимкнення\n12 год світла · 50%", single.brief);
         }
     }
 

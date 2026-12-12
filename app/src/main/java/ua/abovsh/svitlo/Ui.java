@@ -43,6 +43,8 @@ final class Ui {
         final int glow;
         /** How much of the card covers the past on a bar; white hours must still read through it. */
         final float veil;
+        /** The change screen: how much of the background covers what did not move, light enough to read the day. */
+        final float changeVeil;
         /** The stroke at now, one colour for both themes; its edge keeps it apart from a pale background. */
         static final int MARKER = 0xFFFFD000;
         static final int MARKER_EDGE = 0xFF22333A;
@@ -52,6 +54,7 @@ final class Ui {
         Pal(boolean dark) {
             this.dark = dark;
             veil = dark ? 0.68f : 0.30f;
+            changeVeil = dark ? 0.45f : 0.30f;
             quiet = dark ? 0xFF7E8D87 : 0xFF87928C;
             if (dark) {
                 bg = 0xFF10191B; card = 0xFF172428; raised = 0xFF203236; line = 0xFF334749;
@@ -93,6 +96,13 @@ final class Ui {
             if (state == Logic.OFF) return dark ? 0xFF4B2B37 : 0xFFFDE5E9;
             if (state == Logic.MAYBE) return dark ? 0xFF413923 : 0xFFFFF1CB;
             return dark ? 0xFF293B3F : 0xFFE6EBE5;
+        }
+
+        /** What a change moved, stronger than the grid; in the light theme a darker green reads, a brighter one not. */
+        int changedSlot(char c) {
+            if (c == '1') return dark ? 0xFF1FB06C : 0xFF075C36;
+            if (c == '0') return dark ? 0xFFF2405A : 0xFFE8283F;
+            return gridSlot(c);
         }
 
         /** Only the hour grids have white digits over these fills. */

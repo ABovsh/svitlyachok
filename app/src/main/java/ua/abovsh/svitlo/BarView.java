@@ -48,7 +48,18 @@ final class BarView extends View {
     void choose(int from, int to) { chosenFrom = from; chosenTo = to; invalidate(); }
 
     /** Only these half hours in full colour, the rest veiled: what a change of the schedule moved. */
-    void focus(boolean[] slots) { focus = new Range(0, 24, slots); invalidate(); }
+    void focus(boolean[] slots) { focus = new Range(0, 24, slots); requestLayout(); invalidate(); }
+
+    /** On the change screen each row has room under it for the bar that marks what moved. */
+    private static final float FOCUS_HEIGHT = 63;
+    private static final float UNDER = 4;
+
+    static int focusUnder(Context c) { return Math.round(Ui.dp(c, FOCUS_HEIGHT) * UNDER / FOCUS_HEIGHT); }
+
+    static int focusCellHeight(Context c) {
+        float base = Ui.dp(c, FOCUS_HEIGHT) * (FOCUS_HEIGHT - 2 * UNDER) / FOCUS_HEIGHT;
+        return Math.round((base - base * 3 / 55) / 2);
+    }
 
     void set(String slots, float nowRel) {
         this.slots = slots;
@@ -57,7 +68,7 @@ final class BarView extends View {
     }
 
     @Override protected void onMeasure(int w, int h) {
-        setMeasuredDimension(MeasureSpec.getSize(w), Ui.dp(getContext(), 55));
+        setMeasuredDimension(MeasureSpec.getSize(w), Ui.dp(getContext(), focus != null ? FOCUS_HEIGHT : 55));
     }
 
     @Override public boolean onTouchEvent(android.view.MotionEvent e) {
@@ -132,16 +143,18 @@ final class BarView extends View {
     private static void grid(Brush b, String slots, float nowRel, RectF bounds, Paint text, Range range) {
         float size = text.getTextSize();
         int rows = range.count / 12;
-        float rowGap = bounds.height() * 3 / (rows == 1 ? 24 : 55);
-        float gap = Math.max(1f, rows == 1 ? bounds.height() * 1.6f / 24 : columnGap(bounds.height()));
+        float under = range.focus != null ? bounds.height() * UNDER / FOCUS_HEIGHT : 0;
+        float height = bounds.height() - under * rows;
+        float rowGap = height * 3 / (rows == 1 ? 24 : 55);
+        float gap = Math.max(1f, rows == 1 ? height * 1.6f / 24 : columnGap(height));
         text.setTextAlign(Paint.Align.CENTER);
         float cellW = (bounds.width() - gap * 11) / 12;
-        float cellH = (bounds.height() - rowGap * (rows - 1)) / rows;
+        float cellH = (height - rowGap * (rows - 1)) / rows;
         float widest = 0;
         for (String hour : HOURS) widest = Math.max(widest, text.measureText(hour));
         text.setTextSize(Math.min(size, Math.min((cellW - gap) / widest * size, cellH * (rows == 1 ? .74f : .63f))));
         float radius = Math.min(cellW, cellH) * .22f;
-        Geometry g = new Geometry(bounds, range.first, cellW, cellH, gap, rowGap);
+        Geometry g = new Geometry(bounds, range.first, cellW, cellH, gap, rowGap + under);
         List<int[]> runs = Logic.gridRuns(slots, nowRel, range.first, range.count);
         for (int[] run : runs) drawRun(b, slots, nowRel, range, g, run, radius);
         for (int[] run : runs) seams(b, g, run);
@@ -167,6 +180,25 @@ final class BarView extends View {
         for (int hour = range.first; hour < range.first + range.count; hour++) {
             g.cell(hour, b.r);
             drawHour(b, slots, nowRel, text, range, hour, radius);
+        }
+        if (range.focus != null) underline(b, range, g, under);
+    }
+
+    /** A bar in the colour of the text under each run of what moved, one per row: even half an hour reads. */
+    private static void underline(Brush b, Range range, Geometry g, float under) {
+        b.p.setStyle(Paint.Style.FILL);
+        b.p.setColor(b.pal.text);
+        for (int slot = range.first * 2; slot < (range.first + range.count) * 2; slot++) {
+            if (!range.in(slot)) continue;
+            int end = slot + 1;
+            while (end % 24 != 0 && range.in(end)) end++;
+            float left = g.x(slot / 2) + (slot % 2 == 1 ? g.cellW / 2 : 0);
+            int last = end - 1;
+            float right = g.x(last / 2) + (last % 2 == 1 ? g.cellW : g.cellW / 2);
+            float top = g.top(slot / 2) + g.cellH + under * .2f;
+            b.r2.set(left, top, right, top + under * .6f);
+            b.cv.drawRoundRect(b.r2, under * .3f, under * .3f, b.p);
+            slot = last;
         }
     }
 
@@ -222,7 +254,7 @@ final class BarView extends View {
             b.p.setColor(Ui.fade(0xFF172428, PAST_VEIL));
             b.cv.drawRect(box, b.p);
         }
-        if (range.singled()) aside(b, range, g, run, box);
+        if (range.singled()) aside(b, range, g, run, box, state);
         b.cv.restore();
     }
 
@@ -230,10 +262,15 @@ final class BarView extends View {
      * The halves of a run outside the chosen one fade, so its exact start and end read at once. On the change
      * screen what did not move takes the veil of the past, past or not, and what moved keeps its colour.
      */
-    private static void aside(Brush b, Range range, Geometry g, int[] run, RectF box) {
-        b.p.setColor(range.focus != null ? Ui.fade(0xFF172428, PAST_VEIL) : Ui.fade(b.pal.card, ASIDE_VEIL));
+    private static void aside(Brush b, Range range, Geometry g, int[] run, RectF box, char state) {
+        boolean change = range.focus != null;
+        int veil = change ? Ui.fade(b.pal.bg, b.pal.changeVeil) : Ui.fade(b.pal.card, ASIDE_VEIL);
+        int moved = b.pal.changedSlot(state);
+        boolean stronger = change && moved != b.pal.gridSlot(state);  // a possible outage keeps its stripes
         for (int slot = run[0]; slot < run[1]; slot++) {
-            if (range.in(slot)) continue;
+            boolean in = range.in(slot);
+            if (in && !stronger) continue;
+            b.p.setColor(in ? moved : veil);
             boolean second = slot % 2 == 1;
             float x = g.x(slot / 2) + (second ? g.cellW / 2 : 0);
             float x1 = x + g.cellW / 2 + (second && slot + 1 < run[1] ? g.gap : 0);  // and the gap a joined run spans

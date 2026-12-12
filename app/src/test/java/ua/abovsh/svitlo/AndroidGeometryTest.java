@@ -246,49 +246,69 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
                 x + layout.getLineRight(0), y + layout.getLineBottom(0));
     }
 
+    /**
+     * A change reads at a glance in both themes (rc.4, 2026-12-13): what moved takes a stronger red or green
+     * than the grid (in the light theme a darker green, a brighter one hardly stood out), a bar in the colour
+     * of the text lies under it, and the rest stays readable under a light veil of the background.
+     */
     @Test
-    public void aChangeVeilsEveryHalfHourItDidNotMove() {
+    public void aChangeStandsOutInStrongerColoursWithABarUnderIt() {
         boolean[] moved = new boolean[48];
         moved[30] = moved[31] = true;  // 15:00-16:00 changed, the rest did not
         String day = "1".repeat(28) + "0".repeat(12) + "1".repeat(8);
         BarView.Range range = new BarView.Range(0, 24, moved);
         assertTrue(range.singled() && range.in(30) && range.in(31) && !range.in(29) && !range.in(34));
         int w = 1000;
-        Bitmap plain = drawBar(day, null, w);
-        Bitmap focused = drawBar(day, moved, w);
-        BarView probe = new BarView(context, new Ui.Pal(true));
-        probe.layout(0, 0, w, Ui.dp(context, 55));
-        int y = Ui.dp(context, 55) - Ui.dp(context, 3);
-        int inside = (int) probe.slotX(30), outside = (int) probe.slotX(34);
-        assertEquals("the changed hour keeps its colour", plain.getPixel(inside, y), focused.getPixel(inside, y));
-        assertTrue("an unchanged hour is veiled", plain.getPixel(outside, y) != focused.getPixel(outside, y));
+        for (boolean dark : new boolean[] {true, false}) {
+            Ui.Pal pal = new Ui.Pal(dark);
+            Bitmap sheet = drawFocused(day, moved, w, -1, dark);
+            int cellH = BarView.focusCellHeight(context);
+            int rowTop = sheet.getHeight() - BarView.focusUnder(context) - cellH;  // the second row
+            int mid = rowTop + cellH * 3 / 4;
+            int x = (int) slotX(w, 30) - w / 96;
+            int rest = (int) slotX(w, 34) - w / 96;
+            int light = (int) slotX(w, 44) - w / 96;
+            assertNear("dark=" + dark + ": what moved, a stronger colour", pal.changedSlot('0'), sheet.getPixel(x, mid));
+            assertNear("dark=" + dark + ": the rest under a light veil",
+                    Ui.blend(pal.gridSlot('0'), Ui.fade(pal.bg, pal.changeVeil)), sheet.getPixel(rest, mid));
+            assertNear("dark=" + dark + ": light that did not move, the same veil",
+                    Ui.blend(pal.gridSlot('1'), Ui.fade(pal.bg, pal.changeVeil)), sheet.getPixel(light, mid));
+            int under = rowTop + cellH + BarView.focusUnder(context) / 2;
+            assertNear("dark=" + dark + ": a bar under what moved", pal.text, sheet.getPixel(x, under));
+            assertTrue("dark=" + dark + ": no bar under the rest", sheet.getPixel(rest, under) != pal.text);
+        }
+        assertEquals(0xFF075C36, new Ui.Pal(false).changedSlot('1'));  // light theme: a darker green
     }
 
-    /**
-     * The change screen veils everything but what moved, with the veil of the past, and what moved keeps its
-     * colour even once it is past: rc.2 on a phone at 21:xx showed 20:30-21:00 added to 16:30-21:00 under the
-     * veil of the past run, hardly apart from the hours around it.
-     */
+    /** What moved keeps its stronger colour once past; the rest takes the same light veil, past or not. */
     @Test
-    public void aChangeKeepsItsColourOncePastAndTheRestTakesTheVeilOfThePast() {
+    public void aChangeKeepsItsColourOncePastAndTheRestOneVeil() {
         boolean[] moved = new boolean[48];
         moved[40] = moved[41] = true;  // 20:00-21:00 added to an outage from 16:30
         String day = "1".repeat(33) + "0".repeat(9) + "1".repeat(6);
         int w = 1000;
-        float late = 43;  // 21:30: the outage and its change are past
-        Bitmap future = drawBar(day, null, w, -1);
-        Bitmap allPast = drawBar(day, null, w, 48);
-        Bitmap sheet = drawBar(day, moved, w, late);
+        Ui.Pal pal = new Ui.Pal(true);
+        Bitmap sheet = drawFocused(day, moved, w, 43, true);  // 21:30: the outage and its change are past
+        int y = sheet.getHeight() - BarView.focusUnder(context) - Ui.dp(context, 3);
+        int quarter = w / 48;
+        assertNear("what moved keeps its colour though past", pal.changedSlot('0'), sheet.getPixel((int) slotX(w, 40) - quarter, y));
+        int veil = Ui.fade(pal.bg, pal.changeVeil);
+        assertNear("an unchanged past outage", Ui.blend(pal.gridSlot('0'), veil), sheet.getPixel((int) slotX(w, 34) - quarter, y));
+        assertNear("an unchanged past light", Ui.blend(pal.gridSlot('1'), veil), sheet.getPixel((int) slotX(w, 28) - quarter, y));
+        assertNear("an unchanged hour still to come", Ui.blend(pal.gridSlot('1'), veil), sheet.getPixel((int) slotX(w, 44) - quarter, y));
+    }
+
+    private static void assertNear(String what, int expected, int actual) {
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int d = Math.abs(((expected >> shift) & 0xFF) - ((actual >> shift) & 0xFF));
+            assertTrue(what + ": expected " + Integer.toHexString(expected) + " but was " + Integer.toHexString(actual), d <= 2);
+        }
+    }
+
+    private float slotX(int w, int slot) {
         BarView probe = new BarView(context, new Ui.Pal(true));
         probe.layout(0, 0, w, Ui.dp(context, 55));
-        int y = Ui.dp(context, 55) - Ui.dp(context, 3);
-        int quarter = w / 48;
-        int changed = (int) probe.slotX(40) - quarter, pastOutage = (int) probe.slotX(34) - quarter;
-        int pastLight = (int) probe.slotX(28) - quarter, laterLight = (int) probe.slotX(44) - quarter;
-        assertEquals("what moved keeps its colour though past", future.getPixel(changed, y), sheet.getPixel(changed, y));
-        assertEquals("an unchanged past outage takes the veil of the past", allPast.getPixel(pastOutage, y), sheet.getPixel(pastOutage, y));
-        assertEquals("an unchanged past light, the same veil", allPast.getPixel(pastLight, y), sheet.getPixel(pastLight, y));
-        assertEquals("an unchanged hour still to come, the same veil", allPast.getPixel(laterLight, y), sheet.getPixel(laterLight, y));
+        return probe.slotX(slot);
     }
 
     /**
@@ -343,24 +363,8 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
     }
 
     private Bitmap render(BarView bar, int w) {
-        int h = Ui.dp(context, 55);
-        bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
-        bar.layout(0, 0, w, h);
-        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        bar.draw(new android.graphics.Canvas(out));
-        return out;
-    }
-
-    private Bitmap drawBar(String day, boolean[] focus, int w) {
-        return drawBar(day, focus, w, -1);
-    }
-
-    private Bitmap drawBar(String day, boolean[] focus, int w, float nowRel) {
-        BarView bar = new BarView(context, new Ui.Pal(true));
-        bar.set(day, nowRel);
-        if (focus != null) bar.focus(focus);
-        int h = Ui.dp(context, 55);
-        bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        bar.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int h = bar.getMeasuredHeight();
         bar.layout(0, 0, w, h);
         Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         bar.draw(new android.graphics.Canvas(out));
@@ -390,9 +394,10 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
             assertEquals(green, main.getPixel(middle - 23, y));
             assertEquals(red, main.getPixel(middle + 23, y));
             for (float at : new float[] {26, 42}) {
-                Bitmap sheet = drawFocused(slots, moved, width, at, dark);
-                assertEquals(green, sheet.getPixel(middle - 23, y));
-                assertEquals(red, sheet.getPixel(middle + 23, y));
+                Bitmap sheet = drawFocused(slots, moved, width, at, dark);  // what moved, in its stronger colours
+                Ui.Pal pal = new Ui.Pal(dark);
+                assertNear("moved light", pal.changedSlot('1'), sheet.getPixel(middle - 23, y));
+                assertNear("moved outage", pal.changedSlot('0'), sheet.getPixel(middle + 23, y));
                 assertApart("unchanged", red, sheet.getPixel((int) grid.slotX(46) - 23, y));
             }
         }

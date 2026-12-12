@@ -1606,7 +1606,8 @@ public final class Logic {
 
     /** The second line, with the place first when there are several: "Дім · о 18:30, через 15 хв". */
     private static String named(String name, String text) {
-        return name.isEmpty() ? text : name + " · " + text;
+        if (name.isEmpty()) return text;
+        return text.isEmpty() ? name : name + " · " + text;
     }
 
     /** Everything else is opt-in. */
@@ -1863,8 +1864,8 @@ public final class Logic {
         String day = today ? TODAY_WORD : TOMORROW_WORD;
         n.title = "Графік на " + day;
         n.display = new DayChange(n.day, null, a, 0);
-        n.summary = day + BREAK + noticeSummary(a);
-        n.text = named(p.name, n.summary);
+        n.summary = n.display.brief();
+        n.text = compactPlace(p.name, named(n.display.shortDate, n.summary));
         return n;
     }
 
@@ -1880,7 +1881,7 @@ public final class Logic {
         n.title = CHANGED_TITLE;
         n.summary = n.display.brief();
         n.lines = n.display.body();
-        n.text = compactPlace(p.name, n.summary);
+        n.text = compactPlace(p.name, named(n.display.shortDate, n.summary));
         return true;
     }
 
@@ -1983,17 +1984,6 @@ public final class Logic {
             }
         }
         return null;
-    }
-
-    static String noticeSummary(String day) {
-        boolean maybe = count(day, '3') > 0;
-        if (count(day, '2') > 0) return INCOMPLETE + (maybe ? " · можливі вимкнення" : "");
-        int on = count(day, '1');
-        if (maybe && on == 0) return count(day, '3') == 48 ? "Можливі вимкнення протягом доби" : "Є можливі вимкнення";
-        if (maybe) return "Від " + hoursMinutes(on * 30) + " світла · можливі вимкнення";
-        if (on == 0) return "Без світла усю добу";
-        if (on == 48) return "Без планових вимкнень · 24 год світла";
-        return outagesWord(offCount(day)) + BREAK + halfHours(on) + " світла";
     }
 
     // ---- what changed in a schedule (agreed 2026-12-08) --------------------------------
@@ -2099,7 +2089,7 @@ public final class Logic {
 
     private static final String CHANGED_TITLE = "Графік змінено";
     private static final String PUBLISHED_TITLE = "Графік опубліковано";
-    private static final String NO_OUTAGES_NOTE = "Без запланованих вимкнень";
+    private static final String NO_OUTAGES_NOTE = "Без вимкнень";
     private static final String CHANGES_WORD = " зміни";
     private static final String INCOMPLETE = "Графік неповний";
     private static final String MORE = " більше";
@@ -2162,16 +2152,19 @@ public final class Logic {
         final String date;
         final String shortDate;
         final boolean published;
+        final int groups;
+        final String after;
 
         private DayChange(String day, String before, String after, int from) {
+            this.after = after;
             date = day.isEmpty() ? "" : LocalDate.parse(day).format(DAY_LABEL);
             shortDate = day.isEmpty() ? "" : LocalDate.parse(day).format(SHORT_DAY);
             published = before == null;
             List<Change> all = published ? Collections.emptyList() : changes(before, after, from);
-            int groups = all.size();
+            groups = all.size();
             rewrite = published || groups > CHANGE_LINES;
             rows = rewrite ? timetable(after, from) : changeRows(before, after, from, all);
-            overview = rewrite ? scheduleCount(after, rows) : changeCount(groups);
+            overview = published ? scheduleCount(after, rows) : changeCount(groups);
             comparable = !published && !uncertain(before.substring(from)) && !uncertain(after.substring(from));
             difference = comparable ? count(after.substring(from), '1') - count(before.substring(from), '1') : 0;
             total = fullDay(after);
@@ -2182,20 +2175,48 @@ public final class Logic {
             if (total.isEmpty()) return "";
             if (total.equals(INCOMPLETE)) return mark(MAYBE) + total;
             String result = LIGHT_TOTAL + total;
-            if (published && !overview.isEmpty()) return result + BREAK + overview;  // as a one-day publication
+            if (published) return overview.equals(NO_OUTAGES) ? result : result + BREAK + overview;  // as a one-day publication
             if (!comparable) return result;
-            return result + BREAK + (difference == 0 ? "світла стільки ж, як було" : signed(difference));
+            return result + BREAK + (difference == 0 ? "стільки ж, як було" : signed(difference));
         }
 
-        private String compact() {
-            if (rows.isEmpty()) return overview;
-            Shift first = rows.get(0);
-            return first.label() + "\n" + first.action;
-        }
-
+        /** Collapsed, one scheme for every day: what happened, then what it does to the light. */
         private String brief() {
-            if (rewrite || rows.size() > 1) return overview + (balance.isEmpty() ? "" : "\n" + balance);
-            return compact();
+            String effect = published ? light() : balance;
+            if (effect.isEmpty() && !published && after.indexOf('3') >= 0) effect = "Є можливі вимкнення";
+            return overview + (effect.isEmpty() ? "" : "\n" + effect);
+        }
+
+        /** "20 год світла"; a day with possible or unknown hours gives no exact share. */
+        private String light() {
+            if (after.indexOf('2') >= 0) return "";
+            int on = count(after, '1');
+            if (after.indexOf('3') >= 0) return on == 0 ? "" : "Від " + halfHours(on) + " світла";
+            return lightHours(on) + " світла";  // collapsed: hours only, the share is in the expanded footer
+        }
+
+        /** One line of a two-day notice: "30.10 · 1 зміна · −1 год", "31.10 · 1 вимкнення · 20 год світла". */
+        private String line(boolean mixed) {
+            if (published && mixed) return named(shortDate, named("опубліковано", overview));
+            return named(named(shortDate, overview), published ? publishedLight() : changedLight());
+        }
+
+        private String publishedLight() {
+            return uncertain(after) ? "" : lightHours(count(after, '1')) + " світла";
+        }
+
+        private String changedLight() {
+            if (!comparable) return "";
+            return difference == 0 ? "стільки ж" : signed(difference);
+        }
+
+        /** A whole day without light is "0 год", as every other total in hours. */
+        private static String lightHours(int on) {
+            return on == 0 ? "0 год" : halfHours(on);
+        }
+
+        String heading() {
+            return named(date, published ? "опубліковано" : overview);
         }
 
         private String publication(String day) {
@@ -2281,7 +2302,7 @@ public final class Logic {
             if (day.indexOf('2') >= 0) return INCOMPLETE;
             if (day.indexOf('3') >= 0) return "";
             int on = count(day, '1');
-            return halfHours(on) + BREAK + Math.round(on * 100f / 48) + "%";
+            return lightHours(on) + BREAK + Math.round(on * 100f / 48) + "%";
         }
 
         private static String missingComparison(String before, String after) {
@@ -2291,14 +2312,16 @@ public final class Logic {
         }
 
         private static String changeCount(int size) {
-            if (size == 1) return "1 зміна";
-            return size + (size < 5 ? CHANGES_WORD : " змін");
+            int t = size % 100;
+            int u = size % 10;
+            if (u == 1 && t != 11) return size + " зміна";
+            return size + (u >= 2 && u <= 4 && (t < 12 || t > 14) ? CHANGES_WORD : " змін");
         }
 
         private static String scheduleCount(String after, List<Shift> rows) {
-            if (after.indexOf('2') >= 0) return INCOMPLETE;
+            if (after.indexOf('2') >= 0) return INCOMPLETE + (after.indexOf('3') >= 0 ? " · можливі вимкнення" : "");
             if (after.indexOf('3') >= 0) return "Є можливі вимкнення";
-            return rows.get(0).start < 0 ? "Вимкнень немає" : outagesWord(rows.size());
+            return rows.get(0).start < 0 ? NO_OUTAGES : outagesWord(rows.size());
         }
 
         private static List<Shift> changeRows(String old, String neu, int from, List<Change> all) {
@@ -2320,24 +2343,16 @@ public final class Logic {
 
     private static String dated(Note n, boolean both) {
         DayChange d = n.display;
-        String heading = n.today && !both ? "" : d.date;
-        if (d.rewrite && !d.published) heading = named(heading, d.overview);
-        return heading.isEmpty() ? d.body() : heading + "\n" + d.body();
+        return d.heading() + "\n" + d.body();
     }
 
     private static String summaryPair(DayChange a, DayChange b) {
-        if (a.published != b.published) {
-            return a.shortDate + (a.published ? " опубліковано" : CHANGES_WORD) + "\n"
-                    + b.shortDate + (b.published ? " опубліковано" : CHANGES_WORD);
-        }
-        if (a.comparable && b.comparable)
-            return "Світло за графіком\n" + a.shortDate + " " + signed(a.difference)
-                    + BREAK + b.shortDate + " " + signed(b.difference);
-        return a.shortDate + BREAK + a.overview + "\n" + b.shortDate + BREAK + b.overview;
+        boolean mixed = a.published != b.published;
+        return a.line(mixed) + "\n" + b.line(mixed);
     }
 
     private static String mixedBlock(DayChange d) {
-        return d.date + BREAK + (d.published ? "Опубліковано" : "Зміни") + "\n" + d.body();
+        return d.heading() + "\n" + d.body();
     }
 
     static String overnight(DayChange a, DayChange b) {
@@ -2356,7 +2371,8 @@ public final class Logic {
         String span = overnight(a, b);
         if (!span.isEmpty()) {
             Shift r = b.rows.get(0);
-            n.brief = r.action + "\n" + span;
+            n.brief = named(a.shortDate + "–" + b.shortDate, "1 зміна")
+                    + (a.comparable && b.comparable ? "\n" + DayChange.comparison(a.difference + b.difference) : "");
             n.text = mark(r.state) + span + "\n" + r.action + "\n" + a.date + "\n" + a.footer()
                     + "\n" + b.date + "\n" + b.footer();
             return;
@@ -2383,11 +2399,11 @@ public final class Logic {
             paired(n, first, notes.get(1));
         } else if (first.display.published) {
             n.expandedTitle = named(n.title, first.display.date);
-            n.brief = first.summary;
+            n.brief = named(first.display.shortDate, first.display.brief());
             n.text = first.display.publication(first.key);
             if (!place.isEmpty()) place = withQueue(p, place);
         } else {
-            n.brief = first.today ? first.summary : named(first.display.shortDate, first.summary);
+            n.brief = named(first.display.shortDate, first.summary);
             n.text = dated(first, false);
         }
         n.groupText = named(p.name, n.brief.replace("\n", BREAK));
@@ -2398,13 +2414,6 @@ public final class Logic {
 
     private static String compactPlace(String name, String brief) {
         if (name.length() <= 12) return named(name, brief);
-        int cut = brief.indexOf('\n');
-        if (cut > 0 && brief.substring(0, cut).contains("–")) {
-            String clock = brief.substring(0, cut);
-            if (brief.endsWith(CANCELLED)) clock += " знято";
-            else if (brief.endsWith(ADDED)) clock += " додано";
-            return name + "\n" + clock;
-        }
         return name + "\n" + brief.replace("\n", BREAK);
     }
 

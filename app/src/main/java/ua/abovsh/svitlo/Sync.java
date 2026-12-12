@@ -267,7 +267,7 @@ final class Sync {
         if (Prefs.places(c).size() > 1 && id >= 1000) b.setGroup(NOTICE_GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
         if (silent) b.setOnlyAlertOnce(true);
         if (reminder) decorateReminder(b, place, n);
-        b.setStyle(new Notification.BigTextStyle().bigText(emphasize(n.text)));
+        b.setStyle(expanded(n));
         if (n.until > now) b.setTimeoutAfter((n.until - now) * 1000);
         try {
             c.getSystemService(NotificationManager.class).notify(id, b.build());
@@ -398,12 +398,15 @@ final class Sync {
         return false;
     }
 
-    /** The title in the colour of its kind, where the phone keeps colours in notifications. */
-    private static CharSequence emphasize(String text) {
-        android.text.SpannableString styled = new android.text.SpannableString(text);
-        boldMatches(styled, "(?m)^(?:⚡|\\d{1,2} [а-яіїє]).*");
+    private static Notification.BigTextStyle expanded(Logic.Notice n) {
+        Notification.BigTextStyle style = new Notification.BigTextStyle();
+        if (!n.expandedTitle.isEmpty()) style.setBigContentTitle(n.expandedTitle);
+        android.text.SpannableString styled = new android.text.SpannableString(n.text);
+        boldMatches(styled, "(?m)^\\d{1,2} [а-яіїє].*");
+        boldMatches(styled, "(?m)^📍 .+?(?= · черга |$)");
+        boldMatches(styled, n.expandedTitle.isEmpty() ? "(?m)^⚡.*" : "(?m)^⚡.* %");
         boldMatches(styled, "\\d{2}:\\d{2}–\\d{2}:\\d{2}");
-        return styled;
+        return style.bigText(styled);
     }
 
     private static void boldMatches(android.text.SpannableString styled, String pattern) {

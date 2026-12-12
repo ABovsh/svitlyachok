@@ -383,12 +383,7 @@ final class WidgetArt {
         String place = readable(name, widgetName(m), Math.max(1, tw - share.measureText(percent) - 4 * s), 9.5f * s);
         int eventInk = pal.status(Logic.futureTitleState(n));
         Paint event = fit(text(Ui.heavy(c), sized[1], m.lit ? lit : eventInk, Paint.Align.LEFT), next[0], tw);
-        String eventLabel = next[0];
-        if (n.confirmedEnd > n.change) {
-            String duration = Logic.hoursMinutes((int) ((n.confirmedEnd - n.change) / 60));
-            String full = eventLabel + " на " + duration;
-            if (event.measureText(full) <= tw) eventLabel = full;
-        }
+        String eventLabel = smallEvent(n, next[0], event, tw);
         float block = Logic.widgetRowBlock(sized);
         float y = (f.h - block) / 2f;
         smallNow(c, b, n, new float[] {left, y, y + block, sized[1], s});
@@ -399,6 +394,15 @@ final class WidgetArt {
         capLine(b, eventLabel, tx, y + eventTop, event);
         b.cv.drawText(next[1], tx, y + block, value);
         if (!m.lit) smallLine(b, n, now, new float[] {tx, f.w - pad * .8f, f.h - Math.max(pad * .45f, 3.5f * s), s});
+    }
+
+    private static String smallEvent(Logic.Now n, String label, Paint event, float room) {
+        String full;
+        if (n.outageToMidnight) full = label + " " + n.endDetail;
+        else if (n.confirmedEnd > n.change)
+            full = label + " на " + Logic.hoursMinutes((int) ((n.confirmedEnd - n.change) / 60));
+        else return label;
+        return event.measureText(full) <= room ? full : label;
     }
 
     /** The fill of what comes, behind the right segment, when it comes soon and a reminder is due. */

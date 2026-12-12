@@ -913,6 +913,7 @@ public final class Logic {
         public boolean tomorrow;
         public String changeClock = "";
         public String endDetail = "";
+        boolean outageToMidnight;  // data ends at midnight, restoration is unconfirmed
         long confirmedEnd;  // next definite interval, bounded by the opposite state on both sides
         /** When the state now on began, as far as the saved schedules know (seconds); 0 if unknown. */
         public long started;
@@ -973,7 +974,7 @@ public final class Logic {
         } else {
             List<int[]> ch = clockChanges(tl, base, cur);
             if (ch.isEmpty()) steady(n, tl, cur, c, base, now);
-            else changing(n, ch, c, base, now);
+            else changing(n, tl, ch, c, base, now);
         }
         if (n.state != UNKNOWN) since(n, tl, cur, c, history, base, now);
         return n;
@@ -1061,7 +1062,7 @@ public final class Logic {
         }
     }
 
-    private static void changing(Now n, List<int[]> ch, char c, LocalDate base, long now) {
+    private static void changing(Now n, String tl, List<int[]> ch, char c, LocalDate base, long now) {
         long change = slotStart(base, ch.get(0)[0]);
         char next = (char) ch.get(0)[1];
         n.change = change;
@@ -1070,20 +1071,27 @@ public final class Logic {
         n.next = state(next);
         n.big = "до " + until(change, now);
         n.soon = change - now <= SOON_S;
-        if (ch.size() > 1 || next != '1') {  // "потім світло" with no end tells nothing new
-            String what = coming(c, next);
-            n.then = "потім " + what + (ch.size() > 1 ? " до " + until(slotStart(base, ch.get(1)[0]), now) : "");
-        }
         if (ch.size() > 1) {
             long end = slotStart(base, ch.get(1)[0]);
             n.endDetail = "до " + until(end, now);
             if ((c == '1' || c == '0') && next != '3' && ch.get(1)[1] == c) n.confirmedEnd = end;
+        } else if (n.state == ON && n.next == OFF && endsAtUnpublishedMidnight(tl, base, ch.get(0)[0])) {
+            n.outageToMidnight = true;
+            n.endDetail = "до " + MIDNIGHT;
+        }
+        if (ch.size() > 1 || next != '1') {  // "потім світло" with no end tells nothing new
+            n.then = "потім " + coming(c, next) + (n.endDetail.isEmpty() ? "" : " " + n.endDetail);
         }
         // the clock first, how long in brackets: "Вимкнуть о 22:30", "(через 1 год 44 хв)"
         String at = until(change, now);
         String when = n.tomorrow ? " завтра о " + hm(change) : " о " + at;
         n.hint = event(n) + when;
         n.hintIn = "(" + comingIn(change - now) + ")";
+    }
+
+    private static boolean endsAtUnpublishedMidnight(String tl, LocalDate base, int start) {
+        return start < 48 && tl.length() >= 48 && widgetTomorrowMissing(tl.substring(48))
+                && publishedUntil(tl, base, start) == slotStart(base, 48);
     }
 
     // ---- day lists -------------------------------------------------------------
@@ -1668,6 +1676,7 @@ public final class Logic {
     /** A notification: its one line, when, red or green, and when it is no longer true. */
     public static final class Notice {
         public String title = "";
+        String expandedTitle = "";
         public String text = "";
         public boolean on;
         public int state = UNKNOWN;
@@ -1712,12 +1721,7 @@ public final class Logic {
         if (maybe) state = MAYBE;
         n.state = state; n.change = e.change; n.planned = e.at; n.kind = e.kind;
         n.title = headed(mark(state), eventTitle(n.on, maybe, e.at == e.change));
-        int detailState = state;
-        if (state == OFF && end > 0 && tl.substring(i, index(base, end)).indexOf('3') >= 0) detailState = MAYBE;
-        String when = eventWhen(e, end, detailState, now);
-        n.brief = compactPlace(e.name, when.replace(BREAK, "\n"));
-        n.text = located(e.name, when);
-        n.groupText = named(e.name, mark(n.state) + when);
+        eventWhen(n, e, tl, base, end, now);
         if (e.at < e.change) n.until = e.change;
         else if (n.on && !maybe) n.until = e.change + 3600;
         else n.until = end > 0 ? end : e.change + 4 * 3600;
@@ -1752,20 +1756,33 @@ public final class Logic {
         return (days == 1 ? TOMORROW_WORD : dayWord(at, now)) + " " + hm(at);
     }
 
-    /** Both on and off carry their full known interval; missing data is never a guessed end. */
-    private static String eventWhen(Event e, long end, int state, long now) {
-        String start = noticeClock(e.change, now);
-        if (end <= e.change) {
-            String unknown = "Невідомо, коли увімкнуть";
-            if (state == ON) unknown = "Невідомо, коли вимкнуть";
-            else if (state == MAYBE) unknown = "Кінець поки невідомий";
-            return "з " + start + " · " + unknown;
+    /** Stop at the first real gap, including the end of a timeline without padding. */
+    private static long publishedUntil(String tl, LocalDate base, int start) {
+        int slot = start;
+        while (slot < tl.length() && (tl.charAt(slot) != '2' || slotStart(base, slot) < 0)) slot++;
+        while (slotStart(base, slot) < 0) slot++;
+        return slotStart(base, slot);
+    }
+
+    /** A data boundary limits the displayed interval, never the reminder's expiry. */
+    private static void eventWhen(Notice n, Event e, String tl, LocalDate base, long end, long now) {
+        int start = index(base, e.change);
+        String explanation = "";
+        if (end == 0) {
+            end = publishedUntil(tl, base, start);
+            explanation = MIDNIGHT.equals(until(end, now))
+                    ? "\nГрафік на завтра ще не опубліковано" : "\nДалі графіка немає";
         }
         String stop = dayDiff(e.change, end) > 1 ? noticeClock(end, e.change) : until(end, e.change);
+        String span = noticeClock(e.change, now) + "–" + stop;
         String duration = hoursMinutes((int) ((end - e.change) / 60));
-        String suffix = (e.kind == Event.SOON_ON || e.kind == Event.AT_ON) ? " світла" : " без світла";
-        String detail = state == MAYBE ? "До " + duration + suffix : duration + suffix;
-        return start + "–" + stop + " · " + detail;
+        if (n.state == MAYBE || n.state == OFF && tl.substring(start, index(base, end)).contains("3"))
+            duration = "До " + duration;
+        String brief = span + BREAK + duration;
+        String when = brief + (n.on ? " світла" : " без світла");
+        n.brief = compactPlace(e.name, brief);
+        n.text = located(e.name, when + explanation);
+        n.groupText = named(e.name, mark(n.state) + when);
     }
 
     static Notice probeNotice(String name, boolean on, long until) {
@@ -1843,9 +1860,10 @@ public final class Logic {
         n.today = today;
         n.from = from;
         if (n.kind == Note.CHANGED) return told(n, p, b) ? n : null;
-        n.title = PUBLISHED_TITLE;
-        n.display = new DayChange(n.day, null, a, from);
-        n.summary = noticeSummary(a);
+        String day = today ? TODAY_WORD : TOMORROW_WORD;
+        n.title = "Графік на " + day;
+        n.display = new DayChange(n.day, null, a, 0);
+        n.summary = day + BREAK + noticeSummary(a);
         n.text = named(p.name, n.summary);
         return n;
     }
@@ -1975,7 +1993,7 @@ public final class Logic {
         if (maybe) return "Від " + hoursMinutes(on * 30) + " світла · можливі вимкнення";
         if (on == 0) return "Без світла усю добу";
         if (on == 48) return "Без планових вимкнень · 24 год світла";
-        return daySummaries(day).get(0);
+        return outagesWord(offCount(day)) + BREAK + halfHours(on) + " світла";
     }
 
     // ---- what changed in a schedule (agreed 2026-12-08) --------------------------------
@@ -2163,14 +2181,12 @@ public final class Logic {
         private String footer() {
             if (total.isEmpty()) return "";
             if (total.equals(INCOMPLETE)) return mark(MAYBE) + total;
-            return LIGHT_TOTAL + total + (comparable ? BREAK + signed(difference) : "");
+            String result = LIGHT_TOTAL + total;
+            if (!comparable) return result;
+            return result + BREAK + (difference == 0 ? "світла стільки ж, як було" : signed(difference));
         }
 
         private String compact() {
-            if (rewrite) {
-                if (total.isEmpty() || total.equals(INCOMPLETE) || rows.get(0).start < 0) return overview;
-                return overview + "\n" + total.replace(" (", " світла (");
-            }
             if (rows.isEmpty()) return overview;
             Shift first = rows.get(0);
             return first.label() + "\n" + first.action;
@@ -2181,10 +2197,25 @@ public final class Logic {
             return compact();
         }
 
+        private String publication(String day) {
+            if (uncertain(day)) return body();
+            String light = halfHours(count(day, '1'));
+            String percent = dayPercent(day).replace("%", " %");
+            return body(LIGHT_TOTAL + light + BREAK + percent + BREAK + overview);
+        }
+
         private String body() {
+            return body(footer());
+        }
+
+        private String body(String summary) {
             List<String> out = new ArrayList<>();
-            for (Shift r : rows) out.add(r.row());
-            if (!footer().isEmpty()) out.add(footer());
+            for (Shift r : rows) {
+                if (published && r.state == OFF)
+                    out.add(mark(OFF) + r.label() + " " + halfHours(r.end - r.start));
+                else out.add(r.row());
+            }
+            if (!summary.isEmpty()) out.add(summary);
             return String.join("\n", out);
         }
 
@@ -2344,17 +2375,23 @@ public final class Logic {
         Notice n = new Notice();
         Note first = notes.get(0);
         for (Note item : notes) if (item.kind == Note.CHANGED && n.changeDay.isEmpty()) n.changeDay = item.day;
-        n.title = first.kind == Note.CHANGED ? CHANGED_TITLE : PUBLISHED_TITLE;
-        if (notes.size() == 2) paired(n, first, notes.get(1));
-        else {
-            DayChange d = first.display;
-            String brief = d.published ? d.compact() : d.brief();
-            n.brief = first.today ? brief : named(d.shortDate, brief);
+        String place = p.name;
+        n.title = first.title;
+        if (notes.size() == 2) {
+            if (first.display.published) n.title = PUBLISHED_TITLE;
+            paired(n, first, notes.get(1));
+        } else if (first.display.published) {
+            n.expandedTitle = named(n.title, first.display.date);
+            n.brief = first.summary;
+            n.text = first.display.publication(first.key);
+            if (!place.isEmpty()) place = withQueue(p, place);
+        } else {
+            n.brief = first.today ? first.summary : named(first.display.shortDate, first.summary);
             n.text = dated(first, false);
         }
         n.groupText = named(p.name, n.brief.replace("\n", BREAK));
         n.brief = compactPlace(p.name, n.brief);
-        n.text = located(p.name, n.text);
+        n.text = located(place, n.text);
         return n;
     }
 
@@ -3172,7 +3209,7 @@ public final class Logic {
         // An unqualified end clock must belong to today, including its 24:00 boundary.
         boolean outageToday = n.next == OFF && n.confirmedEnd > n.change && !n.tomorrow
                 && !MIDNIGHT.equals(n.changeClock) && dayDiff(n.change, n.confirmedEnd - 1) == 0;
-        if (!outageToday) next[2] = n.dayEnd ? NO_TOMORROW : "";
+        if (!outageToday && !n.outageToMidnight) next[2] = n.dayEnd ? NO_TOMORROW : "";
         return next;
     }
 
@@ -3279,6 +3316,7 @@ public final class Logic {
     /** Optional visual details remain available to a screen reader at every font size. */
     public static String heroDescription(Now n) {
         String detail = nextDetail(n);
+        if (n.outageToMidnight) detail += ", " + NO_TOMORROW;
         if (n.dayEnd) detail = lastsToMidnight(n) + " до " + MIDNIGHT + ", " + NO_TOMORROW;
         if (n.next == ON && !n.endDetail.isEmpty()) detail += (detail.isEmpty() ? "" : ". ") + "Світло " + n.endDetail;
         return describeNow(n, detail);

@@ -253,7 +253,7 @@ public class LogicTest {
         Logic.Event on = Logic.events(home(), t, OCT30, at(15, 0), new Logic.Alerts()).get(0);
         Logic.Notice n = Logic.eventText(on, t, OCT30);
         assertEquals("\uD83D\uDFE2 Увімкнуть світло", n.title);
-        assertEquals("📍 Дім\nз 18:30 · Невідомо, коли вимкнуть", n.text);
+        assertEquals("📍 Дім\n18:30–24:00 · 5 год 30 хв світла\nГрафік на завтра ще не опубліковано", n.text);
         assertTrue(n.on);
         assertEquals(at(18, 30), n.until);
         String maybe = repeat('1', 20) + repeat('3', 8) + repeat('1', 20) + repeat('2', 48);
@@ -277,7 +277,7 @@ public class LogicTest {
         assertEquals(Logic.Event.AT_ON, ev.get(1).kind);
         Logic.Notice on = Logic.eventText(ev.get(1), t, OCT30);
         assertEquals("\uD83D\uDFE2 Увімкнення світла", on.title);
-        assertEquals("📍 Дім\nз 18:30 · Невідомо, коли вимкнуть", on.text);
+        assertEquals("📍 Дім\n18:30–24:00 · 5 год 30 хв світла\nГрафік на завтра ще не опубліковано", on.text);
     }
 
     @Test
@@ -287,7 +287,7 @@ public class LogicTest {
         a.leadOff = 0;
         Logic.Event e = Logic.events(home(), open, OCT30, at(3, 0), a).get(0);
         Logic.Notice s = Logic.eventText(e, open, OCT30);
-        assertEquals("📍 Дім\nз 06:00 · Невідомо, коли увімкнуть", s.text);
+        assertEquals("📍 Дім\n06:00–24:00 · 18 год без світла\nГрафік на завтра ще не опубліковано", s.text);
         assertEquals(at(10, 0), s.until);
     }
 
@@ -662,8 +662,8 @@ public class LogicTest {
         List<Logic.Note> n = Logic.notes(home(), data(TODAY_ONLY), data(WITH_TOMORROW), at(19, 0));
         assertEquals(1, n.size());
         assertEquals(Logic.Note.PUBLISHED, n.get(0).kind);
-        assertEquals("Графік опубліковано", n.get(0).title);
-        assertEquals("Дім · 20 год світла · 83 %", n.get(0).text);
+        assertEquals("Графік на завтра", n.get(0).title);
+        assertEquals("Дім · завтра · 2 вимкнення · 20 год світла", n.get(0).text);
     }
 
     @Test
@@ -694,7 +694,7 @@ public class LogicTest {
         String clean = HOURS_11_TOMORROW.replace("\"no\"", "\"yes\"");
         Logic.Data after = data(feed("{\"" + D30 + "\":{\"GPV1.1\":" + HOURS_11 + "},\"" + D31
                 + "\":{\"GPV1.1\":" + clean + "}}"));
-        assertEquals("Дім · Без планових вимкнень · 24 год світла", Logic.notes(home(), data(TODAY_ONLY), after, at(19, 0)).get(0).text);
+        assertEquals("Дім · завтра · Без планових вимкнень · 24 год світла", Logic.notes(home(), data(TODAY_ONLY), after, at(19, 0)).get(0).text);
     }
 
     @Test
@@ -740,7 +740,7 @@ public class LogicTest {
         assertEquals("потім світло до 24:00", Logic.now(tl(WITH_TOMORROW), OCT30, at(15, 0), false).then);
         // tomorrow not published: the outage after 06:00 has no known end
         String open = repeat('1', 12) + repeat('0', 36) + repeat('2', 48);
-        assertEquals("потім без світла", Logic.now(open, OCT30, at(3, 0), false).then);
+        assertEquals("потім без світла до 24:00", Logic.now(open, OCT30, at(3, 0), false).then);
         String maybe = repeat('1', 20) + repeat('3', 8) + repeat('1', 20) + repeat('2', 48);
         assertEquals("потім можливе вимкнення до 14:00", Logic.now(maybe, OCT30, at(9, 0), false).then);
         assertEquals("", Logic.now(tl(TODAY_ONLY), OCT30, at(20, 0), false).then);
@@ -829,7 +829,7 @@ public class LogicTest {
         assertEquals("\uD83D\uDD34 Вимкнуть світло", n.title);
         assertEquals("14:30–18:30 · 4 год без світла", n.text);
         List<Logic.Note> tomorrow = Logic.notes(only, data(TODAY_ONLY), data(WITH_TOMORROW), at(19, 0));
-        assertEquals("Графік опубліковано", tomorrow.get(0).title);
+        assertEquals("Графік на завтра", tomorrow.get(0).title);
         String changed = HOURS_11.replace("\"20\":\"yes\"", "\"20\":\"no\"");
         Logic.Data after = data(feed("{\"" + D30 + "\":{\"GPV1.1\":" + changed + "}}"));
         assertEquals("Графік змінено", Logic.notes(only, data(TODAY_ONLY), after, at(12, 0)).get(0).title);
@@ -1506,7 +1506,7 @@ public class LogicTest {
 
     /** The texts agreed on 2026-12-08 (round mockups, diff.py): eleven ways a schedule changes. */
     @Test public void aChangeIsToldAsWhatHappensThenEachRangeAndTheLight() {
-        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111110000000011111111", 26, true, "16:00–20:00", "Було 15:30–19:30", "стільки ж");
+        check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111110000000011111111", 26, true, "16:00–20:00", "Було 15:30–19:30", "світла стільки ж, як було");
         check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111100000000000011111", 26, true, "19:30–21:30", "Додано вимкнення", "−2 год");
         check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111100000000111110000", 26, true, "22:00–24:00", "Додано вимкнення", "−2 год");
         check("000000000000000000111111111111100000000111111111", "000000000000000000111111111111111111111111111111", 26, true, "15:30–19:30", "Вимкнення скасовано", "+4 год");
@@ -1516,7 +1516,7 @@ public class LogicTest {
         check("111111111111111111111111000000001111111111111111", "111111111111111111111111000000000000111111111111", 26, true, "16:00–18:00", "Додано вимкнення", "−2 год");
         check("111111111111111100000000000011111111111111111111", "111111111111111100001111000011111111111111111111", 0, false, "10:00–12:00", "Вимкнення скасовано", "20 год (83%) · +2 год");
         check("111111111111111111111111111111111111333311111111", "111111111111111111111111111111111111000011111111", 26, true, "18:00–20:00", "Раніше було можливим", "22 год (92%)");
-        check("111111111111111100000000111111111111111111111111", "111111111111111111111111111100000000111111111111", 0, false, "2 зміни", "14:00–18:00", "20 год (83%) · стільки ж");
+        check("111111111111111100000000111111111111111111111111", "111111111111111111111111111100000000111111111111", 0, false, "2 зміни", "14:00–18:00", "20 год (83%) · світла стільки ж, як було");
         assertFalse(Logic.outagesChanged(repeat('1', 48), repeat('1', 47) + "2", 0));
         assertFalse(Logic.outagesChanged(repeat('0', 4) + repeat('1', 44), repeat('0', 6) + repeat('1', 42), 26));
     }
@@ -1560,7 +1560,7 @@ public class LogicTest {
         Logic.Notice mixed = Logic.scheduleNotice(place, List.of(change, published));
         assertEquals("Оновлення графіка", mixed.title);
         assertTrue(mixed.text, mixed.text.contains("31 жовтня · Опубліковано"));
-        assertTrue(mixed.text.endsWith("⚡ Світло 20 год (83%)"));
+        assertTrue(mixed.text.endsWith("🔴 00:00–02:00 2 год\n🔴 20:00–22:00 2 год\n⚡ Світло 20 год (83%)"));
 
         Logic.Data oldSchedule = new Logic.Data();
         Logic.Data newSchedule = new Logic.Data();
@@ -1608,7 +1608,7 @@ public class LogicTest {
         Logic.Notice n = Logic.eventText(event, tl.replace('3', '1'), OCT30);
         assertEquals("🟢 Увімкнення світла", n.title);
         assertTrue(n.brief.startsWith(event.name + "\n"));
-        assertTrue(n.text.contains("Невідомо, коли вимкнуть"));
+        assertTrue(n.text.contains("06:00–24:00 · 18 год світла\nГрафік на завтра ще не опубліковано"));
     }
 
     @Test public void bothDaysAndMidnightKeepIndependentTotals() {
@@ -1700,7 +1700,7 @@ public class LogicTest {
                 30 жовтня
                 ↔ 16:00–20:00 · Вимкнення перенесено
                 Було 15:30–19:30
-                ⚡ Світло 11 год (46%) · стільки ж
+                ⚡ Світло 11 год (46%) · світла стільки ж, як було
                 31 жовтня
                 ↔ 09:00–12:00 · Вимкнення перенесено
                 Було 08:00–11:00
@@ -2500,10 +2500,10 @@ public class LogicTest {
     }
     @Test public void scheduleNoticeIsShortAndNamesTheDay() throws Exception {
         Logic.Note n = Logic.notes(home(), data(TODAY_ONLY), data(WITH_TOMORROW), at(19, 0)).get(0);
-        assertEquals("Графік опубліковано", n.title);
+        assertEquals("Графік на завтра", n.title);
         assertTrue(n.text, n.text.startsWith("Дім · "));
-        assertTrue(n.text, n.text.contains("світла · "));
-        assertTrue(n.text, n.text.endsWith("%"));
+        assertEquals("Дім · завтра · 2 вимкнення · 20 год світла", n.text);
+        assertFalse(n.text.contains("%"));
         assertFalse(n.text, n.text.contains(" – "));
     }
 
@@ -2664,7 +2664,7 @@ public class LogicTest {
         // A missing interval breaks certainty; later known power must not bridge it.
         day = repeat('0', 12) + repeat('1', 8) + repeat('2', 4) + repeat('1', 8) + repeat('0', 64);
         n = Logic.eventText(noticeEvent(Logic.Event.AT_ON, at(6, 0), 0), day, OCT30, at(6, 0));
-        assertEquals("з 06:00 · Невідомо, коли вимкнуть", n.text);
+        assertEquals("06:00–10:00 · 4 год світла\nДалі графіка немає", n.text);
     }
 
     @Test public void noticeDatesFollowDeliveryAcrossMidnight() {
@@ -2696,7 +2696,7 @@ public class LogicTest {
         assertEquals("\uD83D\uDFE0 Можливе вимкнення", n.title);
         assertEquals("06:00–10:00 · До 4 год без світла", n.text);
         timeline = repeat('1', 12) + repeat('3', 8) + repeat('2', 76);
-        assertEquals("з 06:00 · Кінець поки невідомий", Logic.eventText(event, timeline, OCT30, at(6, 0)).text);
+        assertEquals("06:00–10:00 · До 4 год без світла\nДалі графіка немає", Logic.eventText(event, timeline, OCT30, at(6, 0)).text);
     }
 
     @Test public void immediateAndAdvanceUseTheSameClearHeadingsAndKeepPlaceRules() {
@@ -2720,7 +2720,7 @@ public class LogicTest {
         assertEquals("Можливі вимкнення протягом доби", Logic.noticeSummary(repeat('3', 48)));
         assertEquals("Є можливі вимкнення", Logic.noticeSummary(repeat('0', 24) + repeat('3', 24)));
         assertEquals("Від 12 год 30 хв світла · можливі вимкнення", Logic.noticeSummary(repeat('1', 25) + repeat('3', 23)));
-        assertEquals("17 год 30 хв світла · 73 %", Logic.noticeSummary(repeat('1', 35) + repeat('0', 13)));
+        assertEquals("1 вимкнення · 17 год 30 хв світла", Logic.noticeSummary(repeat('1', 35) + repeat('0', 13)));
     }
 
     @Test public void combinedDayNoticeDoesNotRepeatThePlaceAndKeepsBothDays() throws Exception {
@@ -2834,8 +2834,8 @@ public class LogicTest {
         List<Logic.Note> n = Logic.notes(queue("GPV4.2"), draft, first, kyiv(11, 7, 22, 20));
         assertEquals(1, n.size());
         assertEquals(Logic.Note.PUBLISHED, n.get(0).kind);
-        assertEquals("Графік опубліковано", n.get(0).title);
-        assertEquals("9 год світла · 38 %", n.get(0).summary);
+        assertEquals("Графік на завтра", n.get(0).title);
+        assertEquals("завтра · 2 вимкнення · 9 год світла", n.get(0).summary);
         assertTrue(tomorrowOnly.schedule());
         Logic.Data revised = Logic.withoutDraft(real("2026-11-07-2326"), KYIV_REGION, kyiv(11, 7, 23, 30));
         List<Logic.Note> r = Logic.notes(queue("GPV4.2"), first, revised, kyiv(11, 7, 23, 30));
@@ -3284,6 +3284,33 @@ public class LogicTest {
         String gap = repeat('0', 23) + '2' + repeat('3', 4) + repeat('0', 20);
         assertEquals("Можливе вимкнення", Logic.intervalTitle(gap, 24, OCT30, java.util.Map.of()));
         assertEquals(1, Logic.events(home(), gap, OCT30, at(10, 0), new Logic.Alerts()).size());
+    }
+
+    @Test public void onlyAnUpcomingOutageThroughUnpublishedMidnightGetsTheLimit() {
+        String light = repeat('1', 45);
+        String today = light + "000";
+        String missing = repeat('2', 48);
+        long now = at(22, 0);
+        for (String tl : List.of(today, today + missing)) {
+            Logic.Now n = Logic.now(tl, OCT30, now, false);
+            assertEquals(List.of("Вимкнуть", "22:30", "до 24:00"), Arrays.asList(Logic.heroFuture(n, "")));
+            assertEquals("до 24:00", Logic.widgetFuture(n)[2]);
+            assertEquals(0, n.confirmedEnd);
+            assertTrue(Logic.heroDescription(n).contains("світла не буде до 24:00, графіка на завтра ще немає"));
+        }
+        Logic.Now known = Logic.now(today + repeat('1', 48), OCT30, now, false);
+        assertEquals(D31, known.confirmedEnd);
+        assertFalse(Logic.heroDescription(known).contains("графіка на завтра ще немає"));
+        for (String tl : List.of(light + "022" + missing, light + "333" + missing,
+                repeat('0', 45) + "111" + missing, repeat('3', 45) + "000" + missing,
+                today + "22" + repeat('1', 46), today + repeat('0', 48))) {
+            Logic.Now other = Logic.now(tl, OCT30, now, false);
+            assertEquals(tl, "", Logic.heroFuture(other, "")[2]);
+            assertEquals(tl, "", Logic.widgetFuture(other)[2]);
+        }
+        Logic.Now during = Logic.now(today + missing, OCT30, at(23, 0), false);
+        assertEquals(List.of("Без увімкнень", "до 24:00", "графіка на завтра ще немає"),
+                Arrays.asList(Logic.heroFuture(during, "")));
     }
 
     @Test public void dayWithoutTomorrowSaysNoChangeUntilMidnight() {

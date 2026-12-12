@@ -52,7 +52,7 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         assertNotEquals(delivered.get(FIRST), delivered.get(SECOND));
         Sync.updateNotificationGroup(context);
         assertTrue(java.util.Arrays.stream(context.getSystemService(NotificationManager.class).getActiveNotifications())
-                .anyMatch(n -> n.getId() == 900 && n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Музей · Графік опубліковано")));
+                .anyMatch(n -> n.getId() == 900 && n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Музей · Графік на завтра")));
 
         for (int id : delivered.values()) context.getSystemService(NotificationManager.class).cancel(id);
         Sync.notifyNotes(context, REGION, before, after, NOW);
@@ -222,5 +222,102 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
             }
         }
         return ids;
+    }
+
+    private android.os.Bundle posted(Logic.Notice notice, boolean reminder) {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        Sync.post(context, FIRST, reminder ? Sync.CH_REMIND : Sync.CH_SCHEDULE, notice, reminder);
+        return Shadows.shadowOf(context.getSystemService(NotificationManager.class))
+                .getNotification(Logic.noticeSlot(FIRST, reminder)).extras;
+    }
+
+    private Logic.Notice reminder(String timeline) {
+        Logic.Event first = Logic.events(place(FIRST, "Дім"), timeline, DAY, NOW, new Logic.Alerts()).get(0);
+        return Logic.eventText(first, timeline, DAY);
+    }
+
+    @Test
+    public void remindersStopAtTheLastPublishedSlot() {
+        String missing = "2".repeat(48);
+        String prefix = "📍 Дім\n22:30–24:00 · ";
+        String note = "\nГрафік на завтра ще не опубліковано";
+        assertEquals(prefix + "1 год 30 хв без світла" + note,
+                posted(reminder("1".repeat(45) + "000" + missing), true).getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString());
+        assertEquals(prefix + "1 год 30 хв світла" + note, reminder("0".repeat(45) + "111" + missing).text);
+        assertEquals(prefix + "До 1 год 30 хв без світла" + note, reminder("1".repeat(45) + "333" + missing).text);
+        assertEquals(prefix + "До 1 год 30 хв світла" + note, reminder("0".repeat(45) + "333" + missing).text);
+        assertEquals("📍 Дім\n22:30–23:00 · 30 хв без світла\nДалі графіка немає", reminder("1".repeat(45) + "021").text);
+        assertEquals(prefix + "1 год 30 хв без світла", reminder("1".repeat(45) + "0001").text);
+    }
+
+    @Test
+    public void collapsedReminderSeparatesClockAndDuration() {
+        Logic.Notice notice = reminder("1".repeat(27) + "0".repeat(10) + "1".repeat(11));
+        assertEquals("Дім · 13:30–18:30 · 5 год", posted(notice, true).getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
+        assertEquals("📍 Дім\n13:30–18:30 · 5 год без світла", notice.text);
+        assertEquals("Дім · 22:30–24:00 · До 1 год 30 хв", reminder("1".repeat(45) + "333").brief);
+    }
+
+    private static List<Logic.Note> publishedDays(Logic.Place home) {
+        Logic.Data data = new Logic.Data();
+        String day = "0".repeat(9) + "1".repeat(13) + "0".repeat(12) + "1".repeat(11) + "000";
+        LocalDate date = LocalDate.of(2026, 12, 10);
+        data.days.put(date, Map.of(home.group, day));
+        data.days.put(date.plusDays(1), Map.of(home.group, day));
+        return Logic.notes(home, new Logic.Data(), data, Logic.slotStart(date, 20));
+    }
+
+    private static final String PUBLISHED_ROWS = """
+            🔴 00:00–04:30 4 год 30 хв
+            🔴 11:00–17:00 6 год
+            🔴 22:30–24:00 1 год 30 хв""";
+
+    @Test
+    public void publishedDayHasSeparateTitlesAndTimedRows() {
+        Logic.Place home = place(FIRST, "Дім");
+        home.group = "GPV3.2";
+        for (Logic.Note day : publishedDays(home)) {
+            String word = day.today ? "сьогодні" : "завтра";
+            String title = "Графік на " + word;
+            android.os.Bundle extras = posted(Logic.scheduleNotice(home, List.of(day)), false);
+            assertEquals(title, extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString());
+            assertEquals(title + (day.today ? " · 10 грудня" : " · 11 грудня"),
+                    extras.getCharSequence(android.app.Notification.EXTRA_TITLE_BIG, "").toString());
+            assertEquals("Дім · " + word + " · 3 вимкнення · 12 год світла",
+                    extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
+            android.text.Spanned big = (android.text.Spanned) extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
+            assertEquals("📍 Дім · черга 3.2\n" + PUBLISHED_ROWS + "\n⚡ Світло 12 год · 50 % · 3 вимкнення", big.toString());
+            for (String range : List.of("00:00–04:30", "11:00–17:00", "22:30–24:00")) {
+                int start = big.toString().indexOf(range);
+                int stop = start + range.length();
+                assertEquals(1, big.getSpans(start, stop, android.text.style.StyleSpan.class).length);
+                assertEquals(0, big.getSpans(stop + 1, stop + 2, android.text.style.StyleSpan.class).length);
+            }
+            Logic.Notice single = Logic.scheduleNotice(Logic.inNotices(home, 1), List.of(day));
+            assertTrue(single.text.startsWith(PUBLISHED_ROWS));
+            assertEquals(word + " · 3 вимкнення · 12 год світла", single.brief);
+        }
+    }
+
+    @Test
+    public void publishedPairKeepsBothDatesAndDurations() {
+        Logic.Place home = place(FIRST, "Дім");
+        Logic.Notice pair = Logic.scheduleNotice(home, publishedDays(home));
+        assertEquals("Графік опубліковано", pair.title);
+        assertEquals("Дім · 10.12 · 3 вимкнення\n11.12 · 3 вимкнення", pair.brief);
+        String block = "\n" + PUBLISHED_ROWS + "\n⚡ Світло 12 год (50%)";
+        assertEquals("📍 Дім\n10 грудня" + block + "\n11 грудня" + block, pair.text);
+    }
+
+    @Test
+    public void unchangedLightIsExplicitInTheFooter() {
+        Logic.Place home = place(FIRST, "Дім");
+        Logic.Data before = new Logic.Data();
+        Logic.Data after = new Logic.Data();
+        before.days.put(DAY, Map.of(QUEUE, "1".repeat(26) + "0000" + "1".repeat(18)));
+        after.days.put(DAY, Map.of(QUEUE, "1".repeat(28) + "0000" + "1".repeat(16)));
+        Logic.Notice move = Logic.scheduleNotice(home, Logic.notes(home, before, after, NOW));
+        String text = posted(move, false).getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString();
+        assertTrue(text, text.endsWith("⚡ Світло 22 год (92%) · світла стільки ж, як було"));
     }
 }

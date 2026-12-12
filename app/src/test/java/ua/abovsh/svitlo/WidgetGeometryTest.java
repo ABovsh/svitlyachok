@@ -363,14 +363,68 @@ public class WidgetGeometryTest {
         }
     }
 
+    private WidgetArt.Model midnightModel(Context app) throws Exception {
+        MainScreenGeometryFixture.seed(app, theme, Scenario.NORMAL, 15);
+        WidgetArt.Model model = WidgetArt.model(app, Sync.now(), "p4");
+        model.tl = "1".repeat(45) + "000" + "2".repeat(48);
+        model.now = Logic.now(model.tl, model.base, Sync.now(), false);
+        return model;
+    }
+
+    @Test
+    public void smallWidgetFitsTheMidnightLimitWithoutChangingRows() throws Exception {
+        Context app = MainScreenGeometryFixture.profile(411, scale, theme, 160);
+        WidgetArt.Model model = midnightModel(app);
+        assertTrue(widgetWords(app, model, 180, 70).contains("Вимкнуть до 24:00"));
+        CanvasGeometry.Frame limited = widgetFrame(app, model, Sync.now(), 300, 70);
+        CanvasGeometry.Text label = text(limited, "Вимкнуть до 24:00", 0, 70);
+        assertTrue(widgetWords(app, model, 140, 70).contains("Вимкнуть"));
+        model.tl = model.tl.substring(0, 48) + "1".repeat(48);
+        model.now = Logic.now(model.tl, model.base, Sync.now(), false);
+        CanvasGeometry.Frame confirmed = widgetFrame(app, model, Sync.now(), 300, 70);
+        assertEquals(text(confirmed, "Вимкнуть на 1 год 30 хв", 0, 70).baseline(), label.baseline(), 0);
+        assertEquals(text(confirmed, "22:30", 0, 70).ink(), text(limited, "22:30", 0, 70).ink());
+    }
+
+    @Test
+    public void largeWidgetsUseTheSameRowsForTheMidnightLimit() throws Exception {
+        Context app = MainScreenGeometryFixture.profile(411, scale, theme, 160);
+        WidgetArt.Model model = midnightModel(app);
+        // Before noon both schedules use the same full-day grid, even with tomorrow published.
+        long now = Logic.slotStart(model.base, 20);
+        String missing = model.tl;
+        String confirmed = missing.substring(0, 48) + "1".repeat(48);
+        for (Size size : SIZES) {
+            if (Logic.widgetForm(size.width, size.height) != Logic.W_FULL) continue;
+            model.tl = confirmed;
+            model.now = Logic.now(confirmed, model.base, now, false);
+            CanvasGeometry.Frame reference = widgetFrame(app, model, now, size.width, size.height);
+            model.tl = missing;
+            model.now = Logic.now(missing, model.base, now, false);
+            CanvasGeometry.Frame frame = widgetFrame(app, model, now, size.width, size.height);
+            for (String words : List.of("Вимкнуть", "22:30", "до 24:00")) {
+                CanvasGeometry.Text expected = text(reference, words, 0, size.height);
+                CanvasGeometry.Text actual = text(frame, words, 0, size.height);
+                assertEquals(expected.baseline(), actual.baseline(), 0);
+                assertEquals(expected.ink(), actual.ink());
+            }
+        }
+        String spoken = WidgetArt.describe(model);
+        assertTrue(spoken, spoken.contains("потім без світла до 24:00") && spoken.contains("Завтра: графіка ще немає"));
+    }
+
     private static List<String> widgetWords(Context app, WidgetArt.Model model, int width, int height) {
+        return widgetFrame(app, model, Sync.now(), width, height).text.stream().map(CanvasGeometry.Text::value).toList();
+    }
+
+    private static CanvasGeometry.Frame widgetFrame(Context app, WidgetArt.Model model, long now, int width, int height) {
         CanvasGeometry.start();
         List<CanvasGeometry.Frame> frames;
         try {
-            WidgetArt.draw(app, model, Sync.now(), width, height).recycle();
+            WidgetArt.draw(app, model, now, width, height).recycle();
         } finally {
             frames = CanvasGeometry.stop();
         }
-        return frames.get(0).text.stream().map(CanvasGeometry.Text::value).toList();
+        return frames.get(0);
     }
 }

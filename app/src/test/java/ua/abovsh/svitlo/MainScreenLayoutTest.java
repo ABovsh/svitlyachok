@@ -253,7 +253,10 @@ public class MainScreenLayoutTest {
                 Ui.Pal pal = Ui.pal(app);
                 String[] next = Logic.heroFuture(n, "");
                 HeroCard card = new HeroCard(app, pal, "Робота", n, next, false);
-                Logic.Now unknown = Logic.now("0".repeat(18) + "1".repeat(13) + "0".repeat(17), Logic.today(Sync.now()), Sync.now(), false);
+                // A gap before midnight leaves the reference clock without any side label.
+                String partial = "0".repeat(18) + "1".repeat(13) + "0".repeat(16) + "2".repeat(49);
+                Logic.Now unknown = Logic.now(partial, Logic.today(Sync.now()), Sync.now(), false);
+                assertEquals("", Logic.heroFuture(unknown, "")[2]);
                 HeroCard plain = new HeroCard(app, pal, "Робота", unknown, Logic.heroFuture(unknown, ""), false);
                 int room = Ui.dp(app, width - 32);
                 ViewGeometry.layout(card, room, 0, View.MeasureSpec.UNSPECIFIED);
@@ -267,10 +270,45 @@ public class MainScreenLayoutTest {
                 if (width == 280) assertTrue(end == null);
                 if (width >= 393 && scale == 1) assertTrue("known end beside the clock", end != null);
                 if (scale == 1) GeometryEvidence.saveView("hero/" + width + ".png", card);
-                if (end != null) {
-                    assertTrue(start.getRight() <= end.getLeft());
-                    assertEquals(start.getTop() + start.getBaseline(), end.getTop() + end.getBaseline());
-                }
+                assertSidePlacement(start, end);
+            }
+        }
+    }
+
+    private static void assertSidePlacement(TextView start, TextView side) {
+        if (side == null) return;
+        assertTrue(start.getRight() <= side.getLeft());
+        assertEquals(start.getTop() + start.getBaseline(), side.getTop() + side.getBaseline());
+    }
+
+    @Test
+    public void midnightLimitKeepsTheClockRowAndTheNoRoomFallback() {
+        long now = Scenario.NORMAL.now;
+        String prefix = "0".repeat(18) + "1".repeat(13);
+        String missing = "2".repeat(48);
+        Logic.Now limited = Logic.now(prefix + "0".repeat(17) + missing, Logic.today(now), now, false);
+        Logic.Now confirmed = Logic.now(prefix + "0".repeat(8) + "1".repeat(9) + missing, Logic.today(now), now, false);
+        for (int width : new int[] {280, 360, 393, 411, 480}) {
+            for (float scale : new float[] {1f, 2f}) {
+                var app = MainScreenGeometryFixture.profile(width, scale, "dark", DPI);
+                HeroCard reference = new HeroCard(app, Ui.pal(app), "Дім", confirmed, Logic.heroFuture(confirmed, ""), false);
+                HeroCard card = new HeroCard(app, Ui.pal(app), "Дім", limited, Logic.heroFuture(limited, ""), false);
+                int room = Ui.dp(app, width - 32);
+                ViewGeometry.layout(reference, room, 0, View.MeasureSpec.UNSPECIFIED);
+                ViewGeometry.layout(card, room, 0, View.MeasureSpec.UNSPECIFIED);
+                assertEquals(reference.getHeight(), card.getHeight());
+                TextView clock = text(card, "15:30");
+                TextView start = text(reference, "15:30");
+                assertEquals(start.getHeight(), clock.getHeight());
+                assertEquals(start.getTop(), clock.getTop());
+                assertEquals(start.getTextSize(), clock.getTextSize(), 0);
+                TextView side = text(card, "до 24:00");
+                TextView known = text(reference, "до 19:30");
+                assertEquals(known == null, side == null);
+                if (side != null) assertEquals(known.getTextSize(), side.getTextSize(), 0);
+                assertSidePlacement(clock, side);
+                assertTrue(text(card, "графіка на завтра ще немає") == null);
+                assertTrue(card.getContentDescription().toString().contains("до 24:00, графіка на завтра ще немає"));
             }
         }
     }

@@ -401,11 +401,15 @@ final class Sync {
     /** The title in the colour of its kind, where the phone keeps colours in notifications. */
     private static CharSequence emphasize(String text) {
         android.text.SpannableString styled = new android.text.SpannableString(text);
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "(?m)(?:^(?:⚡|\\d{1,2} [а-яіїє]).*)|\\d{2}:\\d{2}–\\d{2}:\\d{2}").matcher(text);
+        boldMatches(styled, "(?m)^(?:⚡|\\d{1,2} [а-яіїє]).*");
+        boldMatches(styled, "\\d{2}:\\d{2}–\\d{2}:\\d{2}");
+        return styled;
+    }
+
+    private static void boldMatches(android.text.SpannableString styled, String pattern) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(pattern).matcher(styled);
         while (m.find()) styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                 m.start(), m.end(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return styled;
     }
 
     private static CharSequence tinted(String title, int colour) {

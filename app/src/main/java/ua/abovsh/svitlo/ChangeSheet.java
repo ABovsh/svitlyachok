@@ -48,18 +48,21 @@ final class ChangeSheet {
 
     private static void details(Base a, LinearLayout col, Logic.DayChange d, String span) {
         Ui.Pal pal = a.pal;
-        for (Logic.Shift row : d.rows) {
-            String interval = span.isEmpty() ? row.label() : span;
-            int color = row.state == Logic.MAYBE || d.rows.size() > 1 ? pal.status(row.state) : pal.text;
-            if (interval.isEmpty()) word(a, col, row.action, color);
-            // Keep a date with its clock when the two ends need separate lines.
-            else timed(a, col, row, color, span.isEmpty() ? interval : span.replace(' ', '\u00a0').replace("\u00a0—\u00a0", " — "));
-            if (!row.detail.isEmpty()) word(a, col, row.detail, pal.muted);
-        }
+        for (Logic.Shift row : d.rows) shift(a, col, row, d.rows.size() > 1, span);
         if (!d.balance.isEmpty()) {
             int color = d.difference > 0 ? pal.onText : pal.offText;
             word(a, col, d.balance, d.difference == 0 ? pal.muted : color);
         }
+    }
+
+    private static void shift(Base a, LinearLayout col, Logic.Shift row, boolean several, String span) {
+        Ui.Pal pal = a.pal;
+        String interval = span.isEmpty() ? row.label() : span;
+        int color = row.state == Logic.MAYBE || several ? pal.status(row.state) : pal.text;
+        if (interval.isEmpty()) word(a, col, row.action, color);
+        // Keep a date with its clock when the two ends need separate lines.
+        else timed(a, col, row, color, span.isEmpty() ? interval : span.replace(' ', '\u00a0').replace("\u00a0—\u00a0", " — "));
+        if (!row.detail.isEmpty()) word(a, col, row.detail, pal.muted);
     }
 
     /** The interval in its own tint, then the action in the row's colour. */

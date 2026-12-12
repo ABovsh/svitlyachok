@@ -277,15 +277,18 @@ final class Sync {
         }
     }
 
+    private static List<android.service.notification.StatusBarNotification> groupChildren(NotificationManager manager) {
+        List<android.service.notification.StatusBarNotification> children = new ArrayList<>();
+        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
+            if (isGroupChild(active)) children.add(active);
+        }
+        return children;
+    }
+
     /** A silent native group when several places have messages; tests and expired children do not count. */
     static synchronized void updateNotificationGroup(Context c) {
         NotificationManager manager = c.getSystemService(NotificationManager.class);
-        List<android.service.notification.StatusBarNotification> children = new ArrayList<>();
-        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
-            if (isGroupChild(active)) {
-                children.add(active);
-            }
-        }
+        List<android.service.notification.StatusBarNotification> children = groupChildren(manager);
         if (Prefs.places(c).size() < 2 || children.isEmpty()) {
             manager.cancel(SUMMARY_ID);
             lastGroupContent = "";
@@ -399,7 +402,7 @@ final class Sync {
     private static CharSequence emphasize(String text) {
         android.text.SpannableString styled = new android.text.SpannableString(text);
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "(?m)^⚡[^\\n]*|^\\d{1,2} [а-яіїє]+[^\\n]*|\\d{2}:\\d{2}–\\d{2}:\\d{2}").matcher(text);
+                "(?m)^(?:⚡|\\d{1,2} [а-яіїє]).*|\\d{2}:\\d{2}–\\d{2}:\\d{2}").matcher(text);
         while (m.find()) styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                 m.start(), m.end(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return styled;

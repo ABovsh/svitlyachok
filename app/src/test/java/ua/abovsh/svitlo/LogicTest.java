@@ -1619,10 +1619,10 @@ public class LogicTest {
         Logic.Notice pair = Logic.scheduleNotice(home(), List.of(first, last));
         assertTrue(pair.text.contains("⚡ Світло 22 год (92%) · −2 год"));
         assertTrue(pair.text.endsWith("⚡ Світло 22 год 30 хв (94%) · −1 год 30 хв"));
-        String record = Logic.changedRecord(first, at(13,0)) + "\n" + Logic.changedRecord(last, at(13,0));
-        Logic.Changed both = Logic.notifiedChange(record, at(14,0));
+        String snapshot = Logic.changedRecord(first, at(13,0)) + "\n" + Logic.changedRecord(last, at(13,0));
+        Logic.Changed both = Logic.notifiedChange(snapshot, at(14,0));
         assertEquals(last.day, both.next.day);
-        assertEquals(last.day, Logic.notifiedChange(record, D31 + 60).day);
+        assertEquals(last.day, Logic.notifiedChange(snapshot, D31 + 60).day);
         assertEquals("22:00–24:00", both.display.rows.get(0).label());
         assertEquals("Ще 1 год без світла", change("1".repeat(44)+"0011", first.key, 0, true).display.rows.get(0).action);
     }

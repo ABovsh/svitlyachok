@@ -12,7 +12,7 @@ import java.time.LocalDate;
 final class ChangeSheet {
     private ChangeSheet() {}
 
-    static void show(Base a, Logic.Place place, Logic.Changed c) {
+    static void show(Base a, Logic.Changed c) {
         LinearLayout col = Ui.column(a);
         BottomSheet.grip(a, col);
         String span = c.next == null ? "" : Logic.overnight(c.display, c.next.display);
@@ -43,7 +43,11 @@ final class ChangeSheet {
         card.addView(bar, Base.fill());
         col.addView(card, Base.fill());
 
-        Logic.DayChange d = c.display;
+        details(a, col, c.display, span);
+    }
+
+    private static void details(Base a, LinearLayout col, Logic.DayChange d, String span) {
+        Ui.Pal pal = a.pal;
         for (Logic.Shift row : d.rows) {
             String interval = span.isEmpty() ? row.label() : span;
             int color = row.state == Logic.MAYBE || d.rows.size() > 1 ? pal.status(row.state) : pal.text;

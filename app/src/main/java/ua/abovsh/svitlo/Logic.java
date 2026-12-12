@@ -1399,7 +1399,7 @@ public final class Logic {
     /** Exact positive summaries, from full wording to the narrowest single-line form. */
     public static List<String> daySummaries(String slots) {
         int on = count(slots, '1');
-        if (count(slots, '2') > 0) return java.util.Collections.nCopies(3, "Графік неповний");
+        if (count(slots, '2') > 0) return java.util.Collections.nCopies(3, INCOMPLETE);
         String pct = dayPercent(slots).replace("%", " %");
         String hours = (on % 2 == 0 ? String.valueOf(on / 2) : on / 2 + ",5") + " год";
         List<String> out = new ArrayList<>();
@@ -1706,10 +1706,7 @@ public final class Logic {
         int state = n.on ? ON : OFF;
         if (maybe) state = MAYBE;
         n.state = state; n.change = e.change; n.planned = e.at; n.kind = e.kind;
-        String what = n.on ? "Увімкнуть світло" : "Вимкнуть світло";
-        if (e.at == e.change) what = n.on ? "Увімкнення світла" : "Вимкнення світла";
-        if (maybe) what = possibleTitle(n.on);
-        n.title = headed(mark(state), what);
+        n.title = headed(mark(state), eventTitle(n.on, maybe, e.at == e.change));
         int detailState = state;
         if (state == OFF && end > 0 && tl.substring(i, index(base, end)).indexOf('3') >= 0) detailState = MAYBE;
         String when = eventWhen(e, end, detailState, now);
@@ -1720,6 +1717,12 @@ public final class Logic {
         else if (n.on && !maybe) n.until = e.change + 3600;
         else n.until = end > 0 ? end : e.change + 4 * 3600;
         return n;
+    }
+
+    private static String eventTitle(boolean on, boolean maybe, boolean immediate) {
+        if (maybe) return possibleTitle(on);
+        if (immediate) return on ? "Увімкнення світла" : "Вимкнення світла";
+        return on ? "Увімкнуть світло" : "Вимкнуть світло";
     }
 
     private static long eventEnd(String tl, LocalDate base, long change, int slot, boolean on, boolean maybe) {
@@ -2074,6 +2077,7 @@ public final class Logic {
     private static final String CHANGED_TITLE = "Графік змінено";
     private static final String PUBLISHED_TITLE = "Графік опубліковано";
     private static final String NO_OUTAGES_NOTE = "Без запланованих вимкнень";
+    private static final String CHANGES_WORD = " зміни";
     private static final String INCOMPLETE = "Графік неповний";
     private static final String MORE = " більше";
     private static final String LESS = " менше";
@@ -2114,57 +2118,6 @@ public final class Logic {
         }
     }
 
-    /** Display the same slots as changedSlots(), coalescing adjacent equal transitions. */
-    private static List<Shift> transitions(String old, String neu, int from) {
-        List<Shift> out = new ArrayList<>();
-        for (int i = from; i < 48;) {
-            char a = old.charAt(i);
-            char b = neu.charAt(i);
-            int start = i++;
-            if (!slotChanged(a, b)) continue;
-            while (i < 48 && old.charAt(i) == a && neu.charAt(i) == b) i++;
-            out.add(transition(start, i, a, b));
-        }
-        return out;
-    }
-
-    private static Shift transition(int start, int end, char before, char after) {
-        if (after == '3') return new Shift(start, end, MAYBE, POSSIBLE_OUTAGE,
-                before == '0' ? "Раніше було запланованим" : "");
-        if (before == '3') {
-            if (after == '0') return new Shift(start, end, OFF, "Заплановано вимкнення", "Раніше було можливим");
-            return new Shift(start, end, ON, "Можливе вимкнення скасовано", "");
-        }
-        return new Shift(start, end, after == '1' ? ON : OFF, after == '1' ? CANCELLED : ADDED, "");
-    }
-
-    private static void combineMove(Change group, int from, List<Shift> rows) {
-        if (group.was.size() != 1 || group.now.size() != 1) return;
-        int[] a = group.was.get(0);
-        int[] b = group.now.get(0);
-        if (a[2] != '0' || b[2] != '0' || Math.min(a[0], b[0]) < from) return;
-        if ((b[0] - a[0]) * (b[1] - a[1]) <= 0) return;
-        int first = Math.min(a[0], b[0]);
-        int last = Math.max(a[1], b[1]);
-        rows.removeIf(r -> r.start >= first && r.end <= last);
-        rows.add(new Shift(b[0], b[1], UNKNOWN, "Вимкнення перенесено", "Було " + range(a[0], a[1])));
-    }
-
-    private static List<Shift> timetable(String day, int from) {
-        List<Shift> out = new ArrayList<>();
-        for (int[] r : outagesAhead(day, from)) {
-            boolean possible = r[2] == '3';
-            out.add(new Shift(r[0], r[1], possible ? MAYBE : OFF,
-                    possible ? POSSIBLE_OUTAGE : "Без світла", ""));
-        }
-        if (out.isEmpty() && day.indexOf('2') < 0) out.add(new Shift(-1, -1, ON, NO_OUTAGES_NOTE, ""));
-        return out;
-    }
-
-    private static boolean uncertain(String day) {
-        return day.indexOf('2') >= 0 || day.indexOf('3') >= 0;
-    }
-
     private static String halfHours(int n) {
         return n == 0 ? "0 хв" : hoursMinutes(n * 30);
     }
@@ -2172,11 +2125,6 @@ public final class Logic {
     private static String signed(int diff) {
         if (diff == 0) return "стільки ж";
         return (diff > 0 ? "+" : "−") + halfHours(Math.abs(diff));
-    }
-
-    private static String comparison(int diff) {
-        if (diff == 0) return SAME;
-        return "Світла на " + halfHours(Math.abs(diff)) + (diff > 0 ? MORE : LESS);
     }
 
     /** Whole-day total and the change since the first comparable half hour are different quantities. */
@@ -2234,42 +2182,99 @@ public final class Logic {
             if (!footer().isEmpty()) out.add(footer());
             return String.join("\n", out);
         }
-    }
 
-    private static String fullDay(String day) {
-        if (day.indexOf('2') >= 0) return INCOMPLETE;
-        if (day.indexOf('3') >= 0) return "";
-        int on = count(day, '1');
-        return halfHours(on) + " (" + Math.round(on * 100f / 48) + "%)";
-    }
-
-    private static String missingComparison(String before, String after) {
-        if (before != null && (before.indexOf('2') >= 0 || after.indexOf('2') >= 0))
-            return "Бракує даних для порівняння";
-        return "";
-    }
-
-    private static String changeCount(int size) {
-        if (size == 1) return "1 зміна";
-        return size + (size < 5 ? " зміни" : " змін");
-    }
-
-    private static String scheduleCount(String after, List<Shift> rows) {
-        if (after.indexOf('2') >= 0) return INCOMPLETE;
-        if (after.indexOf('3') >= 0) return "Є можливі вимкнення";
-        return rows.get(0).start < 0 ? "Вимкнень немає" : outagesWord(rows.size());
-    }
-
-    private static List<Shift> changeRows(String old, String neu, int from, List<Change> all) {
-        List<Shift> rows = transitions(old, neu, from);
-        for (Change c : all) combineMove(c, from, rows);
-        if (rows.size() == 1) {
-            Shift only = rows.get(0);
-            if (only.end == 48 && only.start > 0 && old.charAt(only.start - 1) == '0' && ADDED.equals(only.action))
-                rows.set(0, new Shift(only.start, 48, OFF, "Ще " + halfHours(48 - only.start) + " без світла", ""));
+        /** Display the same slots as changedSlots(), coalescing adjacent equal transitions. */
+        private static List<Shift> transitions(String old, String neu, int from) {
+            List<Shift> out = new ArrayList<>();
+            int i = from;
+            while (i < 48) {
+                char a = old.charAt(i);
+                char b = neu.charAt(i);
+                int start = i++;
+                if (!slotChanged(a, b)) continue;
+                while (i < 48 && old.charAt(i) == a && neu.charAt(i) == b) i++;
+                out.add(transition(start, i, a, b));
+            }
+            return out;
         }
-        rows.sort(java.util.Comparator.comparingInt(r -> r.start));
-        return rows;
+
+        private static Shift transition(int start, int end, char before, char after) {
+            if (after == '3') return new Shift(start, end, MAYBE, POSSIBLE_OUTAGE,
+                    before == '0' ? "Раніше було запланованим" : "");
+            if (before == '3') {
+                if (after == '0') return new Shift(start, end, OFF, "Заплановано вимкнення", "Раніше було можливим");
+                return new Shift(start, end, ON, "Можливе вимкнення скасовано", "");
+            }
+            return new Shift(start, end, after == '1' ? ON : OFF, after == '1' ? CANCELLED : ADDED, "");
+        }
+
+        private static void combineMove(Change group, int from, List<Shift> rows) {
+            if (group.was.size() != 1 || group.now.size() != 1) return;
+            int[] a = group.was.get(0);
+            int[] b = group.now.get(0);
+            if (a[2] != '0' || b[2] != '0' || Math.min(a[0], b[0]) < from) return;
+            if ((b[0] - a[0]) * (b[1] - a[1]) <= 0) return;
+            int first = Math.min(a[0], b[0]);
+            int last = Math.max(a[1], b[1]);
+            rows.removeIf(r -> r.start >= first && r.end <= last);
+            rows.add(new Shift(b[0], b[1], UNKNOWN, "Вимкнення перенесено", "Було " + range(a[0], a[1])));
+        }
+
+        private static List<Shift> timetable(String day, int from) {
+            List<Shift> out = new ArrayList<>();
+            for (int[] r : outagesAhead(day, from)) {
+                boolean possible = r[2] == '3';
+                out.add(new Shift(r[0], r[1], possible ? MAYBE : OFF,
+                        possible ? POSSIBLE_OUTAGE : "Без світла", ""));
+            }
+            if (out.isEmpty() && day.indexOf('2') < 0) out.add(new Shift(-1, -1, ON, NO_OUTAGES_NOTE, ""));
+            return out;
+        }
+
+        private static boolean uncertain(String day) {
+            return day.indexOf('2') >= 0 || day.indexOf('3') >= 0;
+        }
+
+        private static String comparison(int diff) {
+            if (diff == 0) return SAME;
+            return "Світла на " + halfHours(Math.abs(diff)) + (diff > 0 ? MORE : LESS);
+        }
+
+        private static String fullDay(String day) {
+            if (day.indexOf('2') >= 0) return INCOMPLETE;
+            if (day.indexOf('3') >= 0) return "";
+            int on = count(day, '1');
+            return halfHours(on) + " (" + Math.round(on * 100f / 48) + "%)";
+        }
+
+        private static String missingComparison(String before, String after) {
+            if (before != null && (before.indexOf('2') >= 0 || after.indexOf('2') >= 0))
+                return "Бракує даних для порівняння";
+            return "";
+        }
+
+        private static String changeCount(int size) {
+            if (size == 1) return "1 зміна";
+            return size + (size < 5 ? CHANGES_WORD : " змін");
+        }
+
+        private static String scheduleCount(String after, List<Shift> rows) {
+            if (after.indexOf('2') >= 0) return INCOMPLETE;
+            if (after.indexOf('3') >= 0) return "Є можливі вимкнення";
+            return rows.get(0).start < 0 ? "Вимкнень немає" : outagesWord(rows.size());
+        }
+
+        private static List<Shift> changeRows(String old, String neu, int from, List<Change> all) {
+            List<Shift> rows = transitions(old, neu, from);
+            for (Change c : all) combineMove(c, from, rows);
+            if (rows.size() == 1) {
+                Shift only = rows.get(0);
+                if (only.end == 48 && only.start > 0 && old.charAt(only.start - 1) == '0' && ADDED.equals(only.action))
+                    rows.set(0, new Shift(only.start, 48, OFF, "Ще " + halfHours(48 - only.start) + " без світла", ""));
+            }
+            rows.sort(java.util.Comparator.comparingInt(r -> r.start));
+            return rows;
+        }
     }
 
     private static String located(String place, String text) {
@@ -2285,8 +2290,8 @@ public final class Logic {
 
     private static String summaryPair(DayChange a, DayChange b) {
         if (a.published != b.published) {
-            return a.shortDate + (a.published ? " опубліковано" : " зміни") + "\n"
-                    + b.shortDate + (b.published ? " опубліковано" : " зміни");
+            return a.shortDate + (a.published ? " опубліковано" : CHANGES_WORD) + "\n"
+                    + b.shortDate + (b.published ? " опубліковано" : CHANGES_WORD);
         }
         if (a.comparable && b.comparable)
             return "Світло за графіком\n" + a.shortDate + " " + signed(a.difference)

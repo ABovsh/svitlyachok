@@ -127,7 +127,7 @@ public class MainActivity extends Base {
         getIntent().removeExtra(EXTRA_CHANGE);
         Logic.Place p = Prefs.place(this, Prefs.current(this));
         Logic.Changed c = Logic.notifiedChange(carried, Sync.now());
-        if (p != null && c != null) ChangeSheet.show(this, p, c);
+        if (p != null && c != null) ChangeSheet.show(this, c);
     }
 
     /** "Поділитися графіком" on the app icon: today's picture of the place on screen, once. */
@@ -680,7 +680,7 @@ public class MainActivity extends Base {
         time.setText(words);
         time.setContentDescription(line.substring(0, at).replace(" · ", ". ").replace("перевірено", "Графік перевірено о")
                 + "Змінено о " + Logic.hm(change.at) + ". Що змінилося");
-        time.setOnClickListener(v -> ChangeSheet.show(this, p, change));
+        time.setOnClickListener(v -> ChangeSheet.show(this, change));
         time.setGravity(Gravity.CENTER_VERTICAL);
         // no taller view (2026-12-09): a 40 dp link moved «ГРАФІК» and the grid against a place without one
         headingLink = time;

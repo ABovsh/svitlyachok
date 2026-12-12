@@ -403,8 +403,8 @@ public class WidgetGeometryTest {
             model.now = Logic.now(missing, model.base, now, false);
             CanvasGeometry.Frame frame = widgetFrame(app, model, now, size.width, size.height);
             for (String words : List.of("Вимкнуть", "22:30", "до 24:00")) {
-                CanvasGeometry.Text expected = text(reference, words, 0, size.height);
-                CanvasGeometry.Text actual = text(frame, words, 0, size.height);
+                CanvasGeometry.Text expected = text(reference, words, 0, (float) size.height);
+                CanvasGeometry.Text actual = text(frame, words, 0, (float) size.height);
                 assertEquals(expected.baseline(), actual.baseline(), 0);
                 assertEquals(expected.ink(), actual.ink());
             }

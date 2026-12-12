@@ -50,6 +50,9 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         Map<String, Integer> delivered = children();
         assertEquals(Set.of(FIRST, SECOND), delivered.keySet());
         assertNotEquals(delivered.get(FIRST), delivered.get(SECOND));
+        Sync.updateNotificationGroup(context);
+        assertTrue(java.util.Arrays.stream(context.getSystemService(NotificationManager.class).getActiveNotifications())
+                .anyMatch(n -> n.getId() == 900 && n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Музей · Графік опубліковано")));
 
         for (int id : delivered.values()) context.getSystemService(NotificationManager.class).cancel(id);
         Sync.notifyNotes(context, REGION, before, after, NOW);
@@ -82,9 +85,9 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         for (StatusBarNotification active : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
             if (active.getId() == delivered.get(FIRST)) shown = active.getNotification();
         }
-        assertEquals("Графік на сьогодні змінено", shown.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString());
-        assertEquals("Бібліотека · вимкнуть о 16:00, а не о 15:30", shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
-        assertTrue(shown.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString().contains("16:00–20:00 замість 15:30–19:30"));
+        assertEquals("Графік змінено", shown.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString());
+        assertEquals("Бібліотека · 16:00–20:00\nВимкнення перенесено", shown.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
+        assertTrue(shown.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString().contains("16:00–20:00 · Вимкнення перенесено\nБуло 15:30–19:30"));
         Intent open = Shadows.shadowOf(shown.contentIntent).getSavedIntent();
         Logic.Changed carried = Logic.notifiedChange(open.getStringExtra(MainActivity.EXTRA_CHANGE), NOW + 60);
         assertTrue("the notification carries its own change", carried != null && carried.day.equals(DAY.toString())
@@ -115,6 +118,9 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         assertNotNull(shown);
         Intent open = Shadows.shadowOf(shown.contentIntent).getSavedIntent();
         Logic.Changed carried = Logic.notifiedChange(open.getStringExtra(MainActivity.EXTRA_CHANGE), NOW + 60);
+        assertNotNull(carried);
+        assertNotNull(carried.next);
+        assertEquals(DAY.plusDays(1).toString(), carried.next.day);
         assertTrue("today's change, named first", carried != null && carried.day.equals(DAY.toString()) && carried.neu.equals(now));
     }
 

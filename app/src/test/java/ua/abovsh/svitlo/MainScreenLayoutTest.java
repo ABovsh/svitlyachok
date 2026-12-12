@@ -163,7 +163,7 @@ public class MainScreenLayoutTest {
             assertTrue(heading.performClick());
             android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue("the tap opens what moved", sheet != null && sheet.isShowing() && descendants(sheet.getWindow().getDecorView(), TextView.class)
-                    .stream().anyMatch(t -> t.getText().toString().contains("Що змінилося · сьогодні")));
+                    .stream().anyMatch(t -> t.getText().toString().contains("Що змінилося · " + today.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("uk"))))));
             sheet.dismiss();
         }
     }
@@ -232,7 +232,7 @@ public class MainScreenLayoutTest {
             android.app.Dialog sheet = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             assertTrue("the tap on the notification opens what moved", sheet != null && sheet.isShowing()
                     && descendants(sheet.getWindow().getDecorView(), TextView.class).stream()
-                    .anyMatch(t -> t.getText().toString().contains("Що змінилося · сьогодні")));
+                    .anyMatch(t -> t.getText().toString().contains("Що змінилося · " + today.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("uk"))))));
             sheet.dismiss();
         }
         org.robolectric.shadows.ShadowDialog.reset();

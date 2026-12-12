@@ -250,6 +250,7 @@ final class Sync {
         Intent dismissed = new Intent(c, AlarmReceiver.class).setAction(ACTION_DISMISS);
         Bundle identity = new Bundle();
         identity.putString(NOTICE_PLACE, place);
+        identity.putString("group_line", n.groupText);
         Notification.Builder b = new Notification.Builder(c, channel)
                 .setSmallIcon(icon)
                 .setColor(colour)
@@ -266,7 +267,7 @@ final class Sync {
         if (Prefs.places(c).size() > 1 && id >= 1000) b.setGroup(NOTICE_GROUP).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
         if (silent) b.setOnlyAlertOnce(true);
         if (reminder) decorateReminder(b, place, n);
-        b.setStyle(new Notification.BigTextStyle().bigText(n.text));
+        b.setStyle(new Notification.BigTextStyle().bigText(emphasize(n.text)));
         if (n.until > now) b.setTimeoutAfter((n.until - now) * 1000);
         try {
             c.getSystemService(NotificationManager.class).notify(id, b.build());
@@ -280,12 +281,9 @@ final class Sync {
     static synchronized void updateNotificationGroup(Context c) {
         NotificationManager manager = c.getSystemService(NotificationManager.class);
         List<android.service.notification.StatusBarNotification> children = new ArrayList<>();
-        Set<String> places = new java.util.HashSet<>();
         for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
-            String place = active.getNotification().extras.getString(NOTICE_PLACE, "");
             if (isGroupChild(active)) {
                 children.add(active);
-                places.add(place);
             }
         }
         if (Prefs.places(c).size() < 2 || children.isEmpty()) {
@@ -299,9 +297,14 @@ final class Sync {
         long until = 0;
         boolean persistent = false;
         Notification.InboxStyle style = new Notification.InboxStyle();
+        List<String> summaries = new ArrayList<>();
         for (android.service.notification.StatusBarNotification child : children) {
             Bundle extras = child.getNotification().extras;
-            style.addLine(extras.getCharSequence(Notification.EXTRA_TEXT, ""));
+            String brief = extras.getCharSequence(Notification.EXTRA_TEXT, "").toString();
+            Logic.Place location = Prefs.place(c, extras.getString(NOTICE_PLACE, ""));
+            if (location != null) summaries.add(location.name + " · " + extras.getCharSequence(Notification.EXTRA_TITLE, ""));
+            String groupLine = extras.getString("group_line", "");
+            style.addLine(groupLine.isEmpty() ? brief.replace("\n", " · ") : groupLine);
             signature.append(child.getId()).append(extras.getCharSequence(Notification.EXTRA_TITLE, ""))
                     .append(extras.getCharSequence(Notification.EXTRA_TEXT, "")).append('\n');
             long timeout = child.getNotification().getTimeoutAfter();
@@ -315,7 +318,7 @@ final class Sync {
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Notification.Builder summary = new Notification.Builder(c, CH_GROUP)
                 .setSmallIcon(R.drawable.ic_notify).setColor(GOLD)
-                .setContentTitle("Сповіщення місць").setContentText("Місць: " + places.size())
+                .setContentTitle("Сповіщення місць").setContentText(String.join("\n", summaries))
                 .setStyle(style).setGroup(NOTICE_GROUP).setGroupSummary(true)
                 .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN).setOnlyAlertOnce(true)
                 .addExtras(content)
@@ -380,7 +383,8 @@ final class Sync {
         Logic.Notice note = Logic.eventText(match,tl,base,now());
         CharSequence previous = extras.getCharSequence(Notification.EXTRA_TITLE, "");
         CharSequence previousText = extras.getCharSequence(Notification.EXTRA_TEXT, "");
-        boolean changed = !note.title.contentEquals(previous) || !note.text.contentEquals(previousText);
+        boolean changed = !note.title.contentEquals(previous) || !note.brief.contentEquals(previousText)
+                || !note.text.contentEquals(extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""));
         if (changed && stillActive(nm,posted.getId())) {
             show(c, posted.getId(), id, posted.getNotification().getChannelId(),note,true,true);
         }
@@ -392,6 +396,15 @@ final class Sync {
     }
 
     /** The title in the colour of its kind, where the phone keeps colours in notifications. */
+    private static CharSequence emphasize(String text) {
+        android.text.SpannableString styled = new android.text.SpannableString(text);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?m)^⚡[^\\n]*|^\\d{1,2} [а-яіїє]+[^\\n]*|\\d{2}:\\d{2}–\\d{2}:\\d{2}").matcher(text);
+        while (m.find()) styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                m.start(), m.end(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return styled;
+    }
+
     private static CharSequence tinted(String title, int colour) {
         if (colour == GOLD) return title;
         android.text.SpannableString s = new android.text.SpannableString(title);
@@ -418,22 +431,15 @@ final class Sync {
             if (isNews(n, named, memory)) told.add(n);
         }
         Prefs.setNotes(c, p.id, memory[0]);
-        boolean changed = false;
+        List<String> records = new ArrayList<>();
         for (Logic.Note n : told) {
-            if (n.kind == Logic.Note.CHANGED) {
-                Prefs.setChange(c, p.id, Logic.changedRecord(n, now));
-                changed = true;
-            }
+            if (n.kind == Logic.Note.CHANGED) records.add(Logic.changedRecord(n, now));
         }
-        if (!told.isEmpty() && !changed) Prefs.setChange(c, p.id, "");  // a new day: the last change is no news
-        Logic.Notice notice = Prefs.alerts(c, p.id).schedule() ? Logic.scheduleNotice(named, told) : null;
-        if (notice == null) return;
-        // the notification carries its own change: the place keeps only the last one, and a new day clears it
-        for (Logic.Note n : told) {
-            if (n.kind == Logic.Note.CHANGED && n.day.equals(notice.changeDay) && notice.changeRecord.isEmpty()) {
-                notice.changeRecord = Logic.changedRecord(n, now);
-            }
-        }
+        String saved = String.join("\n", records);
+        if (!told.isEmpty()) Prefs.setChange(c, p.id, saved);
+        if (!Prefs.alerts(c, p.id).schedule() || told.isEmpty()) return;
+        Logic.Notice notice = Logic.scheduleNotice(named, told);
+        notice.changeRecord = saved;
         post(c, p.id, CH_SCHEDULE, notice, false);
     }
 

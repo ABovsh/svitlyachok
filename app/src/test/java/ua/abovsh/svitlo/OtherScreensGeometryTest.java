@@ -116,7 +116,7 @@ public class OtherScreensGeometryTest {
             assertTrue(Logic.told(n, place, was));
             Prefs.setChange(context, place.id, Logic.changedRecord(n, now - 60));
             ChangeSheet.show(host.get(), place, Logic.changed(Prefs.change(context, place.id), today, now));
-            checkDialog("change", "Що змінилося · сьогодні");
+            checkDialog("change", "Що змінилося · " + today.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale.forLanguageTag("uk"))));
         }
         MainScreenGeometryFixture.seed(context, theme, Scenario.LONG, 15);
         try (var edit = Robolectric.buildActivity(SetupActivity.class,

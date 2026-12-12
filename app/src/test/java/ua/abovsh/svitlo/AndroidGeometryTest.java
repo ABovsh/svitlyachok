@@ -22,7 +22,7 @@ import org.robolectric.shadows.ShadowDialog;
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class AndroidGeometryTest extends AndroidRegressionFixture {
-    private static final String SHARE = "69 %";
+    private static final String SHARE = "69%";
     private static final boolean[] THEMES = {false, true};
 
     @Test
@@ -56,15 +56,15 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
         for (boolean dark : THEMES) {
             Context sized = profile(360, dark);
             AdaptiveGrid grid = new AdaptiveGrid(sized, 2, 8);
-            grid.addView(new PlaceTile(sized, new Ui.Pal(dark), place("p1", "Дім"), powerNow(), false, false, "50\u00A0%"));
-            grid.addView(new PlaceTile(sized, new Ui.Pal(dark), place("p2", "Дача"), powerNow(), false, false, "50\u00A0%"));
+            grid.addView(new PlaceTile(sized, new Ui.Pal(dark), place("p1", "Дім"), powerNow(), false, false, "50%"));
+            grid.addView(new PlaceTile(sized, new Ui.Pal(dark), place("p2", "Дача"), powerNow(), false, false, "50%"));
             layOut(grid, Ui.dp(sized, 328));
             ViewGroup tile = (ViewGroup) grid.getChildAt(0);
             TextView name = text(tile, "Дім");
             TextView state = (TextView) tile.getChildAt(tile.getChildCount() - 1);
             View bulb = tile.getChildAt(0);
             assertEquals("state text starts where the name starts", inkBounds(name).left, inkBounds(state).left, Ui.dp(sized, 1));
-            float right = tile.getWidth() - inkBounds(text(tile, "50\u00A0%")).right;
+            float right = tile.getWidth() - inkBounds(text(tile, "50%")).right;
             assertEquals("share keeps the margin of the bulb", bulb.getLeft(), right, Ui.dp(sized, 1.5f));
         }
     }

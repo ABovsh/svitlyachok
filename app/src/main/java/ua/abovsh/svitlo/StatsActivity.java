@@ -47,7 +47,7 @@ public class StatsActivity extends Base {
         float nameRoom = getResources().getConfiguration().screenWidthDp - 32f - 8 - 18 - WEEK_DP - MONTH_DP - CHANGE_DP;
         android.graphics.Paint value = new android.graphics.Paint();
         value.setTypeface(Ui.bold(this)); value.setTextSize(Ui.compactSp(this, 13, 1));
-        return nameRoom < 80 || value.measureText("100 %") > Ui.px(this, MONTH_DP);
+        return nameRoom < 80 || value.measureText("100%") > Ui.px(this, MONTH_DP);
     }
 
     /** All places at once in percent: this week, four weeks, the change of the last week. */
@@ -167,7 +167,7 @@ public class StatsActivity extends Base {
     }
 
     private static String percent(int share) {
-        return share < 0 ? "—" : share + "\u00A0%";  // the number never breaks away from its sign
+        return share < 0 ? "—" : share + "%";
     }
 
     private static String spoken(int share) {
@@ -242,7 +242,7 @@ public class StatsActivity extends Base {
         int minutes = Logic.statAverageMinutes(shown, Logic.ON);
         if (share >= 0) {
             TextView average = Ui.text(this, 12.5f, Ui.bold(this), pal.accentText);
-            average.setText("┄ у середньому " + Logic.barHours(Math.round(minutes / 30f)) + " год · " + share + " % зі світлом");
+            average.setText("┄ у середньому " + Logic.barHours(Math.round(minutes / 30f)) + " год · " + share + "% зі світлом");
             card.addView(average, gapTop(5));
         }
         View rare = legend(shown, days != 7 && Logic.weeksMissData(weeks));

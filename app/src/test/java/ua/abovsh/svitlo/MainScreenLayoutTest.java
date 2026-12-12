@@ -323,8 +323,8 @@ public class MainScreenLayoutTest {
                     String day = (after == '1' ? "0" : "1").repeat(27) + String.valueOf(after).repeat(21);
                     Logic.Now n = Logic.now(day, Logic.today(now), now, false);
                     Logic.Place p = AndroidRegressionFixture.place("p4", "Робота");
-                    PlaceTile plain = new PlaceTile(app, Ui.pal(app), p, n, true, false, "83 %");
-                    PlaceTile lit = new PlaceTile(app, Ui.pal(app), p, n, true, true, "83 %");
+                    PlaceTile plain = new PlaceTile(app, Ui.pal(app), p, n, true, false, "83%");
+                    PlaceTile lit = new PlaceTile(app, Ui.pal(app), p, n, true, true, "83%");
                     ViewGeometry.layout(plain, Ui.dp(app, width), 0, View.MeasureSpec.UNSPECIFIED);
                     ViewGeometry.layout(lit, Ui.dp(app, width), 0, View.MeasureSpec.UNSPECIFIED);
                     assertEquals(plain.getHeight(), lit.getHeight());
@@ -394,7 +394,7 @@ public class MainScreenLayoutTest {
                 GeometryEvidence.saveView("change/" + cancel + ".png", (View) time.getParent().getParent());
                 assertFalse(time.isClickable());
                 assertEquals(cancel ? host.get().pal.onText : host.get().pal.offText, time.getCurrentTextColor());
-                assertTrue(text(root, cancel ? "Вимкнення скасовано" : "Додано вимкнення") != null);
+                assertTrue(text(root, cancel ? "Знято вимкнення" : "Додано вимкнення") != null);
                 assertTrue(text(root, "Світла на 1 год " + (cancel ? "більше" : "менше")) != null);
                 dialog.dismiss();
             }

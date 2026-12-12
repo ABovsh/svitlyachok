@@ -199,7 +199,7 @@ public class OtherScreensGeometryTest {
             Logic.WeekStat weekStat = weeks.get(i);
             float slot = month.width / 4f;
             RectF column = new RectF(i * slot, 0, (i + 1) * slot, month.height);
-            CanvasGeometry.Text percent = chartText(month, column, weekStat.onPercent + " %");
+            CanvasGeometry.Text percent = chartText(month, column, weekStat.onPercent + "%");
             chartText(month, column, String.format(java.util.Locale.ROOT, "%.1f", weekStat.onMinutes / 60f).replace('.', ','));
             if (RectF.intersects(percent.ink(), average.bounds())) {
                 crossings++;

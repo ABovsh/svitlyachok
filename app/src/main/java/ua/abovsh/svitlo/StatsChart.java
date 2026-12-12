@@ -66,7 +66,7 @@ final class StatsChart extends View {
         // Only the minimum: the scroll view stretches a narrower chart to exactly its own width.
         float minimum = axis + (weeks.isEmpty()
                 ? 7 * (numberRoom() + Ui.px(getContext(), LEAST_GAP))
-                : 4 * (value.measureText("100 %") + Ui.px(getContext(), 12)));
+                : 4 * (value.measureText("100%") + Ui.px(getContext(), 12)));
         int width = (int) Math.ceil(minimum);
         if (MeasureSpec.getMode(w) == MeasureSpec.EXACTLY) width = MeasureSpec.getSize(w);
         float bottom = (weeks.isEmpty() ? 1 : 2) * label.getFontSpacing() + Ui.px(getContext(), 8);
@@ -186,7 +186,7 @@ final class StatsChart extends View {
         if(w.onMinutes>=0) {
             float y=bar.bottom-chartH*w.onMinutes/1440f;
             float above=y-Ui.px(getContext(),5);
-            onCard(cv,w.onPercent+" %",x,above);
+            onCard(cv,w.onPercent+"%",x,above);
             String hours=String.format(Locale.ROOT,"%.1f",w.onMinutes/60f).replace('.',',');
             if(y+value.getFontSpacing()+Ui.px(getContext(),5)<bar.bottom) {
                 value.setColor(pal.ink); cv.drawText(hours,x,bar.bottom-Ui.px(getContext(),6),value);

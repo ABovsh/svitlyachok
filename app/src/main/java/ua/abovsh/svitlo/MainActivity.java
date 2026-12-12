@@ -464,7 +464,7 @@ public class MainActivity extends Base {
             days[i] = day.known && all > 0 ? (float) day.on / all : -1;
         }
         android.graphics.drawable.Drawable bars = new Ui.WeekBars(pal, days);
-        TextView stats = action("Статистика", share < 0 ? "" : share + " % за тиждень",
+        TextView stats = action("Статистика", share < 0 ? "" : share + "% за тиждень",
                 Ui.toned(this, bars, pal.soft(Logic.ON), 32, 17), v -> startActivity(new Intent(this, StatsActivity.class)));
         alerts.setMinimumWidth(Ui.dp(this, 128)); stats.setMinimumWidth(Ui.dp(this, 128));
         row.addView(alerts); row.addView(stats);

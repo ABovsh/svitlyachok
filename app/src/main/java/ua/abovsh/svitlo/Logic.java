@@ -1164,14 +1164,14 @@ public final class Logic {
     public static final String SHARE_SIGNATURE = "Світлячок · abovsh.github.io/svitlyachok";
 
     /**
-     * "очікується 18 год світла · 75 %": the positive side of a day, as a share of all 24 hours;
+     * "очікується 18 год світла · 75%": the positive side of a day, as a share of all 24 hours;
      * "очікується", so nobody reads the schedule as a record of what happened.
      */
     public static String dayLight(String day) {
         if (day == null) return NOT_PUBLISHED;
         int on = count(day, '1');
         if (on == day.length()) return NO_OUTAGES;
-        return "очікується " + length(on) + LIGHT_SHARE + Math.round(on * 100f / day.length()) + " %";
+        return "очікується " + length(on) + LIGHT_SHARE + Math.round(on * 100f / day.length()) + "%";
     }
 
     private static int count(String day, char c) {
@@ -1357,9 +1357,9 @@ public final class Logic {
 
     private static final String BLOCKED_HERE = "Вимкнено в налаштуваннях телефона";
 
-    /** The day's share on a place tile: "50 %", the sign apart from the number as in running text. */
+    /** The day's share on a place tile: "50%", the sign with its number. */
     public static String tilePercent(String day) {
-        return dayPercent(day).replace("%", "\u00A0%");
+        return dayPercent(day);
     }
 
     /** Only a complete known day has a precise daily percentage; possible outages are not counted as power. */
@@ -1413,7 +1413,7 @@ public final class Logic {
     public static List<String> daySummaries(String slots) {
         int on = count(slots, '1');
         if (count(slots, '2') > 0) return java.util.Collections.nCopies(3, INCOMPLETE);
-        String pct = dayPercent(slots).replace("%", " %");
+        String pct = dayPercent(slots);
         String hours = (on % 2 == 0 ? String.valueOf(on / 2) : on / 2 + ",5") + " год";
         List<String> out = new ArrayList<>();
         out.add(hoursMinutes(on * 30) + LIGHT_SHARE + pct);
@@ -2106,7 +2106,7 @@ public final class Logic {
     private static final String LESS = " менше";
     private static final String SAME = "Світла стільки ж";
     private static final String ADDED = "Додано вимкнення";
-    private static final String CANCELLED = "Вимкнення скасовано";
+    private static final String CANCELLED = "Знято вимкнення";  // verb first, as "Додано вимкнення"
     private static final String BREAK = " · ";
     private static final String LIGHT_TOTAL = "⚡ Світло ";
     private static final String LOCATION = "📍 ";
@@ -2182,6 +2182,7 @@ public final class Logic {
             if (total.isEmpty()) return "";
             if (total.equals(INCOMPLETE)) return mark(MAYBE) + total;
             String result = LIGHT_TOTAL + total;
+            if (published && !overview.isEmpty()) return result + BREAK + overview;  // as a one-day publication
             if (!comparable) return result;
             return result + BREAK + (difference == 0 ? "світла стільки ж, як було" : signed(difference));
         }
@@ -2200,7 +2201,7 @@ public final class Logic {
         private String publication(String day) {
             if (uncertain(day)) return body();
             String light = halfHours(count(day, '1'));
-            String percent = dayPercent(day).replace("%", " %");
+            String percent = dayPercent(day);
             return body(LIGHT_TOTAL + light + BREAK + percent + BREAK + overview);
         }
 
@@ -2239,7 +2240,7 @@ public final class Logic {
                     before == '0' ? "Раніше було запланованим" : "");
             if (before == '3') {
                 if (after == '0') return new Shift(start, end, OFF, "Заплановано вимкнення", "Раніше було можливим");
-                return new Shift(start, end, ON, "Можливе вимкнення скасовано", "");
+                return new Shift(start, end, ON, "Знято можливе вимкнення", "");
             }
             return new Shift(start, end, after == '1' ? ON : OFF, after == '1' ? CANCELLED : ADDED, "");
         }
@@ -2280,7 +2281,7 @@ public final class Logic {
             if (day.indexOf('2') >= 0) return INCOMPLETE;
             if (day.indexOf('3') >= 0) return "";
             int on = count(day, '1');
-            return halfHours(on) + " (" + Math.round(on * 100f / 48) + "%)";
+            return halfHours(on) + BREAK + Math.round(on * 100f / 48) + "%";
         }
 
         private static String missingComparison(String before, String after) {
@@ -2400,7 +2401,7 @@ public final class Logic {
         int cut = brief.indexOf('\n');
         if (cut > 0 && brief.substring(0, cut).contains("–")) {
             String clock = brief.substring(0, cut);
-            if (brief.endsWith(CANCELLED)) clock += " скасовано";
+            if (brief.endsWith(CANCELLED)) clock += " знято";
             else if (brief.endsWith(ADDED)) clock += " додано";
             return name + "\n" + clock;
         }
@@ -3070,7 +3071,7 @@ public final class Logic {
         }
     }
 
-    /** "18 год світла · 75 % · вимкнень: 2": the head of the list of a day. */
+    /** "18 год світла · 75% · вимкнень: 2": the head of the list of a day. */
     public static String intervalsSummary(String day) {
         int outages = 0;
         for (Outage o : outages(day, -1)) if (!o.maybe) outages++;
@@ -3207,9 +3208,10 @@ public final class Logic {
         if (unknown.length > 0) return unknown;
         String[] next = widgetFuture(n);
         // An unqualified end clock must belong to today, including its 24:00 boundary.
-        boolean outageToday = n.next == OFF && n.confirmedEnd > n.change && !n.tomorrow
+        // Tomorrow too: "Вимкнуть завтра 05:00 до 09:30" names one day for both clocks.
+        boolean sameDay = n.next == OFF && n.confirmedEnd > n.change
                 && !MIDNIGHT.equals(n.changeClock) && dayDiff(n.change, n.confirmedEnd - 1) == 0;
-        if (!outageToday && !n.outageToMidnight) next[2] = n.dayEnd ? NO_TOMORROW : "";
+        if (!sameDay && !n.outageToMidnight) next[2] = n.dayEnd ? NO_TOMORROW : "";
         return next;
     }
 

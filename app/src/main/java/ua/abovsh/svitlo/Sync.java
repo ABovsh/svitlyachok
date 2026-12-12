@@ -404,7 +404,7 @@ final class Sync {
         android.text.SpannableString styled = new android.text.SpannableString(n.text);
         boldMatches(styled, "(?m)^\\d{1,2} [а-яіїє].*");
         boldMatches(styled, "(?m)^📍 .+?(?= · черга |$)");
-        boldMatches(styled, n.expandedTitle.isEmpty() ? "(?m)^⚡.*" : "(?m)^⚡.* %");
+        boldMatches(styled, n.expandedTitle.isEmpty() ? "(?m)^⚡.*" : "(?m)^⚡.*%");
         boldMatches(styled, "\\d{2}:\\d{2}–\\d{2}:\\d{2}");
         return style.bigText(styled);
     }

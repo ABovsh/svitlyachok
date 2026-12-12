@@ -286,7 +286,7 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
             assertEquals("Дім · " + word + " · 3 вимкнення · 12 год світла",
                     extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString());
             android.text.Spanned big = (android.text.Spanned) extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT);
-            assertEquals("📍 Дім · черга 3.2\n" + PUBLISHED_ROWS + "\n⚡ Світло 12 год · 50 % · 3 вимкнення", big.toString());
+            assertEquals("📍 Дім · черга 3.2\n" + PUBLISHED_ROWS + "\n⚡ Світло 12 год · 50% · 3 вимкнення", big.toString());
             for (String range : List.of("00:00–04:30", "11:00–17:00", "22:30–24:00")) {
                 int start = big.toString().indexOf(range);
                 int stop = start + range.length();
@@ -305,7 +305,7 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         Logic.Notice pair = Logic.scheduleNotice(home, publishedDays(home));
         assertEquals("Графік опубліковано", pair.title);
         assertEquals("Дім · 10.12 · 3 вимкнення\n11.12 · 3 вимкнення", pair.brief);
-        String block = "\n" + PUBLISHED_ROWS + "\n⚡ Світло 12 год (50%)";
+        String block = "\n" + PUBLISHED_ROWS + "\n⚡ Світло 12 год · 50% · 3 вимкнення";
         assertEquals("📍 Дім\n10 грудня" + block + "\n11 грудня" + block, pair.text);
     }
 
@@ -318,6 +318,6 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         after.days.put(DAY, Map.of(QUEUE, "1".repeat(28) + "0000" + "1".repeat(16)));
         Logic.Notice move = Logic.scheduleNotice(home, Logic.notes(home, before, after, NOW));
         String text = posted(move, false).getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString();
-        assertTrue(text, text.endsWith("⚡ Світло 22 год (92%) · світла стільки ж, як було"));
+        assertTrue(text, text.endsWith("⚡ Світло 22 год · 92% · світла стільки ж, як було"));
     }
 }

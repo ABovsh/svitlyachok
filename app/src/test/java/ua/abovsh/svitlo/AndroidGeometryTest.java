@@ -366,4 +366,35 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
         bar.draw(new android.graphics.Canvas(out));
         return out;
     }
+
+    @Test
+    public void splitGridUsesMidpointColoursEvenAfterTheChange() {
+        String slots = "1".repeat(37) + "0".repeat(11);
+        boolean[] moved = new boolean[48];
+        moved[36] = moved[37] = true;
+        int width = 1200;
+        int y = Ui.dp(context, 55) - Ui.dp(context, 3);
+        for (boolean dark : THEMES) {
+            BarView grid = new BarView(context, new Ui.Pal(dark));
+            grid.set(slots, 26);
+            Bitmap main = render(grid, width);
+            int marker = (int) grid.slotX(26);
+            boolean yellow = false;
+            for (int row = main.getHeight() / 2; row < main.getHeight(); row++) {
+                if (main.getPixel(marker, row) == Ui.Pal.MARKER) yellow = true;
+            }
+            assertTrue("current hour outline", yellow);
+            int middle = (int) grid.slotX(36);
+            int green = dark ? 0xFF157B50 : 0xFF12794E;
+            int red = dark ? 0xFFC2394F : 0xFFC1364C;
+            assertEquals(green, main.getPixel(middle - 23, y));
+            assertEquals(red, main.getPixel(middle + 23, y));
+            for (float at : new float[] {26, 42}) {
+                Bitmap sheet = drawFocused(slots, moved, width, at, dark);
+                assertEquals(green, sheet.getPixel(middle - 23, y));
+                assertEquals(red, sheet.getPixel(middle + 23, y));
+                assertApart("unchanged", red, sheet.getPixel((int) grid.slotX(46) - 23, y));
+            }
+        }
+    }
 }

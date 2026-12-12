@@ -400,6 +400,19 @@ public class SettingsActivity extends Base {
         w.setPadding(0, Ui.dp(this, 2), 0, 0);
         t.addView(w);
         if (placeOrder == null) {
+            // Draw in the space left after wrapping. A pencil must never push the queue down.
+            android.graphics.drawable.Drawable pencil = getDrawable(R.drawable.ic_edit).mutate();
+            pencil.setTint(pal.accentText);
+            title.addOnLayoutChangeListener((v, l, top, right, bottom, oldL, oldT, oldR, oldB) -> {
+                int size = Ui.dp(this, 22);
+                int x = queue.getRight() + Ui.dp(this, 4);
+                int y = (queue.getTop() + queue.getBottom() - size) / 2;
+                title.getOverlay().remove(pencil);
+                if (x + size <= title.getWidth()) {
+                    pencil.setBounds(x, y, x + size, y + size);
+                    title.getOverlay().add(pencil);
+                }
+            });
             t.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class).putExtra("id", p.id)));
         } else {
             boolean selected = p.id.equals(selectedPlace);

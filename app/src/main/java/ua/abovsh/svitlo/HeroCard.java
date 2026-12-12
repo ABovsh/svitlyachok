@@ -27,6 +27,7 @@ final class HeroCard extends ViewGroup {
     private final TextView currentClock;
     private final TextView futureClock;
     private final TextView currentSide;
+    private final TextView futureSide;
     private final TextView elapsed;
     private final TextView remaining;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -65,7 +66,7 @@ final class HeroCard extends ViewGroup {
         int nextInk = pal.status(Logic.futureTitleState(now));
         int valueInk = pal.status(Logic.widgetRightState(now, next[1]));
         if (lit) nextInk = valueInk = now.next == Logic.MAYBE ? pal.accentInk : pal.ink;
-        note = next[2];
+        note = now.next == Logic.OFF ? "" : next[2];
         FitText place = new FitText(c, 13, 12, 1, Ui.heavy(c), pal.text).compact(1.1f);
         place.setText(name); place.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); addView(place); label = place;
         currentTitle = text(now.title, 20, Ui.heavy(c), pal.status(now.state));
@@ -73,6 +74,7 @@ final class HeroCard extends ViewGroup {
         currentClock = text(start[0], 27, start[0].contains(":") ? Ui.display(c) : Ui.bold(c), pal.status(now.state));
         futureClock = text(next[1], 27, next[1].contains(":") ? Ui.display(c) : Ui.bold(c), valueInk);
         currentSide = text(start[1], 13, Ui.bold(c), pal.muted);
+        futureSide = text(now.next == Logic.OFF ? next[2] : "", 13, Ui.bold(c), lit ? nextInk : pal.muted);
         elapsed = text(now.already, 13.5f, Ui.body(c), pal.muted);
         // "уже…" and "через…" read alike; a highlighted event keeps its own
         remaining = text(Logic.heroCountdown(now), 13.5f, lit ? Ui.bold(c) : Ui.body(c), lit ? nextInk : pal.muted);
@@ -84,8 +86,8 @@ final class HeroCard extends ViewGroup {
         for (int i = 0; i < glow.length; i++) glow[i] = Logic.widgetGlow(pal.soft(now.state), pal.soft(right), pal.card, .5f, i / 16f);
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, glow);
         bg.setCornerRadius(Ui.px(c, 18)); setBackground(bg);
-        wideRows = new TextView[][] {{label}, {currentTitle, futureTitle}, {currentClock, currentSide, futureClock}, {elapsed, remaining}};
-        narrowRows = new TextView[][] {{label}, {currentTitle}, {currentClock, currentSide}, {elapsed}, {futureTitle}, {futureClock}, {remaining}};
+        wideRows = new TextView[][] {{label}, {currentTitle, futureTitle}, {currentClock, currentSide, futureClock, futureSide}, {elapsed, remaining}};
+        narrowRows = new TextView[][] {{label}, {currentTitle}, {currentClock, currentSide}, {elapsed}, {futureTitle}, {futureClock, futureSide}, {remaining}};
         update(now);
     }
 
@@ -272,6 +274,9 @@ final class HeroCard extends ViewGroup {
         }
         size(currentClock, currentClock.getText().toString().contains(":") ? low : Ui.compactSp(c, 15, 1.1f));
         size(futureClock, futureClock.getText().toString().contains(":") ? low : Ui.compactSp(c, 15, 1.1f));
+        // Decide only after both clock sizes are final. The end never competes with either clock.
+        size(futureSide, Ui.sp(c, 13));
+        optionalSide(futureClock, futureSide, futureClock.getTextSize(), rightRoom);
     }
 
     private void configureHeadings() {
@@ -300,6 +305,7 @@ final class HeroCard extends ViewGroup {
         measureText(label, inner, false);
         measureText(currentTitle, titleRoom, horizontal); measureText(futureTitle, rightRoom, horizontal);
         measureText(currentSide, leftRoom, true);
+        measureText(futureSide, rightRoom, true);
         measureText(currentClock, Math.max(1, leftRoom - (int) Math.ceil(sideWidth(currentSide))), horizontal || currentClock.getText().toString().contains(":"));
         measureText(futureClock, rightRoom, horizontal || futureClock.getText().toString().contains(":"));
         measureText(elapsed, leftRoom, false); measureText(remaining, rightRoom, false);
@@ -336,12 +342,13 @@ final class HeroCard extends ViewGroup {
             int bx = titleX - icon;
             bulb.layout(bx, top, bx + bulb.getMeasuredWidth(), top + bulb.getMeasuredHeight());
         }
-        int side = !future && currentSide.getVisibility() != GONE ? inked(currentSide) + Ui.dp(getContext(), 6) : 0;
+        TextView beside = future ? futureSide : currentSide;
+        int side = beside.getVisibility() == GONE ? 0 : inked(beside) + Ui.dp(getContext(), 6);
         int clockW = inked(clock);
         int clockX = x + (column > 0 ? Math.max(0, (column - clockW - side) / 2) : 0);
         place(clock, clockX, baselines[row + 1]);
         ends[future ? 3 : 2] = future ? clockX : clockX + clockW + side;
-        if (!future) place(currentSide, clockX + clockW + Ui.dp(getContext(), 6), baselines[row + 1]);
+        place(beside, clockX + clockW + Ui.dp(getContext(), 6), baselines[row + 1]);
         TextView detail = future ? remaining : elapsed;  // its lines are centred within its own width
         place(detail, x + (column > 0 ? Math.max(0, (column - detail.getMeasuredWidth()) / 2) : 0), baselines[row + 2]);
     }

@@ -913,6 +913,7 @@ public final class Logic {
         public boolean tomorrow;
         public String changeClock = "";
         public String endDetail = "";
+        long confirmedEnd;  // next definite interval, bounded by the opposite state on both sides
         /** When the state now on began, as far as the saved schedules know (seconds); 0 if unknown. */
         public long started;
         /** A possible window that follows an outage: it can only bring power back. */
@@ -1073,7 +1074,11 @@ public final class Logic {
             String what = coming(c, next);
             n.then = "потім " + what + (ch.size() > 1 ? " до " + until(slotStart(base, ch.get(1)[0]), now) : "");
         }
-        if (ch.size() > 1) n.endDetail = "до " + until(slotStart(base, ch.get(1)[0]), now);
+        if (ch.size() > 1) {
+            long end = slotStart(base, ch.get(1)[0]);
+            n.endDetail = "до " + until(end, now);
+            if ((c == '1' || c == '0') && next != '3' && ch.get(1)[1] == c) n.confirmedEnd = end;
+        }
         // the clock first, how long in brackets: "Вимкнуть о 22:30", "(через 1 год 44 хв)"
         String at = until(change, now);
         String when = n.tomorrow ? " завтра о " + hm(change) : " о " + at;
@@ -3164,8 +3169,10 @@ public final class Logic {
         String[] unknown = unknownFuture(n, lastDay, ahead);
         if (unknown.length > 0) return unknown;
         String[] next = widgetFuture(n);
-        // only the clock: the end of the window is on the grid right below
-        next[2] = n.dayEnd ? NO_TOMORROW : "";
+        // An unqualified end clock must belong to today, including its 24:00 boundary.
+        boolean outageToday = n.next == OFF && n.confirmedEnd > n.change && !n.tomorrow
+                && !MIDNIGHT.equals(n.changeClock) && dayDiff(n.change, n.confirmedEnd - 1) == 0;
+        if (!outageToday) next[2] = n.dayEnd ? NO_TOMORROW : "";
         return next;
     }
 

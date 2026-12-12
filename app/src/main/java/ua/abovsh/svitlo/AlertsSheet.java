@@ -131,6 +131,11 @@ final class AlertsSheet {
             BulbView bulb = new BulbView(a, pal);
             bulb.still(); bulb.set("on".equals(f[0]) ? Logic.ON : Logic.OFF);
             icon = bulb;
+        } else if ("fresh".equals(f[0]) || "calm".equals(f[0])) {
+            android.widget.ImageView symbol = new android.widget.ImageView(a);
+            int drawable = "fresh".equals(f[0]) ? R.drawable.ic_clock : R.drawable.ic_message;
+            symbol.setImageDrawable(Ui.toned(a, drawable, pal.text, fill, 30, 20));
+            icon = symbol;
         } else {
             TextView mark = Ui.text(a, 15, Ui.heavy(a), ink);
             mark.setText(sign);

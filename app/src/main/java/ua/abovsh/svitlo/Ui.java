@@ -95,6 +95,13 @@ final class Ui {
             return dark ? 0xFF293B3F : 0xFFE6EBE5;
         }
 
+        /** Only the hour grids have white digits over these fills. */
+        int gridSlot(char c) {
+            if (c == '1') return dark ? 0xFF157B50 : 0xFF12794E;
+            if (c == '0') return dark ? 0xFFC2394F : 0xFFC1364C;
+            return slot(c);
+        }
+
         /** A half hour on a bar: a possible outage is a paler amber, striped on top. */
         int slot(char c) {
             int state = Logic.state(c);

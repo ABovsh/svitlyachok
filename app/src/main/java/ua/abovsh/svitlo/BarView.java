@@ -214,7 +214,7 @@ final class BarView extends View {
         b.cv.clipPath(b.path);
         char state = at(slots, run[0]);
         b.p.setStyle(Paint.Style.FILL);
-        b.p.setColor(Ui.blend(b.pal.card, b.pal.slot(state)));
+        b.p.setColor(Ui.blend(b.pal.card, b.pal.gridSlot(state)));
         b.cv.drawRect(box, b.p);
         if (state == '3') stripes(b, box);
         // a run is past or not as a whole; on the change screen the veil of the past marks what did not move

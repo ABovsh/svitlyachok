@@ -2428,7 +2428,7 @@ public class LogicTest {
         assertEquals(Arrays.asList("Останній графік", "29.10", ""), Arrays.asList(Logic.heroFuture(n, "29.10")));
         assertEquals(Arrays.asList("Далі", "Графіка немає", ""), Arrays.asList(Logic.heroFuture(n, "")));
         n = Logic.now(DAY_11, OCT30, at(13, 0), false);
-        assertEquals(Arrays.asList("Вимкнуть", "14:30", ""), Arrays.asList(Logic.heroFuture(n, "29.10")));  // the end is on the grid below
+        assertEquals(Arrays.asList("Вимкнуть", "14:30", "до 18:30"), Arrays.asList(Logic.heroFuture(n, "29.10")));
     }
 
     @Test

@@ -243,6 +243,241 @@ public class MainScreenLayoutTest {
         }
     }
 
+    @Test
+    public void outageEndFitsBesideTheClockWithoutMovingTheCard() throws Exception {
+        for (int width : new int[] {280, 360, 393, 411, 480}) {
+            for (float scale : new float[] {1f, 2f}) {
+                var app = MainScreenGeometryFixture.profile(width, scale, "dark", DPI);
+                MainScreenGeometryFixture.seed(app, "dark", Scenario.NORMAL, 15);
+                Logic.Now n = WidgetArt.model(app, Sync.now(), "p4").now;
+                Ui.Pal pal = Ui.pal(app);
+                String[] next = Logic.heroFuture(n, "");
+                HeroCard card = new HeroCard(app, pal, "Робота", n, next, false);
+                Logic.Now unknown = Logic.now("0".repeat(18) + "1".repeat(13) + "0".repeat(17), Logic.today(Sync.now()), Sync.now(), false);
+                HeroCard plain = new HeroCard(app, pal, "Робота", unknown, Logic.heroFuture(unknown, ""), false);
+                int room = Ui.dp(app, width - 32);
+                ViewGeometry.layout(card, room, 0, View.MeasureSpec.UNSPECIFIED);
+                ViewGeometry.layout(plain, room, 0, View.MeasureSpec.UNSPECIFIED);
+                TextView start = text(card, "15:30");
+                TextView end = text(card, "до 19:30");
+                assertEquals(plain.getHeight(), card.getHeight());
+                assertEquals(text(plain, "15:30").getTextSize(), start.getTextSize(), 0);
+                assertEquals(text(plain, "15:30").getTop(), start.getTop());
+                assertTrue(card.getContentDescription().toString().contains("до 19:30"));
+                if (width == 280) assertTrue(end == null);
+                if (width >= 393 && scale == 1) assertTrue("known end beside the clock", end != null);
+                if (scale == 1) GeometryEvidence.saveView("hero/" + width + ".png", card);
+                if (end != null) {
+                    assertTrue(start.getRight() <= end.getLeft());
+                    assertEquals(start.getTop() + start.getBaseline(), end.getTop() + end.getBaseline());
+                }
+            }
+        }
+    }
+
+    @Test
+    public void urgentTileNamesTheEventWithoutChangingRowHeight() {
+        long now = Scenario.NORMAL.now + 1200;
+        for (String theme : List.of("dark", "light")) {
+            for (int width : new int[] {186, 220, 128, 160}) {
+                var app = MainScreenGeometryFixture.profile(411, width == 128 ? 2f : 1f, theme, DPI);
+                for (char after : new char[] {'0', '1', '3'}) {
+                    String day = (after == '1' ? "0" : "1").repeat(27) + String.valueOf(after).repeat(21);
+                    Logic.Now n = Logic.now(day, Logic.today(now), now, false);
+                    Logic.Place p = AndroidRegressionFixture.place("p4", "Робота");
+                    PlaceTile plain = new PlaceTile(app, Ui.pal(app), p, n, true, false, "83 %");
+                    PlaceTile lit = new PlaceTile(app, Ui.pal(app), p, n, true, true, "83 %");
+                    ViewGeometry.layout(plain, Ui.dp(app, width), 0, View.MeasureSpec.UNSPECIFIED);
+                    ViewGeometry.layout(lit, Ui.dp(app, width), 0, View.MeasureSpec.UNSPECIFIED);
+                    assertEquals(plain.getHeight(), lit.getHeight());
+                    String event = after == '1' ? "Увімкнуть о 13:30" : "Вимкнуть о 13:30";
+                    assertTrue(text(plain, event) == null);
+                    if (after == '3' || width == 128) assertTrue(text(lit, event) == null);
+                    else if (width >= 186) assertTrue(event, text(lit, event) != null);
+                    String spoken = lit.getContentDescription().toString();
+                    assertTrue(spoken, spoken.contains(n.title) && spoken.contains(n.hint));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void urgentTileAndHeroKeepThePageStillWithFourPlacesAndANotice() throws Exception {
+        for (int width : new int[] {360, 411}) {
+            List<Integer> plain = null;
+            for (int lead : new int[] {10, 30}) {
+                var app = MainScreenGeometryFixture.profile(width, 1, "dark", DPI);
+                MainScreenGeometryFixture.seed(app, "dark", Scenario.SOON_OFF, lead);
+                var feed = app.getSharedPreferences("feed", 0);
+                String key = "json_kyiv_region";
+                var data = new org.json.JSONObject(feed.getString(key, ""));
+                data.put("attention", new org.json.JSONObject().put("text", "Діють стабілізаційні відключення."));
+                feed.edit().putString(key, data.toString()).apply();
+                try (var host = Robolectric.buildActivity(MainActivity.class).create().start().resume()) {
+                    MainActivity a = host.get();
+                    View root = a.getWindow().getDecorView();
+                    ViewGeometry.layout(root, Ui.dp(a, width), Ui.dp(a, 640), View.MeasureSpec.EXACTLY);
+                    var tiles = descendants(root, PlaceTile.class);
+                    assertEquals(4, tiles.size());
+                    assertEquals(1, descendants(root, Notices.SignView.class).size());
+                    HeroCard hero = descendants(root, HeroCard.class).get(0);
+                    if (width == 411) {
+                        assertEquals(lead == 30, text(tiles.get(3), "Вимкнуть о 17:30") != null);
+                        assertTrue(text(hero, "до 19:30") != null);
+                    }
+                    List<Integer> positions = List.of(tiles.get(3).getHeight(), hero.getHeight(),
+                            top(text(root, "ГРАФІК"), root), top(descendants(root, BarView.class).get(0), root),
+                            top(descendants(root, ActionButton.class).get(0), root), a.page.getHeight());
+                    if (plain == null) plain = positions;
+                    else assertEquals(plain, positions);
+                    GeometryEvidence.saveView("overview/" + width + "-" + lead + ".png", a.page);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void changeIntervalHasItsOwnTintAndNoAction() throws Exception {
+        var app = MainScreenGeometryFixture.profile(411, 1f, "dark", DPI);
+        MainScreenGeometryFixture.seed(app, "dark", Scenario.NORMAL, 15);
+        try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
+            long now = Sync.now();
+            var day = Logic.today(now);
+            String was = "1".repeat(48);
+            String added = "1".repeat(37) + "00" + "1".repeat(9);
+            for (boolean cancel : new boolean[] {false, true}) {
+                String pair = cancel ? added + "|" + was : was + "|" + added;
+                ChangeSheet.show(host.get(), Logic.changed(day + "|" + pair + "|" + now + "|26", day, now));
+                var dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+                View root = dialog.getWindow().getDecorView();
+                TextView time = text(root, "18:30–19:30");
+                assertTrue("separate interval", time != null && time.getBackground() != null);
+                ViewGeometry.layout(root, Ui.dp(app, 411), Ui.dp(app, 891), View.MeasureSpec.EXACTLY);
+                GeometryEvidence.saveView("change/" + cancel + ".png", (View) time.getParent().getParent());
+                assertFalse(time.isClickable());
+                assertEquals(cancel ? host.get().pal.onText : host.get().pal.offText, time.getCurrentTextColor());
+                assertTrue(text(root, cancel ? "Вимкнення скасовано" : "Додано вимкнення") != null);
+                assertTrue(text(root, "Світла на 1 год " + (cancel ? "більше" : "менше")) != null);
+                dialog.dismiss();
+            }
+        }
+    }
+
+    @Test
+    public void changeIntervalWrapsByDateAndKeepsBothSummaries() throws Exception {
+        var app = MainScreenGeometryFixture.profile(280, 2f, "light", DPI);
+        MainScreenGeometryFixture.seed(app, "light", Scenario.NORMAL, 15);
+        try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
+            long now = Sync.now();
+            var day = Logic.today(now);
+            String was = "1".repeat(48);
+            String pair = day + "|" + was + "|" + "1".repeat(44) + "0000|" + now + "|26\n"
+                    + day.plusDays(1) + "|" + was + "|00" + "1".repeat(46) + "|" + now + "|0";
+            ChangeSheet.show(host.get(), Logic.changed(pair, day, now));
+            var dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            View root = dialog.getWindow().getDecorView();
+            ViewGeometry.layout(root, Ui.dp(app, 280), Ui.dp(app, 800), View.MeasureSpec.EXACTLY);
+            assertTrue(text(root, "Світла на 2 год менше") != null);
+            assertTrue(text(root, "Світла на 1 год менше") != null);
+            int intervals = 0;
+            for (TextView t : descendants(root, TextView.class)) {
+                if (!t.getText().toString().contains("22:00")) continue;
+                assertEquals("01.11 22:00 — 02.11 01:00", t.getText().toString().replace('\u00a0', ' '));
+                assertEquals(2, t.getLineCount());
+                assertTrue(t.getLayout().getLineEnd(0) >= 11 && t.getLayout().getLineEnd(0) <= 14);
+                intervals++;
+            }
+            assertEquals(2, intervals);
+            dialog.dismiss();
+        }
+    }
+
+    @Test
+    public void pencilUsesFreeSpaceAndLeavesPlaceAndBellAtTheSameHeight() throws Exception {
+        for (int width : new int[] {280, 360, 411, 480}) {
+            var app = MainScreenGeometryFixture.profile(width, width == 280 ? 2f : 1f, "dark", DPI);
+            MainScreenGeometryFixture.seed(app, "dark", width == 280 ? Scenario.LONG : Scenario.NORMAL, 15);
+            try (var host = Robolectric.buildActivity(SettingsActivity.class).setup()) {
+                View root = host.get().getWindow().getDecorView();
+                String name = Prefs.place(app, "p4").name;
+                ViewGeometry.layout(root, Ui.dp(app, width), Ui.dp(app, 800), View.MeasureSpec.EXACTLY);
+                FlowRow title = (FlowRow) text(root, name).getParent();
+                ViewGroup row = (ViewGroup) title.getParent().getParent();
+                assertTrue(((View) title.getParent()).isClickable());
+                assertTrue(row.getChildAt(2).isClickable());
+                if (width >= 360) assertTrue("accent pencil after the queue", pencilInk(title));
+                int height = row.getHeight();
+                int bell = row.getChildAt(2).getTop();
+                assertTrue(text(root, "Змінити порядок ›").performClick());
+                ViewGeometry.layout(root, Ui.dp(app, width), Ui.dp(app, 800), View.MeasureSpec.EXACTLY);
+                FlowRow sorting = (FlowRow) text(root, name).getParent();
+                ViewGroup sorted = (ViewGroup) sorting.getParent().getParent();
+                assertFalse(pencilInk(sorting));
+                assertEquals(height, sorted.getHeight());
+                assertEquals(bell, sorted.getChildAt(2).getTop());
+            }
+        }
+    }
+
+    private static boolean pencilInk(FlowRow title) {
+        var bitmap = android.graphics.Bitmap.createBitmap(title.getWidth(), title.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        title.draw(new android.graphics.Canvas(bitmap));
+        int accent = Ui.pal(title.getContext()).accentText;
+        View queue = title.getChildAt(1);
+        for (int x = queue.getRight() + 1; x < title.getWidth(); x++) {
+            for (int y = queue.getTop(); y < queue.getBottom(); y++) {
+                if (bitmap.getPixel(x, y) == accent) return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    public void newPlaceExplainsTheAutomaticNameAndOpensAnEmptyEditor() throws Exception {
+        var app = MainScreenGeometryFixture.profile(360, 1f, "dark", DPI);
+        MainScreenGeometryFixture.seed(app, "dark", Scenario.NORMAL, 15);
+        for (boolean first : new boolean[] {false, true}) {
+            if (first) Prefs.savePlaces(app, List.of());
+            try (var host = Robolectric.buildActivity(SetupActivity.class).setup()) {
+                View root = host.get().getWindow().getDecorView();
+                assertTrue("automatic name", text(root, "Назва за номером черги") != null);
+                TextView action = text(root, "Ввести свою назву");
+                assertEquals(host.get().pal.accentText, action.getCurrentTextColor());
+                if (first) {
+                    assertTrue(text(root, "3.2").performClick());
+                    assertTrue(text(root, "Черга 3.2") != null);
+                    assertTrue(text(root, "Ввести свою назву") == null);
+                }
+                assertTrue(((View) action.getParent().getParent()).performClick());
+                var editor = descendants(root, android.widget.EditText.class).get(0);
+                assertTrue(visible(editor, root));
+                assertEquals("", editor.getText().toString());
+                assertTrue(descendants(root, TextView.class).stream().filter(v -> visible(v, root) && v.isClickable()
+                        && "Дім".contentEquals(v.getText())).findFirst().orElseThrow().performClick());
+                assertEquals("Дім", editor.getText().toString());
+            }
+        }
+    }
+
+    @Test
+    public void helpShowsClockAndMessageWithSpokenFacts() throws Exception {
+        var app = MainScreenGeometryFixture.profile(360, 1f, "light", DPI);
+        MainScreenGeometryFixture.seed(app, "light", Scenario.NORMAL, 15);
+        try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
+            AlertsSheet.help(host.get(), Prefs.place(app, "p4"));
+            var dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            View root = dialog.getWindow().getDecorView();
+            ViewGeometry.layout(root, Ui.dp(app, 360), Ui.dp(app, 800), View.MeasureSpec.EXACTLY);
+            GeometryEvidence.saveView("help.png", (View) text(root, "Графік свіжий").getParent().getParent().getParent());
+            for (String label : List.of("Графік свіжий", "Екстрених відключень немає")) {
+                ViewGroup row = (ViewGroup) text(root, label).getParent().getParent();
+                assertTrue(row.getContentDescription().toString().startsWith(label + ". "));
+                assertTrue(label, row.getChildAt(0) instanceof android.widget.ImageView icon && icon.getDrawable() != null);
+            }
+            dialog.dismiss();
+        }
+    }
+
     private static int top(View v, View root) {
         int y = 0;
         while (v != root && v.getParent() instanceof View parent) {

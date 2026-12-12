@@ -151,10 +151,10 @@ public class WidgetGeometryTest {
             CanvasGeometry.Text today = text(frame, "Сьогодні · 12–23", 0f, (float) size.height);
             CanvasGeometry.Text tomorrow = text(frame, "Завтра · 00–11", today.baseline(), (float) size.height);
             Ui.Pal pal = Ui.pal(context);
-            assertCellColor(bitmap, frame, "17", today.baseline(), tomorrow.baseline(), Ui.blend(pal.card, pal.slot('0')));
-            assertCellColor(bitmap, frame, "20", today.baseline(), tomorrow.baseline(), Ui.blend(pal.card, pal.slot('1')));
-            assertCellColor(bitmap, frame, "08", tomorrow.baseline(), (float) size.height, Ui.blend(pal.card, pal.slot('3')));
-            assertCellColor(bitmap, frame, "05", tomorrow.baseline(), (float) size.height, Ui.blend(pal.card, pal.slot('1')));
+            assertCellColor(bitmap, frame, "17", today.baseline(), tomorrow.baseline(), Ui.blend(pal.card, pal.gridSlot('0')));
+            assertCellColor(bitmap, frame, "20", today.baseline(), tomorrow.baseline(), Ui.blend(pal.card, pal.gridSlot('1')));
+            assertCellColor(bitmap, frame, "08", tomorrow.baseline(), (float) size.height, Ui.blend(pal.card, pal.gridSlot('3')));
+            assertCellColor(bitmap, frame, "05", tomorrow.baseline(), (float) size.height, Ui.blend(pal.card, pal.gridSlot('1')));
             coverage.report("13:00/today-17-off/today-20-on/tomorrow-08-possible/tomorrow-05-on");
         } finally {
             bitmap.recycle();
@@ -333,5 +333,44 @@ public class WidgetGeometryTest {
             assertTrue(label + " expected " + Integer.toHexString(expected) + " was " + Integer.toHexString(actual),
                     Math.abs(((actual >> shift) & 255) - ((expected >> shift) & 255)) <= 3);
         }
+    }
+
+    @Test
+    public void splitWidgetLabelsOnlyKnownDailyTotals() throws Exception {
+        Context app = MainScreenGeometryFixture.profile(411, scale, theme, 160);
+        MainScreenGeometryFixture.seed(app, theme, Scenario.NORMAL, 15);
+        WidgetArt.Model model = WidgetArt.model(app, Sync.now(), "p4");
+        assertEquals(2, widgetWords(app, model, 360, 190).stream().filter("За добу"::equals).count());
+        assertFalse(widgetWords(app, model, 300, 120).contains("За добу"));
+        model.tl = model.tl.substring(0, 95) + "2";
+        assertEquals(1, widgetWords(app, model, 360, 190).stream().filter("За добу"::equals).count());
+    }
+
+    @Test
+    public void smallWidgetFitsOnlyConfirmedWholeDurations() throws Exception {
+        Context app = MainScreenGeometryFixture.profile(411, scale, theme, 160);
+        MainScreenGeometryFixture.seed(app, theme, Scenario.NORMAL, 15);
+        WidgetArt.Model model = WidgetArt.model(app, Sync.now(), "p4");
+        assertTrue(widgetWords(app, model, 300, 70).contains("Вимкнуть на 4 год"));
+        assertTrue(widgetWords(app, model, 140, 70).contains("Вимкнуть"));
+        model.tl = "1".repeat(45) + "0".repeat(8) + "1".repeat(43);
+        model.now = Logic.now(model.tl, model.base, Sync.now(), false);
+        assertTrue(widgetWords(app, model, 300, 70).contains("Вимкнуть на 4 год"));
+        for (char end : new char[] {'2', '3'}) {
+            model.tl = "1".repeat(45) + "0".repeat(8) + end + "1".repeat(42);
+            model.now = Logic.now(model.tl, model.base, Sync.now(), false);
+            assertTrue(widgetWords(app, model, 300, 70).contains("Вимкнуть"));
+        }
+    }
+
+    private static List<String> widgetWords(Context app, WidgetArt.Model model, int width, int height) {
+        CanvasGeometry.start();
+        List<CanvasGeometry.Frame> frames;
+        try {
+            WidgetArt.draw(app, model, Sync.now(), width, height).recycle();
+        } finally {
+            frames = CanvasGeometry.stop();
+        }
+        return frames.get(0).text.stream().map(CanvasGeometry.Text::value).toList();
     }
 }

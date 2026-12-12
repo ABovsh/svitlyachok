@@ -91,7 +91,8 @@ final class WidgetArt {
         b.append('|').append(m.stale).append('|').append(m.many).append('|').append(m.place.name).append('|').append(m.place.group).append('|').append(n.state).append('|')
                 .append(n.title).append('|').append(n.big).append('|').append(n.then).append('|').append(n.soon).append('|').append(m.lit).append('|').append(m.lastDay).append('|').append(m.ahead).append('|').append(m.notice)
                 .append('|').append(m.waiting).append('|').append(m.checked > 0 ? Logic.hm(m.checked) : "");
-        b.append('|').append(n.hint).append('|').append(Logic.dayPercent(dayOf(m.tl, 0))).append('|').append(n.next).append('|').append(n.change);
+        b.append('|').append(n.hint).append('|').append(Logic.dayPercent(dayOf(m.tl, 0))).append('|').append(n.next).append('|').append(n.change)
+                .append('|').append(n.confirmedEnd);
         if (Logic.widgetForm(wDp, hDp) != Logic.W_ROW) {  // the bar moves every half hour
             b.append('|').append(m.tl).append('|').append(Logic.index(m.base, now)).append('|').append(n.since);
         }
@@ -382,6 +383,12 @@ final class WidgetArt {
         String place = readable(name, widgetName(m), Math.max(1, tw - share.measureText(percent) - 4 * s), 9.5f * s);
         int eventInk = pal.status(Logic.futureTitleState(n));
         Paint event = fit(text(Ui.heavy(c), sized[1], m.lit ? lit : eventInk, Paint.Align.LEFT), next[0], tw);
+        String eventLabel = next[0];
+        if (n.confirmedEnd > n.change) {
+            String duration = Logic.hoursMinutes((int) ((n.confirmedEnd - n.change) / 60));
+            String full = eventLabel + " на " + duration;
+            if (event.measureText(full) <= tw) eventLabel = full;
+        }
         float block = Logic.widgetRowBlock(sized);
         float y = (f.h - block) / 2f;
         smallNow(c, b, n, new float[] {left, y, y + block, sized[1], s});
@@ -389,7 +396,7 @@ final class WidgetArt {
         b.cv.drawText(percent, f.w - pad * .8f, nameBaseline, share);
         float eventTop = clock ? .74f * sized[0] + sized[3]
                 : Logic.widgetEventTop(block, name.getTextSize(), event.getTextSize(), value.getTextSize());
-        capLine(b, next[0], tx, y + eventTop, event);
+        capLine(b, eventLabel, tx, y + eventTop, event);
         b.cv.drawText(next[1], tx, y + block, value);
         if (!m.lit) smallLine(b, n, now, new float[] {tx, f.w - pad * .8f, f.h - Math.max(pad * .45f, 3.5f * s), s});
     }
@@ -511,10 +518,10 @@ final class WidgetArt {
         new Panes(c, b, m, future(m), new float[] {pad, layout[0] * s, (width - 8 * s) / 2, layout[1] * s, s}, .30f).at(now).draw();
         float first = (layout[0] + layout[1]) * s;
         int half = split || (oneRow && hourSlot >= 24) ? 12 : 0;
-        dayGrid(c, b, new GridDay(dayOf(m.tl, 0), false, split || oneRow, (float) hourSlot, half),
+        dayGrid(c, b, new GridDay(dayOf(m.tl, 0), false, split || oneRow, (float) hourSlot, half, split),
                 new RectF(pad, first, f.w - pad, first + layout[3] * s), s);
         if (split) {
-            dayGrid(c, b, new GridDay(dayOf(m.tl, 48), true, true, -1, 0),
+            dayGrid(c, b, new GridDay(dayOf(m.tl, 48), true, true, -1, 0, true),
                     new RectF(pad, first + layout[3] * s, f.w - pad, f.h - pad), s);
         }
     }
@@ -523,10 +530,12 @@ final class WidgetArt {
         final String slots;
         final String title;
         final boolean partial;
+        final boolean split;
         final float now;
         final int firstHour;
 
-        GridDay(String slots, boolean tomorrow, boolean partial, float now, int firstHour) {
+        GridDay(String slots, boolean tomorrow, boolean partial, float now, int firstHour, boolean split) {
+            this.split = split;
             this.slots = slots;
             this.title = partial ? Logic.widgetHalfTitle(tomorrow, firstHour) : Logic.widgetDayTitle(false, false);
             this.partial = partial;
@@ -546,6 +555,13 @@ final class WidgetArt {
         float baseline = box.top + (partial ? 11 : 12) * s;
         b.cv.drawText(day.title, box.left, baseline, label);
         b.cv.drawText(total, box.right, baseline, side);
+        if (day.split && day.slots != null && day.slots.indexOf('2') < 0 && day.slots.indexOf('3') < 0) {
+            Paint hint = text(Ui.bold(c), font, b.pal.muted, Paint.Align.RIGHT);
+            float offset = side.measureText(total) + 5 * s;
+            if (hint.measureText("За добу") + offset <= room) {
+                b.cv.drawText("За добу", box.right - offset, baseline, hint);
+            }
+        }
         if (day.slots == null) return;
         RectF cells = new RectF(box.left, box.top + (partial ? 14 : 16) * s, box.right, box.bottom - 2 * s);
         Paint hours = text(Ui.heavy(c), 13 * s, b.pal.text, Paint.Align.CENTER);

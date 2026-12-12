@@ -43,6 +43,7 @@ public class SetupActivity extends Base {
     private TextView regionValue;
     private LinearLayout nameBox;
     private LinearLayout nameLine;
+    private TextView nameLabel;
     private TextView nameValue;
 
     @Override boolean hasClock() { return false; }
@@ -77,7 +78,9 @@ public class SetupActivity extends Base {
         regions.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
         page.addView(regions, fill());
         regionValue = Ui.text(this, 16, Ui.heavy(this), pal.text);
-        regionLine = line("Область", regionValue, "Змінити", this::openRegions);
+        TextView regionLabel = Ui.text(this, 12.5f, Ui.bold(this), pal.muted);
+        regionLabel.setText("Область");
+        regionLine = line(regionLabel, regionValue, "Змінити", this::openRegions);
         page.addView(regionLine, gapTop(first ? 14 : 4));
         fillRegions();
         showRegions(edit == null);
@@ -93,7 +96,8 @@ public class SetupActivity extends Base {
         fillQueues();
 
         nameValue = Ui.text(this, 16, Ui.heavy(this), pal.text);
-        nameLine = line("Назва", nameValue, null, this::openName);
+        nameLabel = Ui.text(this, 12.5f, Ui.bold(this), pal.muted);
+        nameLine = line(nameLabel, nameValue, null, this::openName);
         page.addView(nameLine, gapTop(8));
         LinearLayout nbox = box();
         nameBox = nbox;
@@ -101,7 +105,6 @@ public class SetupActivity extends Base {
         nbox.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
         name = new EditText(this);
         if (edit != null) name.setText(edit.name);
-        else if (first) name.setText("Дім");
         name.setHint("наприклад, Дім");
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         name.setTypeface(Ui.bold(this));
@@ -206,14 +209,12 @@ public class SetupActivity extends Base {
     }
 
     /** A choice already made, on one line, with the way to change it. */
-    private LinearLayout line(String label, TextView value, String action, Runnable open) {
+    private LinearLayout line(TextView label, TextView value, String action, Runnable open) {
         LinearLayout r = Ui.row(this);
         r.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
         r.setBackground(Ui.card(this, pal, 0));
         LinearLayout t = Ui.column(this);
-        TextView l = Ui.text(this, 12.5f, Ui.bold(this), pal.muted);
-        l.setText(label);
-        t.addView(l);
+        t.addView(label);
         t.addView(value);
         r.addView(t, weight());
         if (action != null) {
@@ -227,7 +228,7 @@ public class SetupActivity extends Base {
             pen.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             r.addView(pen, new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)));
         }
-        r.setContentDescription(label + ", змінити");
+        r.setContentDescription(label.getText() + ", змінити");
         r.setOnClickListener(v -> open.run());
         return r;
     }
@@ -252,9 +253,12 @@ public class SetupActivity extends Base {
     private void showName() {
         if (nameValue == null || name == null) return;
         String typed = name.getText().toString().trim();
-        if (!typed.isEmpty()) nameValue.setText(typed);
-        else if (!group.isEmpty()) nameValue.setText(Logic.placeName("", editing, group));
-        else nameValue.setText("за чергою");
+        boolean prompt = typed.isEmpty() && group.isEmpty();
+        nameLabel.setText(prompt ? "Назва за номером черги" : "Назва");
+        nameValue.setTextColor(prompt ? pal.accentText : pal.text);
+        if (prompt) nameValue.setText("Ввести свою назву");
+        else nameValue.setText(typed.isEmpty() ? Logic.placeName("", editing, group) : typed);
+        nameLine.setContentDescription(prompt ? nameLabel.getText() + ". " + nameValue.getText() : "Назва, змінити");
     }
 
     private void fillQueues() {
@@ -283,6 +287,7 @@ public class SetupActivity extends Base {
             row.addView(sp, sl);
         }
         fillPreview(d);
+        showName();
     }
 
     /** A free queue chooses it; a queue another place already follows offers that place. */
@@ -300,7 +305,6 @@ public class SetupActivity extends Base {
             group = g;
             showRegions(false);
             fillQueues();
-            showName();
         });
         return free;
     }

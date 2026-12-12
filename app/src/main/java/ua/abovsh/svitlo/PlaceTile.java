@@ -59,7 +59,11 @@ final class PlaceTile extends ViewGroup {
         int ink = pal.status(now.state);
         if (soon) ink = now.next == Logic.MAYBE ? pal.accentInk : pal.ink;
         status = new FitText(c, 14, 12.5f, now.state == Logic.MAYBE ? 2 : 1, Ui.bold(c), ink).compact(1.1f);
-        status.formats(Logic.tileFormats(now).toArray(new CharSequence[0]));
+        java.util.List<String> formats = new java.util.ArrayList<>(Logic.tileFormats(now));
+        boolean definite = (now.state == Logic.ON && now.next == Logic.OFF)
+                || (now.state == Logic.OFF && now.next == Logic.ON);
+        if (soon && definite) formats.add(0, now.hint);
+        status.formats(formats.toArray(new CharSequence[0]));
         status.setPadding(Ui.dp(c, 4), Ui.dp(c, 1), Ui.dp(c, 4), Ui.dp(c, 1));
         if (soon) {
             status.setBackground(Ui.round(pal.fill(now.next), Ui.px(c, 7)));
@@ -70,8 +74,9 @@ final class PlaceTile extends ViewGroup {
         setMinimumWidth(Math.max(Ui.dp(c, 128), Math.round(essential.measureText("до 24:00")) + Ui.dp(c, 40)));
         String location = Logic.autoNamed(place) ? Base.where(place) : place.name + ", " + Base.where(place);
         String dayInfo = share.equals("—") ? "частка часу зі світлом поки невідома" : "очікується світла сьогодні " + share;
-        setContentDescription(location + ": за графіком " + now.title
-                + (now.big.isEmpty() ? "" : ", " + now.big) + ", " + dayInfo
+        String when = now.big.isEmpty() ? "" : ", " + now.big;
+        if (soon) when = ". " + now.hint;
+        setContentDescription(location + ": за графіком " + now.title + when + ", " + dayInfo
                 + (chosen ? ", вибрано" : ", показати графік"));
         for (int i = 0; i < getChildCount(); i++) getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(true);

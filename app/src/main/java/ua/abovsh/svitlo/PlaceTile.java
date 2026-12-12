@@ -59,11 +59,7 @@ final class PlaceTile extends ViewGroup {
         int ink = pal.status(now.state);
         if (soon) ink = now.next == Logic.MAYBE ? pal.accentInk : pal.ink;
         status = new FitText(c, 14, 12.5f, now.state == Logic.MAYBE ? 2 : 1, Ui.bold(c), ink).compact(1.1f);
-        java.util.List<String> formats = new java.util.ArrayList<>(Logic.tileFormats(now));
-        boolean definite = (now.state == Logic.ON && now.next == Logic.OFF)
-                || (now.state == Logic.OFF && now.next == Logic.ON);
-        if (soon && definite) formats.add(0, now.hint);
-        status.formats(formats.toArray(new CharSequence[0]));
+        status.formats(statusFormats(now, soon));
         status.setPadding(Ui.dp(c, 4), Ui.dp(c, 1), Ui.dp(c, 4), Ui.dp(c, 1));
         if (soon) {
             status.setBackground(Ui.round(pal.fill(now.next), Ui.px(c, 7)));
@@ -72,14 +68,27 @@ final class PlaceTile extends ViewGroup {
         android.graphics.Paint essential = new android.graphics.Paint(status.getPaint());
         essential.setTextSize(Ui.compactSp(c, 14, 1.1f));
         setMinimumWidth(Math.max(Ui.dp(c, 128), Math.round(essential.measureText("до 24:00")) + Ui.dp(c, 40)));
+        setContentDescription(spoken(place, now, chosen, soon, share));
+        for (int i = 0; i < getChildCount(); i++) getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setFocusable(true);
+    }
+
+    /** A definite change that is near names its event first; otherwise the usual formats. */
+    private static CharSequence[] statusFormats(Logic.Now now, boolean soon) {
+        java.util.List<String> formats = new java.util.ArrayList<>(Logic.tileFormats(now));
+        boolean definite = (now.state == Logic.ON && now.next == Logic.OFF)
+                || (now.state == Logic.OFF && now.next == Logic.ON);
+        if (soon && definite) formats.add(0, now.hint);
+        return formats.toArray(new CharSequence[0]);
+    }
+
+    private static String spoken(Logic.Place place, Logic.Now now, boolean chosen, boolean soon, String share) {
         String location = Logic.autoNamed(place) ? Base.where(place) : place.name + ", " + Base.where(place);
         String dayInfo = share.equals("—") ? "частка часу зі світлом поки невідома" : "очікується світла сьогодні " + share;
         String when = now.big.isEmpty() ? "" : ", " + now.big;
         if (soon) when = ". " + now.hint;
-        setContentDescription(location + ": за графіком " + now.title + when + ", " + dayInfo
-                + (chosen ? ", вибрано" : ", показати графік"));
-        for (int i = 0; i < getChildCount(); i++) getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        setFocusable(true);
+        return location + ": за графіком " + now.title + when + ", " + dayInfo
+                + (chosen ? ", вибрано" : ", показати графік");
     }
 
     /** Emergency outages somewhere in its region: a red sign in the free top corner, the tile as it is. */

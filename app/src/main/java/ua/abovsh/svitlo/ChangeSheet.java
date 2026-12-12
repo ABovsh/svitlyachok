@@ -52,26 +52,30 @@ final class ChangeSheet {
             String interval = span.isEmpty() ? row.label() : span;
             int color = row.state == Logic.MAYBE || d.rows.size() > 1 ? pal.status(row.state) : pal.text;
             if (interval.isEmpty()) word(a, col, row.action, color);
-            else {
-                FlowRow line = new FlowRow(a, Ui.dp(a, 8), Ui.dp(a, 3));
-                line.setPadding(Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6), 0);
-                TextView time = Ui.text(a, 15, Ui.heavy(a), pal.status(row.state));
-                // Keep a date with its clock when the two ends need separate lines.
-                time.setText(span.isEmpty() ? interval : span.replace(' ', '\u00a0').replace("\u00a0—\u00a0", " — "));
-                time.setBackground(Ui.round(pal.soft(row.state), Ui.px(a, 8)));
-                time.setPadding(Ui.dp(a, 7), Ui.dp(a, 3), Ui.dp(a, 7), Ui.dp(a, 3));
-                line.addView(time);
-                TextView action = Ui.text(a, 15, Ui.heavy(a), color);
-                action.setText(row.action);
-                line.addView(action);
-                col.addView(line, Base.fill());
-            }
+            // Keep a date with its clock when the two ends need separate lines.
+            else timed(a, col, row, color, span.isEmpty() ? interval : span.replace(' ', '\u00a0').replace("\u00a0—\u00a0", " — "));
             if (!row.detail.isEmpty()) word(a, col, row.detail, pal.muted);
         }
         if (!d.balance.isEmpty()) {
             int color = d.difference > 0 ? pal.onText : pal.offText;
             word(a, col, d.balance, d.difference == 0 ? pal.muted : color);
         }
+    }
+
+    /** The interval in its own tint, then the action in the row's colour. */
+    private static void timed(Base a, LinearLayout col, Logic.Shift row, int color, String interval) {
+        Ui.Pal pal = a.pal;
+        FlowRow line = new FlowRow(a, Ui.dp(a, 8), Ui.dp(a, 3));
+        line.setPadding(Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6), 0);
+        TextView time = Ui.text(a, 15, Ui.heavy(a), pal.status(row.state));
+        time.setText(interval);
+        time.setBackground(Ui.round(pal.soft(row.state), Ui.px(a, 8)));
+        time.setPadding(Ui.dp(a, 7), Ui.dp(a, 3), Ui.dp(a, 7), Ui.dp(a, 3));
+        line.addView(time);
+        TextView action = Ui.text(a, 15, Ui.heavy(a), color);
+        action.setText(row.action);
+        line.addView(action);
+        col.addView(line, Base.fill());
     }
 
     private static void word(Base a, LinearLayout col, String line, int color) {

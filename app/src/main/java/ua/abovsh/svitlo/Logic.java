@@ -3215,12 +3215,9 @@ public final class Logic {
     public static String[] heroFuture(Now n, String lastDay, boolean ahead) {
         String[] unknown = unknownFuture(n, lastDay, ahead);
         if (unknown.length > 0) return unknown;
+        // Every known end, as on the widget: what to expect after the event, before it comes.
         String[] next = widgetFuture(n);
-        // An unqualified end clock must belong to today, including its 24:00 boundary.
-        // Tomorrow too: "Вимкнуть завтра 05:00 до 09:30" names one day for both clocks.
-        boolean sameDay = n.next == OFF && n.confirmedEnd > n.change
-                && !MIDNIGHT.equals(n.changeClock) && dayDiff(n.change, n.confirmedEnd - 1) == 0;
-        if (!sameDay && !n.outageToMidnight) next[2] = n.dayEnd ? NO_TOMORROW : "";
+        if (next[2].isEmpty() && n.dayEnd) next[2] = NO_TOMORROW;
         return next;
     }
 

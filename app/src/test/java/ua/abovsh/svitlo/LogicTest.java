@@ -2482,7 +2482,7 @@ public class LogicTest {
         n = Logic.now(repeat('1', 44) + repeat('0', 16) + repeat('1', 36), OCT30, at(21, 0), false);
         assertFalse(n.tomorrow);
         assertEquals("до 06:00", Logic.widgetFuture(n)[2]);
-        assertEquals("", Logic.heroFuture(n, "")[2]);
+        assertEquals("до 06:00", Logic.heroFuture(n, "")[2]);  // the card shows every known end, as the widget
     }
 
     @Test
@@ -2726,7 +2726,7 @@ public class LogicTest {
         assertEquals("21:30–00:30 · 3 год світла", Logic.eventText(event, timeline, OCT30, at(21, 15)).text);
         Logic.Now n = Logic.now(timeline, OCT30, at(21, 20), false);
         assertEquals(Arrays.asList("Увімкнуть", "21:30", "до 00:30"), Arrays.asList(Logic.widgetFuture(n)));
-        assertEquals("", Logic.heroFuture(n, "")[2]);
+        assertEquals("до 00:30", Logic.heroFuture(n, "")[2]);
     }
 
     @Test public void possibleNoticeKeepsUncertaintyForKnownAndUnknownEnds() {

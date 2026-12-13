@@ -914,6 +914,7 @@ public final class Logic {
         public String changeClock = "";
         public String endDetail = "";
         boolean outageToMidnight;  // data ends at midnight, restoration is unconfirmed
+        boolean endUnpublished;  // what follows the event lasts to a midnight after which nothing is published
         long confirmedEnd;  // next definite interval, bounded by the opposite state on both sides
         /** When the state now on began, as far as the saved schedules know (seconds); 0 if unknown. */
         public long started;
@@ -1073,11 +1074,16 @@ public final class Logic {
         n.soon = change - now <= SOON_S;
         if (ch.size() > 1) {
             long end = slotStart(base, ch.get(1)[0]);
-            n.endDetail = "до " + until(end, now);
+            n.endDetail = "до " + endAfter(end);
             if ((c == '1' || c == '0') && next != '3' && ch.get(1)[1] == c) n.confirmedEnd = end;
-        } else if (n.state == ON && n.next == OFF && endsAtUnpublishedMidnight(tl, base, ch.get(0)[0])) {
-            n.outageToMidnight = true;
-            n.endDetail = "до " + MIDNIGHT;
+        } else {
+            // no change after the event while the data lasts: it lasts to the data's midnight, today's or tomorrow's
+            long end = publishedUntil(tl, base, ch.get(0)[0]);
+            if (end > change && hm(end).equals("00:00")) {
+                n.endDetail = "до " + endAfter(end);
+                n.endUnpublished = endsAtUnpublishedMidnight(tl, base, ch.get(0)[0]);
+                n.outageToMidnight = n.endUnpublished && n.state == ON && n.next == OFF;
+            }
         }
         if (ch.size() > 1 || next != '1') {  // "потім світло" with no end tells nothing new
             n.then = "потім " + coming(c, next) + (n.endDetail.isEmpty() ? "" : " " + n.endDetail);
@@ -1087,6 +1093,11 @@ public final class Logic {
         String when = n.tomorrow ? " завтра о " + hm(change) : " о " + at;
         n.hint = event(n) + when;
         n.hintIn = "(" + comingIn(change - now) + ")";
+    }
+
+    /** The end of what follows an event: its clock, a midnight as 24:00; the day is never named (2026-12-13). */
+    static String endAfter(long end) {
+        return hm(end).equals("00:00") ? MIDNIGHT : hm(end);
     }
 
     private static boolean endsAtUnpublishedMidnight(String tl, LocalDate base, int start) {
@@ -3327,7 +3338,8 @@ public final class Logic {
         String detail = nextDetail(n);
         if (n.outageToMidnight) detail += ", " + NO_TOMORROW;
         if (n.dayEnd) detail = lastsToMidnight(n) + " до " + MIDNIGHT + ", " + NO_TOMORROW;
-        if (n.next == ON && !n.endDetail.isEmpty()) detail += (detail.isEmpty() ? "" : ". ") + "Світло " + n.endDetail;
+        if (n.next == ON && !n.endDetail.isEmpty())
+            detail += (detail.isEmpty() ? "" : ". ") + "Світло " + n.endDetail + (n.endUnpublished ? ", " + NO_TOMORROW : "");
         return describeNow(n, detail);
     }
 

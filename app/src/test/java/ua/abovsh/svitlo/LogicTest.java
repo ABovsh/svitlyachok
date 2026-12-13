@@ -980,13 +980,46 @@ public class LogicTest {
         assertTrue(Logic.describeStats(Logic.window(new java.util.HashMap<>(), OCT30, 7)).contains("графіка немає"));
     }
 
+    /** What follows every event has its end beside the clock (2026-12-13: «Увімкнуть 19:00» stood bare when the light
+     *  ran to a midnight with tomorrow unpublished). Each kind of event, each kind of end. */
+    @Test public void everyEventSaysUntilWhenWhatFollowsLasts() {
+        String none = repeat('2', 48);
+        // power back, light to an unpublished midnight
+        Logic.Now n = Logic.now(repeat('1', 30) + repeat('0', 8) + repeat('1', 10) + none, OCT30, at(16, 0), false);
+        assertEquals(Arrays.asList("Увімкнуть", "19:00", "до 24:00"), Arrays.asList(Logic.widgetNext(n)));
+        assertTrue(Logic.heroDescription(n), Logic.heroDescription(n).contains("Світло до 24:00, графіка на завтра ще немає"));
+        // an outage to an unpublished midnight
+        n = Logic.now(repeat('1', 40) + repeat('0', 8) + none, OCT30, at(16, 0), false);
+        assertEquals(Arrays.asList("Вимкнуть", "20:00", "до 24:00"), Arrays.asList(Logic.widgetNext(n)));
+        // a possible outage to an unpublished midnight
+        n = Logic.now(repeat('1', 40) + repeat('3', 8) + none, OCT30, at(16, 0), false);
+        assertEquals("до 24:00", Logic.widgetNext(n)[2]);
+        // power back, then a whole published day without a change: tomorrow's midnight, still just 24:00
+        n = Logic.now(repeat('1', 30) + repeat('0', 8) + repeat('1', 10) + repeat('1', 48), OCT30, at(16, 0), false);
+        assertEquals(Arrays.asList("Увімкнуть", "19:00", "до 24:00"), Arrays.asList(Logic.widgetNext(n)));
+        // power back at midnight for all of tomorrow
+        n = Logic.now(repeat('0', 48) + repeat('1', 48), OCT30, at(23, 30), false);
+        assertEquals(Arrays.asList("Увімкнуть", "24:00", "до 24:00"), Arrays.asList(Logic.widgetNext(n)));
+        // an event tomorrow whose state lasts to the end of tomorrow's data
+        n = Logic.now(repeat('0', 48) + repeat('0', 12) + repeat('1', 36), OCT30, at(22, 0), false);
+        assertEquals(Arrays.asList("Увімкнуть завтра", "06:00", "до 24:00"), Arrays.asList(Logic.widgetNext(n)));
+        // an end on the next day is its clock alone, the day is never named (2026-12-13)
+        n = Logic.now(repeat('1', 47) + repeat('0', 5) + repeat('1', 44), OCT30, at(22, 0), false);
+        assertEquals(Arrays.asList("Вимкнуть", "23:30", "до 02:00"), Arrays.asList(Logic.widgetNext(n)));
+        n = Logic.now(repeat('1', 38) + repeat('0', 50) + repeat('1', 8), OCT30, at(16, 0), false);
+        assertEquals(Arrays.asList("Вимкнуть", "19:00", "до 20:00"), Arrays.asList(Logic.widgetNext(n)));
+        // data that stops inside a day claims no end
+        n = Logic.now(repeat('1', 40) + repeat('0', 7) + repeat('2', 49), OCT30, at(16, 0), false);
+        assertEquals("", Logic.widgetNext(n)[2]);
+    }
+
     @Test public void compactEventsKeepTomorrowMidnightAndPossibleOutagesExplicit() {
         String tl=repeat('1',60)+repeat('3',6)+repeat('1',30);
         Logic.Now n=Logic.now(tl,OCT30,at(22,0),false);
         assertEquals("через 8 год 00 хв · можливе вимкнення до 09:00",Logic.nextDetail(n));
         assertEquals(Arrays.asList("Можливо вимкнуть завтра","06:00","до 09:00"),Arrays.asList(Logic.widgetNext(n)));
         n=Logic.now(repeat('0',48)+repeat('1',48),OCT30,at(23,30),false);
-        assertEquals(Arrays.asList("Увімкнуть","24:00",""),Arrays.asList(Logic.widgetNext(n)));
+        assertEquals(Arrays.asList("Увімкнуть","24:00","до 24:00"),Arrays.asList(Logic.widgetNext(n)));
         n.change=0;assertEquals(Arrays.asList("","",""),Arrays.asList(Logic.widgetNext(n)));
     }
 
@@ -2686,7 +2719,7 @@ public class LogicTest {
         assertTrue(spoken, spoken.contains("Увімкнуть о 14:00"));
         assertTrue(spoken, spoken.contains("Світло до 02:00"));
         n = Logic.now(repeat('0', 28) + repeat('1', 20), OCT30, at(13, 0), false);
-        assertFalse(Logic.heroDescription(n).contains("Світло до"));
+        assertTrue(Logic.heroDescription(n).contains("Світло до 24:00, графіка на завтра ще немає"));
     }
 
     private static Logic.Event noticeEvent(int kind, long change, int lead) {
@@ -3331,7 +3364,7 @@ public class LogicTest {
         assertEquals(1, Logic.events(home(), gap, OCT30, at(10, 0), new Logic.Alerts()).size());
     }
 
-    @Test public void onlyAnUpcomingOutageThroughUnpublishedMidnightGetsTheLimit() {
+    @Test public void everyEventThroughTheDataMidnightGetsTheLimit() {
         String light = repeat('1', 45);
         String today = light + "000";
         String missing = repeat('2', 48);
@@ -3346,12 +3379,19 @@ public class LogicTest {
         Logic.Now known = Logic.now(today + repeat('1', 48), OCT30, now, false);
         assertEquals(D31, known.confirmedEnd);
         assertFalse(Logic.heroDescription(known).contains("графіка на завтра ще немає"));
-        for (String tl : List.of(light + "022" + missing, light + "333" + missing,
-                repeat('0', 45) + "111" + missing, repeat('3', 45) + "000" + missing,
-                today + "22" + repeat('1', 46), today + repeat('0', 48))) {
-            Logic.Now other = Logic.now(tl, OCT30, now, false);
-            assertEquals(tl, "", Logic.heroFuture(other, "")[2]);
-            assertEquals(tl, "", Logic.widgetFuture(other)[2]);
+        // every event lasting to the data's midnight says so (2026-12-13); data that stops inside a day claims nothing
+        java.util.Map<String, String> ends = new java.util.LinkedHashMap<>();
+        ends.put(light + "022" + missing, "");
+        ends.put(light + "333" + missing, "до 24:00");
+        ends.put(repeat('0', 45) + "111" + missing, "до 24:00");
+        ends.put(repeat('3', 45) + "000" + missing, "до 24:00");
+        ends.put(today + "22" + repeat('1', 46), "до 24:00");
+        ends.put(today + repeat('0', 48), "до 24:00");
+        for (var e : ends.entrySet()) {
+            Logic.Now other = Logic.now(e.getKey(), OCT30, now, false);
+            assertEquals(e.getKey(), e.getValue(), Logic.heroFuture(other, "")[2]);
+            assertEquals(e.getKey(), e.getValue(), Logic.widgetFuture(other)[2]);
+            assertFalse("only an outage is the widget's outage to midnight", other.outageToMidnight && other.next != Logic.OFF);
         }
         Logic.Now during = Logic.now(today + missing, OCT30, at(23, 0), false);
         assertEquals(List.of("Без увімкнень", "до 24:00", "графіка на завтра ще немає"),

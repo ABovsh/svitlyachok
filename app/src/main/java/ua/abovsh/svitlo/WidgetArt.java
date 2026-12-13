@@ -19,6 +19,8 @@ import java.util.List;
  */
 final class WidgetArt {
     private static final float SECTION_HEAD = .33f;
+    /** The least share of its size the main clock keeps when the end of what follows stands with it. */
+    static final float ROOM_FOR_END = .9f;
 
     private WidgetArt() {}
 
@@ -635,25 +637,46 @@ final class WidgetArt {
             small = text(Ui.bold(c), detail, b.pal.muted, Paint.Align.LEFT);
             smallRight = text(Ui.bold(c), detail, lit ? onFill(b.pal, m.now.next) : b.pal.muted, Paint.Align.LEFT);
             leftSpare = spare(start[1]);
-            rightSpare = spare(next[2]);
             float[] arrow = lit ? new float[] {0, 0} : Logic.paneArrow(s, room);
             reserve = arrow[0];
             arrowR = arrow[1];
             boolean leftClock = start[0].contains(":");
             boolean rightClock = next[1].contains(":");
             Paint clock = text(Ui.display(c), 100, b.pal.text, Paint.Align.LEFT);
-            float beside = Math.min(room * .54f, Math.min(clockSize(clock, leftClock, start[0], leftSpare + reserve),
-                    clockSize(clock, rightClock, next[1], rightSpare + reserve)));
+            float leftFit = clockSize(clock, leftClock, start[0], leftSpare + reserve);
             float stacked = Math.min(room * .42f, Math.min(clockSize(clock, leftClock, start[0], reserve),
                     clockSize(clock, rightClock, next[1], reserve)));
-            inline = leftSpare + rightSpare == 0 || beside >= stacked || headShare == SECTION_HEAD;  // the card's own order
-            float value = inline ? beside : stacked;
+            boolean asCard = headShare == SECTION_HEAD;  // the card's own order
+            float end = spare(next[2]);
+            float beside = Math.min(room * .54f, Math.min(leftFit, clockSize(clock, rightClock, next[1], end + reserve)));
+            boolean endInline = leftSpare + end == 0 || beside >= stacked || asCard;
+            float plain = Math.min(room * .54f, Math.min(leftFit, clockSize(clock, rightClock, next[1], reserve)));
+            boolean plainInline = leftSpare == 0 || plain >= stacked || asCard;
+            // what follows the event never costs the main clock more than a tenth of its size; a widget too
+            // small for both keeps the clock (2026-12-13)
+            boolean keepEnd = end > 0 && (asCard || shown(c, endInline ? beside : stacked, endInline, headShare, rightClock)
+                    >= ROOM_FOR_END * shown(c, plainInline ? plain : stacked, plainInline, headShare, rightClock));
+            rightSpare = keepEnd ? end : 0;
+            inline = keepEnd ? endInline : plainInline;
+            float inlineValue = keepEnd ? beside : plain;
+            float value = inline ? inlineValue : stacked;
             float head = Math.min(value * .8f, room * (inline ? headShare : .24f));
             title = text(Ui.heavy(c), head, b.pal.status(now.state), Paint.Align.LEFT);
             int labelInk = b.pal.status(Logic.futureTitleState(m.now));
             label = text(Ui.heavy(c), head, lit ? onFill(b.pal, m.now.next) : labelInk, Paint.Align.LEFT);
             left = text(leftClock ? Ui.display(c) : Ui.bold(c), leftClock ? value : head, b.pal.status(now.state), Paint.Align.LEFT);
             right = text(rightClock ? Ui.display(c) : Ui.bold(c), rightClock ? value : head, lit ? onFill(b.pal, m.now.next) : b.pal.status(Logic.widgetRightState(now, next[1])), Paint.Align.LEFT);
+        }
+
+        /** The clock's size as drawn: draw() shrinks every row alike when they do not fit the height. */
+        private float shown(Context c, float value, boolean inline, float headShare, boolean clocks) {
+            float first = height(text(Ui.heavy(c), Math.min(value * .8f, room * (inline ? headShare : .24f)), 0, Paint.Align.LEFT));
+            float tall = clocks ? height(text(Ui.display(c), value, 0, Paint.Align.LEFT)) : first;
+            float third = inline ? 0 : height(small);
+            float line = Math.max(2.4f * s, Math.min(4 * s, room * .045f));
+            float knob = line * 1.15f + .8f * s;
+            float used = first + tall + third + (third == 0 || leftSpare > 0 ? 2 * knob + 2 * s : 0);
+            return value * Math.min(1, room / used);
         }
 
         /** The moment drawn, for the line of the interval. */

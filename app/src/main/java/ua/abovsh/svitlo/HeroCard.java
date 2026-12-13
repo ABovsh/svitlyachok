@@ -178,7 +178,8 @@ final class HeroCard extends ViewGroup {
     @Override protected void onMeasure(int width, int height) {
         Context c = getContext();
         int inner = Math.max(1, MeasureSpec.getSize(width) - getPaddingLeft() - getPaddingRight());
-        half = inner / 2;
+        // the divider stands a little left of the middle: what comes has its clock and its end beside it
+        half = Math.round(inner * .47f);
         int proposedLeft = Math.max(1, half - Ui.dp(c, 8));
         int proposedRight = Math.max(1, inner - half - Ui.dp(c, 14));
         float minimumClock = Ui.compactSp(c, 17, 1.1f);

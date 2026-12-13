@@ -363,6 +363,38 @@ public class WidgetGeometryTest {
         }
     }
 
+    /** What follows the event never costs the main clock more than a tenth of its size, with tomorrow's grid or
+     *  without; a widget too small for both keeps the clock (2026-12-13). */
+    @Test
+    public void theEndNeverMakesTheMainClockMuchSmaller() throws Exception {
+        for (int dpi : new int[] {160, 420}) theEndNeverMakesTheMainClockMuchSmaller(dpi);
+    }
+
+    private void theEndNeverMakesTheMainClockMuchSmaller(int dpi) throws Exception {
+        Context app = MainScreenGeometryFixture.profile(411, scale, theme, dpi);
+        MainScreenGeometryFixture.seed(app, theme, Scenario.NORMAL, 15);
+        WidgetArt.Model model = WidgetArt.model(app, Sync.now(), "p4");
+        long now = Logic.slotStart(model.base, 32) + 60;
+        String today = "1".repeat(10) + "0".repeat(8) + "1".repeat(12) + "0".repeat(8) + "1".repeat(10);
+        for (String tl : List.of(today + "2".repeat(48), today + "1".repeat(10) + "0".repeat(8) + "1".repeat(30))) {
+            for (Size size : SIZES) {
+                if (Logic.widgetForm(size.width, size.height) != Logic.W_FULL) continue;
+                model.tl = tl;
+                model.now = Logic.now(tl, model.base, now, false);
+                String end = model.now.endDetail;
+                assertFalse(tl, end.isEmpty());
+                CanvasGeometry.Frame with = widgetFrame(app, model, now, size.width, size.height);
+                model.now = Logic.now(tl, model.base, now, false);
+                model.now.endDetail = "";
+                CanvasGeometry.Frame plain = widgetFrame(app, model, now, size.width, size.height);
+                float bottom = size.height * app.getResources().getDisplayMetrics().density;
+                float kept = text(with, "19:00", 0, bottom).ink().height();
+                float alone = text(plain, "19:00", 0, bottom).ink().height();
+                assertTrue(dpi + " " + size + " " + end + ": clock " + kept + " of " + alone, kept >= WidgetArt.ROOM_FOR_END * alone - .5f);
+            }
+        }
+    }
+
     private WidgetArt.Model midnightModel(Context app) throws Exception {
         MainScreenGeometryFixture.seed(app, theme, Scenario.NORMAL, 15);
         WidgetArt.Model model = WidgetArt.model(app, Sync.now(), "p4");
@@ -402,7 +434,11 @@ public class WidgetGeometryTest {
             model.tl = missing;
             model.now = Logic.now(missing, model.base, now, false);
             CanvasGeometry.Frame frame = widgetFrame(app, model, now, size.width, size.height);
-            for (String words : List.of("Вимкнуть", "22:30", "до 24:00")) {
+            // the end stands where it has room without making the clock much smaller, the same in both
+            long ends = reference.text.stream().filter(t -> t.value().equals("до 24:00")).count();
+            assertEquals(size + ": the end in both or in neither", ends, frame.text.stream().filter(t -> t.value().equals("до 24:00")).count());
+            if (size.width >= 300) assertEquals(size + ": a roomy widget keeps the end", 1, ends);
+            for (String words : ends > 0 ? List.of("Вимкнуть", "22:30", "до 24:00") : List.of("Вимкнуть", "22:30")) {
                 CanvasGeometry.Text expected = text(reference, words, 0, (float) size.height);
                 CanvasGeometry.Text actual = text(frame, words, 0, (float) size.height);
                 assertEquals(expected.baseline(), actual.baseline(), 0);

@@ -309,6 +309,35 @@ public class MainScreenLayoutTest {
         }
     }
 
+    /**
+     * An event whose state lasts to the data's midnight keeps its end too (2026-12-13: «Увімкнуть 19:00» stood bare
+     * before a light that ran to an unpublished midnight), today's midnight or tomorrow's alike, never hidden.
+     */
+    @Test
+    public void anEndAtTheDataMidnightStaysBesideTheClock() throws Exception {
+        String today = "1".repeat(10) + "0".repeat(8) + "1".repeat(12) + "0".repeat(8) + "1".repeat(10);
+        long now = java.time.ZonedDateTime.of(2026, 12, 13, 16, 1, 0, 0, java.time.ZoneId.of("Europe/Kyiv")).toEpochSecond();
+        String[][] cases = {{today + "2".repeat(48), "до 24:00"}, {today + "1".repeat(48), "до 24:00"}};
+        for (int width : new int[] {360, 393, 411, 480}) {
+            var app = MainScreenGeometryFixture.profile(width, 1f, "dark", DPI);
+            for (String[] c : cases) {
+                Logic.Now n = Logic.now(c[0], Logic.today(now), now, false);
+                String[] next = Logic.heroFuture(n, "");
+                HeroCard card = new HeroCard(app, Ui.pal(app), "Дача · Київська область · черга 4.2", n, next, false);
+                ViewGeometry.layout(card, Ui.dp(app, width - 32), 0, View.MeasureSpec.UNSPECIFIED);
+                TextView clock = text(card, "19:00");
+                TextView end = text(card, c[1]);
+                assertTrue(width + ": «" + c[1] + "» beside 19:00", end != null);
+                assertTrue(clock.getRight() <= end.getLeft());
+                android.text.Layout layout = end.getLayout();
+                int last = end.getTop() + layout.getLineBaseline(layout.getLineCount() - 1);
+                assertEquals(width + ": the end's last line stands on the clock's baseline", clock.getTop() + clock.getBaseline(), last);
+                assertTrue(width + ": the end stays inside the card", end.getRight() <= card.getWidth() - card.getPaddingRight());
+                assertTrue(width + ": the end stays under the title", end.getTop() >= text(card, "Увімкнуть").getBottom());
+            }
+        }
+    }
+
     private static void assertSidePlacement(TextView start, TextView side) {
         if (side == null) return;
         assertTrue(start.getRight() <= side.getLeft());

@@ -237,14 +237,14 @@ final class Sync {
         show(c, id, place, channel, n, reminder, false);
     }
 
+    private static int reminderIcon(Logic.Notice n) {
+        if (n.state == Logic.MAYBE) return R.drawable.ic_notify_maybe;
+        return n.on ? R.drawable.ic_notify_on : R.drawable.ic_notify_off;
+    }
+
     private static void show(Context c, int id, String place, String channel, Logic.Notice n, boolean reminder, boolean silent) {
-        int icon = R.drawable.ic_notify_calendar;
-        int colour = GOLD;
-        if (reminder) {
-            icon = n.on ? R.drawable.ic_notify_on : R.drawable.ic_notify_off;
-            if (n.state == Logic.MAYBE) icon = R.drawable.ic_notify_maybe;
-            colour = reminderColour(n);
-        }
+        int icon = reminder ? reminderIcon(n) : R.drawable.ic_notify_calendar;
+        int colour = reminder ? reminderColour(n) : GOLD;
         ensureChannels(c);
         long now = now();
         if (Prefs.quietNights(c) && Logic.quiet(now)) channel = CH_QUIET;

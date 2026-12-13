@@ -47,7 +47,7 @@ final class StatsChart extends View {
     void set(List<Logic.DayStat> data) {
         days = new ArrayList<>(data); weeks.clear();
         minutesScale = NORMAL_DAY;
-        for (Logic.DayStat day : days) minutesScale = Math.max(minutesScale, Logic.dayMinutes(day.date));
+        for (Logic.DayStat day : days) minutesScale = Math.max(minutesScale, (float) Logic.dayMinutes(day.date));
         average = (float) Logic.statAverageMinutes(days, Logic.ON);
         setContentDescription(Logic.describeStats(days)); invalidate();
     }
@@ -58,7 +58,7 @@ final class StatsChart extends View {
         List<Logic.DayStat> known = new ArrayList<>();
         minutesScale = NORMAL_DAY;
         for (Logic.WeekStat w : weeks) {
-            minutesScale = Math.max(minutesScale, w.onMinutes);
+            minutesScale = Math.max(minutesScale, (float) w.onMinutes);
             known.addAll(w.days);
             desc.append(date(w.from)).append(" — ").append(date(w.to)).append(": ")
                     .append(w.onMinutes < 0 ? "немає даних" : Logic.hoursMinutes(w.onMinutes) + ", " + Logic.spokenPercent(w.onPercent))
@@ -119,8 +119,9 @@ final class StatsChart extends View {
     }
 
     private void dayBar(Canvas cv, Logic.DayStat d) {
+        java.time.LocalDate date = java.util.Objects.requireNonNull(d.date);  // a drawn day always has its date
         float half = chartH * 30f / minutesScale;
-        bar.top = bar.bottom - chartH * Logic.dayMinutes(d.date) / minutesScale;
+        bar.top = bar.bottom - chartH * Logic.dayMinutes(date) / minutesScale;
         if (!Logic.statKnown(d)) { missing(cv); return; }
         clip.reset(); clip.addRoundRect(bar, Ui.px(getContext(),5),Ui.px(getContext(),5),Path.Direction.CW);
         cv.save(); cv.clipPath(clip);
@@ -138,7 +139,7 @@ final class StatsChart extends View {
             if (y > bar.top + cut && y < bar.bottom - cut) cv.drawRect(bar.left, y - cut, bar.right, y + cut, paint);
         }
         cv.restore();
-        if (d.date.equals(Logic.today(Sync.now()))) {  // today: a frame round its bar
+        if (date.equals(Logic.today(Sync.now()))) {  // today: a frame round its bar
             float out = Ui.px(getContext(), 3);
             brush.r2.set(bar.left - out, bar.top - out, bar.right + out, bar.bottom + out);
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Ui.px(getContext(), 2)); paint.setColor(pal.accentText);
@@ -148,8 +149,9 @@ final class StatsChart extends View {
     }
 
     private void dayText(Canvas cv, Logic.DayStat d) {
+        java.time.LocalDate date = java.util.Objects.requireNonNull(d.date);  // a drawn day always has its date
         float half = chartH * 30f / minutesScale;
-        bar.top = bar.bottom - chartH * Logic.dayMinutes(d.date) / minutesScale;
+        bar.top = bar.bottom - chartH * Logic.dayMinutes(date) / minutesScale;
         float x = bar.centerX();
         if (Logic.statKnown(d)) {
             float pad = Ui.px(getContext(), 3);
@@ -165,9 +167,9 @@ final class StatsChart extends View {
                 number(cv, Logic.statLabel(d, Logic.ON), x, bar.bottom - Ui.px(getContext(), 5));
             }
         }
-        String day = WEEKDAYS[d.date.getDayOfWeek().getValue()-1];
+        String day = WEEKDAYS[date.getDayOfWeek().getValue()-1];
         float y=bar.bottom-label.ascent()+Ui.px(getContext(),5);
-        if (d.date.equals(Logic.today(Sync.now()))) {
+        if (date.equals(Logic.today(Sync.now()))) {
             float w = label.measureText(day) / 2 + Ui.px(getContext(), 7);
             brush.r2.set(x - w, y + label.ascent() - Ui.px(getContext(), 3), x + w, y + label.descent() + Ui.px(getContext(), 3));
             paint.setColor(pal.accentText);

@@ -261,10 +261,10 @@ public class ReviewAndroidTest extends AndroidRegressionFixture {
         String raw = new org.json.JSONObject(feed(DAY, after)).put("days",
                 new org.json.JSONObject().put(DAY.toString(), new org.json.JSONObject(Map.of("1.1", after, "3.2", after)))).toString();
         putFeed(REGION, raw, NOW);
-        String record = DAY + "|" + before + "|" + after + "|" + NOW + "|20";
-        Prefs.setChange(context, SECOND, record);
+        String changeRecord = DAY + "|" + before + "|" + after + "|" + NOW + "|20";
+        Prefs.setChange(context, SECOND, changeRecord);
         Intent intent = new Intent(context, MainActivity.class).putExtra(MainActivity.EXTRA_PLACE, SECOND)
-                .putExtra(MainActivity.EXTRA_CHANGE, record);
+                .putExtra(MainActivity.EXTRA_CHANGE, changeRecord);
         try (var controller = Robolectric.buildActivity(MainActivity.class, intent).setup()) {
             Dialog carried = ShadowDialog.getLatestDialog();
             assertText(carried.findViewById(android.R.id.content), "Бібліотека · черга 3.2");
@@ -383,7 +383,7 @@ public class ReviewAndroidTest extends AndroidRegressionFixture {
         static void untilToast() throws InterruptedException {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (ShadowToast.getLatestToast() == null && System.nanoTime() < deadline) {
-                Thread.sleep(10);
+                java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));  // the refresh runs on its own thread
                 shadowOf(Looper.getMainLooper()).idle();
             }
         }

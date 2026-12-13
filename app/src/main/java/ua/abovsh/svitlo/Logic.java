@@ -2539,15 +2539,15 @@ public final class Logic {
         }
 
         private List<Shift> changeRows(String old, String neu, int from, List<Change> all) {
-            List<Shift> rows = transitions(old, neu, from);
-            for (Change c : all) combineMove(c, from, rows);
-            if (rows.size() == 1) {
-                Shift only = rows.get(0);
+            List<Shift> shifts = transitions(old, neu, from);
+            for (Change c : all) combineMove(c, from, shifts);
+            if (shifts.size() == 1) {
+                Shift only = shifts.get(0);
                 if (only.end == 48 && only.start > 0 && old.charAt(only.start - 1) == '0' && ADDED.equals(only.action))
-                    rows.set(0, new Shift(only.start, 48, OFF, "Ще " + hoursMinutes(intervalMinutes(dayDate, only.start, 48)) + " без світла", ""));
+                    shifts.set(0, new Shift(only.start, 48, OFF, "Ще " + hoursMinutes(intervalMinutes(dayDate, only.start, 48)) + " без світла", ""));
             }
-            rows.sort(java.util.Comparator.comparingInt(r -> r.start));
-            return rows;
+            shifts.sort(java.util.Comparator.comparingInt(r -> r.start));
+            return shifts;
         }
     }
 

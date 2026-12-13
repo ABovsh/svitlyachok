@@ -73,8 +73,8 @@ final class HeroCard extends ViewGroup {
         place.setText(name); place.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); addView(place); label = place;
         currentTitle = text(now.title, 20, Ui.heavy(c), pal.status(now.state));
         futureTitle = text(now.currentGap ? "" : next[0], 20, Ui.heavy(c), nextInk);
-        currentClock = text(start[0], 27, start[0].contains(":") ? Ui.display(c) : Ui.bold(c), pal.status(now.state));
-        futureClock = text(next[1], 27, next[1].contains(":") ? Ui.display(c) : Ui.bold(c), valueInk);
+        currentClock = text(start[0], 27, clockFace(c, start[0]), pal.status(now.state));
+        futureClock = text(next[1], 27, clockFace(c, next[1]), valueInk);
         currentSide = text(start[1], 13, Ui.bold(c), pal.muted);
         futureSide = text(beside && !now.dayEnd ? next[2] : "", 13, Ui.bold(c), lit ? nextInk : pal.muted);
         elapsed = text(now.already, 13.5f, Ui.body(c), pal.muted);
@@ -91,6 +91,11 @@ final class HeroCard extends ViewGroup {
         wideRows = new TextView[][] {{label}, {currentTitle, futureTitle}, {currentClock, currentSide, futureClock, futureSide}, {elapsed, remaining}};
         narrowRows = new TextView[][] {{label}, {currentTitle}, {currentClock, currentSide}, {elapsed}, {futureTitle}, {futureClock, futureSide}, {remaining}};
         update(now);
+    }
+
+    /** A clock in the display face, a word in bold. */
+    private static android.graphics.Typeface clockFace(Context c, String value) {
+        return value.contains(":") ? Ui.display(c) : Ui.bold(c);
     }
 
     private TextView text(String value, float sp, android.graphics.Typeface face, int colour) {

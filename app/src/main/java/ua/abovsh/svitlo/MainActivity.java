@@ -608,16 +608,7 @@ public class MainActivity extends Base {
                      String share) {
         boolean tomorrow = nowRel < 0;  // only today has a "now" on its bar
         boolean noData = slots == null && Store.data(this, p.region) == null;
-        String noSchedule = tomorrow && !noData ? "графік ще не опубліковано" : "";
-        ImageView button = null;
-        if (slots != null && share != null) {
-            button = iconButton(R.drawable.ic_share, share, v -> Share.send(this, p, date));
-            button.setBackground(null);
-        }
-        DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
-                : java.util.Collections.singletonList(noSchedule), slots != null ? pal.onText : pal.muted, button);
-        if (slots == null) head.setContentDescription(noData ? title : Logic.describe(title, null));
-        else intervals(head, p, date);
+        DayHeader head = dayHead(p, date, title, slots, share, tomorrow, noData);
         android.widget.FrameLayout section = new android.widget.FrameLayout(this);
         LinearLayout inner = Ui.column(this);
         inner.addView(head, fill());
@@ -638,6 +629,22 @@ public class MainActivity extends Base {
         bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         bar.setOnClickListener(v -> tips.touched(section, bar, slots, date, Prefs.knownHistory(this, p, Store.data(this, p.region))));
         inner.addView(bar, fill());
+    }
+
+    /** The day's heading: its name, its light and the share button, or why there is no schedule. */
+    private DayHeader dayHead(Logic.Place p, LocalDate date, String title, String slots, String share, boolean tomorrow,
+                              boolean noData) {
+        String noSchedule = tomorrow && !noData ? "графік ще не опубліковано" : "";
+        ImageView button = null;
+        if (slots != null && share != null) {
+            button = iconButton(R.drawable.ic_share, share, v -> Share.send(this, p, date));
+            button.setBackground(null);
+        }
+        DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
+                : java.util.Collections.singletonList(noSchedule), slots != null ? pal.onText : pal.muted, button);
+        if (slots == null) head.setContentDescription(noData ? title : Logic.describe(title, null));
+        else intervals(head, p, date);
+        return head;
     }
 
     private String notPublished(Logic.Place p) {

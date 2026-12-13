@@ -276,7 +276,7 @@ public class MainScreenGeometryTest {
             case TOMORROW -> "06:00";
             case NIGHT -> "21:30";
             case SOON_OFF, SOON_MAYBE -> "17:30";
-            case NO_FEED -> "Інтернет потрібен для першого завантаження";
+            case NO_FEED -> "Не вдалося завантажити графік. Перевірте інтернет.";
             default -> "";
         };
         assertTrue(active + " expected " + expected + " in " + describe(next),

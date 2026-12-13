@@ -28,7 +28,9 @@ final class StatsChart extends View {
     private final DashPathEffect averageDash;
     private List<Logic.DayStat> days = new ArrayList<>();
     private List<Logic.WeekStat> weeks = new ArrayList<>();
-    private float average = -1;
+    private static final float NORMAL_DAY = 1440f;
+    private float average = -1f;
+    private float minutesScale = NORMAL_DAY;
 
     StatsChart(Context c, Ui.Pal pal) {
         super(c); this.pal = pal;
@@ -44,6 +46,8 @@ final class StatsChart extends View {
 
     void set(List<Logic.DayStat> data) {
         days = new ArrayList<>(data); weeks.clear();
+        minutesScale = NORMAL_DAY;
+        for (Logic.DayStat day : days) minutesScale = Math.max(minutesScale, Logic.dayMinutes(day.date));
         average = (float) Logic.statAverageMinutes(days, Logic.ON);
         setContentDescription(Logic.describeStats(days)); invalidate();
     }
@@ -52,10 +56,12 @@ final class StatsChart extends View {
         weeks = new ArrayList<>(data); days.clear();
         StringBuilder desc = new StringBuilder("Середній час зі світлом на день за графіком. ");
         List<Logic.DayStat> known = new ArrayList<>();
+        minutesScale = NORMAL_DAY;
         for (Logic.WeekStat w : weeks) {
+            minutesScale = Math.max(minutesScale, w.onMinutes);
             known.addAll(w.days);
             desc.append(date(w.from)).append(" — ").append(date(w.to)).append(": ")
-                    .append(w.onMinutes < 0 ? "немає даних" : Logic.hoursMinutes(w.onMinutes) + ", " + w.onPercent + " відсотків")
+                    .append(w.onMinutes < 0 ? "немає даних" : Logic.hoursMinutes(w.onMinutes) + ", " + Logic.spokenPercent(w.onPercent))
                     .append(", повних днів із графіком ").append(w.known).append(" із 7. ");
         }
         average = (float) Logic.statAverageMinutes(known, Logic.ON);
@@ -91,7 +97,7 @@ final class StatsChart extends View {
             if (weeks.isEmpty()) dayBar(cv, days.get(i)); else weekBar(cv, weeks.get(i));
         }
         if (average >= 0) {
-            float y = top + chartH * (1 - average / 1440f);
+            float y = top + chartH * (1 - average / minutesScale);
             paint.setColor(pal.accentText); paint.setStrokeWidth(Ui.px(getContext(), 1.3f));
             paint.setPathEffect(averageDash);
             cv.drawLine(axis, y, (float) getWidth(), y, paint); paint.setPathEffect(null);
@@ -113,20 +119,22 @@ final class StatsChart extends View {
     }
 
     private void dayBar(Canvas cv, Logic.DayStat d) {
+        float half = chartH * 30f / minutesScale;
+        bar.top = bar.bottom - chartH * Logic.dayMinutes(d.date) / minutesScale;
         if (!Logic.statKnown(d)) { missing(cv); return; }
         clip.reset(); clip.addRoundRect(bar, Ui.px(getContext(),5),Ui.px(getContext(),5),Path.Direction.CW);
         cv.save(); cv.clipPath(clip);
         paint.setColor(pal.unknown); cv.drawRect(bar,paint);
-        paint.setColor(pal.on); cv.drawRect(bar.left,bar.bottom-chartH*d.on/48f,bar.right,bar.bottom,paint);
-        paint.setColor(pal.off); cv.drawRect(bar.left,bar.top,bar.right,bar.top+chartH*d.off/48f,paint);
+        paint.setColor(pal.on); cv.drawRect(bar.left,bar.bottom-half*d.on,bar.right,bar.bottom,paint);
+        paint.setColor(pal.off); cv.drawRect(bar.left,bar.top,bar.right,bar.top+half*d.off,paint);
         if(d.maybe>0) {
-            brush.r2.set(bar.left,bar.top+chartH*d.off/48f,bar.right,bar.top+chartH*(d.off+d.maybe)/48f);
+            brush.r2.set(bar.left,bar.top+half*d.off,bar.right,bar.top+half*(d.off+d.maybe));
             paint.setColor(pal.soft(Logic.MAYBE)); cv.drawRect(brush.r2,paint); BarView.stripes(brush.on(cv),brush.r2);
         }
         // a thin cut of the card between the colours: each segment reads as its own number
         paint.setColor(pal.card);
         float cut = Ui.px(getContext(), 1);
-        for (float y : new float[] {bar.top + chartH * d.off / 48f, bar.top + chartH * (d.off + d.maybe) / 48f, bar.bottom - chartH * d.on / 48f}) {
+        for (float y : new float[] {bar.top + half * d.off, bar.top + half * (d.off + d.maybe), bar.bottom - half * d.on}) {
             if (y > bar.top + cut && y < bar.bottom - cut) cv.drawRect(bar.left, y - cut, bar.right, y + cut, paint);
         }
         cv.restore();
@@ -140,18 +148,20 @@ final class StatsChart extends View {
     }
 
     private void dayText(Canvas cv, Logic.DayStat d) {
+        float half = chartH * 30f / minutesScale;
+        bar.top = bar.bottom - chartH * Logic.dayMinutes(d.date) / minutesScale;
         float x = bar.centerX();
         if (Logic.statKnown(d)) {
             float pad = Ui.px(getContext(), 3);
             float tall = value.descent() - value.ascent();
             String off = Logic.statLabel(d, Logic.OFF);
-            if (Logic.numberInside(chartH * d.off / 48f, -value.ascent(), pad)) {
+            if (Logic.numberInside(half * d.off, -value.ascent(), pad)) {
                 number(cv, off, x, bar.top - value.ascent() + pad);
             } else if (!off.isEmpty()) {  // too short for its number: it stands above the bar, in its colour
                 value.setColor(pal.offText);
                 cv.drawText(off, x, bar.top - Ui.px(getContext(), 4) - value.descent(), value);
             }
-            if (Logic.numberInside(chartH * d.on / 48f, tall * .8f, pad)) {
+            if (Logic.numberInside(half * d.on, tall * .8f, pad)) {
                 number(cv, Logic.statLabel(d, Logic.ON), x, bar.bottom - Ui.px(getContext(), 5));
             }
         }
@@ -177,14 +187,14 @@ final class StatsChart extends View {
 
     private void weekBar(Canvas cv,Logic.WeekStat w) {
         if(w.onMinutes<0) { missing(cv); return; }
-        float y=bar.bottom-chartH*w.onMinutes/1440f;
+        float y=bar.bottom-chartH*w.onMinutes/minutesScale;
         paint.setColor(pal.on); cv.drawRoundRect(bar.left,y,bar.right,bar.bottom,Ui.px(getContext(),5),Ui.px(getContext(),5),paint);
     }
 
     private void weekText(Canvas cv,Logic.WeekStat w) {
         float x=bar.centerX();
         if(w.onMinutes>=0) {
-            float y=bar.bottom-chartH*w.onMinutes/1440f;
+            float y=bar.bottom-chartH*w.onMinutes/minutesScale;
             float above=y-Ui.px(getContext(),5);
             onCard(cv,w.onPercent+"%",x,above);
             String hours=String.format(Locale.ROOT,"%.1f",w.onMinutes/60f).replace('.',',');
@@ -208,5 +218,5 @@ final class StatsChart extends View {
         cv.drawText(text,x,y,value);
     }
 
-    private static String date(java.time.LocalDate d) {return d.getDayOfMonth()+"."+String.format(Locale.ROOT,"%02d",d.getMonthValue());}
+    private static String date(java.time.LocalDate d) {return Logic.shortDate(d);}
 }

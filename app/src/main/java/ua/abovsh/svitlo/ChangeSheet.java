@@ -4,6 +4,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * What a change of the schedule moved: the day's grid in the app's own colours with only the half
@@ -13,24 +14,37 @@ final class ChangeSheet {
     private ChangeSheet() {}
 
     static void show(Base a, Logic.Changed c) {
+        show(a, null, c);
+    }
+
+    static void show(Base a, Logic.Place place, Logic.Changed c) {
         LinearLayout col = Ui.column(a);
         BottomSheet.grip(a, col);
+        if (place != null) Logic.changeHistory(c, Prefs.knownHistory(a, place, Store.data(a, place.region)));
         String span = c.next == null ? "" : Logic.overnight(c.display, c.next.display);
-        append(a, col, c, span);
-        if (c.next != null) append(a, col, c.next, span);
+        List<Logic.Place> places = Prefs.places(a);
+        String location = place != null && places.size() > 1 ? Logic.withQueue(place, Logic.placeLabel(place, places)) : "";
+        append(a, col, c, span, location);
+        if (c.next != null) append(a, col, c.next, span, "");
         BottomSheet.show(a, col, () -> { });
     }
 
-    private static void append(Base a, LinearLayout col, Logic.Changed c, String span) {
+    private static void append(Base a, LinearLayout col, Logic.Changed c, String span, String location) {
         Ui.Pal pal = a.pal;
         long now = Sync.now();
         LocalDate date = LocalDate.parse(c.day);
         boolean today = date.equals(Logic.today(now));
         TextView title = Ui.text(a, 19, Ui.display(a), pal.text);
         title.setText("Що змінилося · " + c.display.date);
-        title.setPadding(Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 10));
+        title.setPadding(Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, location.isEmpty() ? 10 : 2));
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         col.addView(title, Base.fill());
+        if (!location.isEmpty()) {
+            TextView name = Ui.text(a, 13, Ui.heavy(a), pal.muted);
+            name.setText(location);
+            name.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), Ui.dp(a, 8));
+            col.addView(name, Base.fill());
+        }
 
         LinearLayout card = Ui.column(a);
         card.setBackground(Ui.round(pal.card, Ui.px(a, 16)));

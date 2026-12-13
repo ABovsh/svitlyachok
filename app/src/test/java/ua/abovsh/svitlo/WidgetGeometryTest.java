@@ -446,7 +446,7 @@ public class WidgetGeometryTest {
             }
         }
         String spoken = WidgetArt.describe(model);
-        assertTrue(spoken, spoken.contains("потім без світла до 24:00") && spoken.contains("Завтра: графіка ще немає"));
+        assertTrue(spoken, spoken.contains("потім без світла до 24:00") && spoken.contains("Графік на завтра ще не опубліковано"));
     }
 
     private static List<String> widgetWords(Context app, WidgetArt.Model model, int width, int height) {

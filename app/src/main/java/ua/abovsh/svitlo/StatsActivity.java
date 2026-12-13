@@ -6,7 +6,6 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.List;
-import java.util.Locale;
 
 /** Daily detail for a week, positive daily averages for four completed weeks. */
 public class StatsActivity extends Base {
@@ -152,8 +151,8 @@ public class StatsActivity extends Base {
             r.addView(monthText, cell(MONTH_DP));
             r.addView(changeText, cell(CHANGE_DP));
         }
-        r.setContentDescription(p.name + ", черга " + Logic.queue(p.group) + ": за тиждень " + spoken(week)
-                + ", за 4 тижні " + spoken(month) + ", зміна " + Logic.changeWords(change) + (chosen ? ", вибрано" : ", показати графік"));
+        r.setContentDescription(Logic.withQueue(p, Logic.placeLabel(p, Prefs.places(this))) + ": за тиждень " + Logic.spokenPercent(week)
+                + ", за 4 тижні " + Logic.spokenPercent(month) + ", зміна " + Logic.changeWords(change) + (chosen ? ", вибрано" : ", показати графік"));
         r.setOnClickListener(v -> { place = p.id; render(); });
         return r;
     }
@@ -170,10 +169,6 @@ public class StatsActivity extends Base {
         return share < 0 ? "—" : share + "%";
     }
 
-    private static String spoken(int share) {
-        return share < 0 ? "немає даних" : share + " відсотків";
-    }
-
     private int changeInk(int change) {
         if (change == Integer.MIN_VALUE || change == 0) return pal.muted;
         return change > 0 ? pal.onText : pal.offText;
@@ -183,9 +178,10 @@ public class StatsActivity extends Base {
     private View rowName(Logic.Place p) {
         FlowRow name = new FlowRow(this, Ui.dp(this, 5), Ui.dp(this, 2));
         FitText title = new FitText(this, 15, 13, 2, Ui.heavy(this), pal.text).compact(1.1f);
-        title.setText(p.name);
+        String label = Logic.placeLabel(p, Prefs.places(this));
+        title.setText(label);
         name.addView(title);
-        if (!Logic.autoNamed(p)) {
+        if (!Logic.withQueue(p, label).equals(label)) {
             TextView q = Ui.text(this, 12.5f, Ui.body(this), pal.muted);
             q.setText(Logic.queue(p.group));
             name.addView(q);
@@ -223,7 +219,7 @@ public class StatsActivity extends Base {
         card.setBackground(Ui.card(this, pal, 0));
         LinearLayout words = Ui.column(this);
         FitText head = new FitText(this, 16, 14, 2, Ui.heavy(this), pal.text).compact(1.1f);
-        head.setText(p.name); words.addView(head, fill());
+        head.setText(Logic.placeLabel(p, Prefs.places(this))); words.addView(head, fill());
         FitText range = new FitText(this, 12.5f, 12, 2, Ui.body(this), pal.muted);
         range.setText(days == 7 ? date(daily.get(0)) + " — " + date(daily.get(6)) + " · годин на добу"
                 : shortDate(weeks.get(0).from) + " — " + shortDate(weeks.get(3).to) + " · у середньому за добу");
@@ -295,11 +291,11 @@ public class StatsActivity extends Base {
     }
 
     private static String shortDate(java.time.LocalDate date) {
-        return String.format(Locale.ROOT, "%d.%02d", date.getDayOfMonth(), date.getMonthValue());
+        return Logic.shortDate(date);
     }
 
     private static String date(Logic.DayStat d) {
-        return String.format(Locale.ROOT, "%d.%02d", d.date.getDayOfMonth(), d.date.getMonthValue());
+        return Logic.shortDate(d.date);
     }
 
     private View period() {

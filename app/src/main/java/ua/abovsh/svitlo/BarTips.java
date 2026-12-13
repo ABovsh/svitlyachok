@@ -27,7 +27,8 @@ final class BarTips {
     }
 
     /** A touch of a run: shown, moved to it, or taken away when it was this one. */
-    void touched(FrameLayout section, BarView touched, String day) {
+    void touched(FrameLayout section, BarView touched, String day, java.time.LocalDate date,
+                 java.util.Map<java.time.LocalDate, String> history) {
         int[] run = Logic.barRun(day, touched.touchedSlot());
         boolean same = touched == bar && run[0] == from;
         hide();
@@ -36,7 +37,7 @@ final class BarTips {
         bar = touched;
         from = run[0];
         bar.choose(run[0], run[1]);
-        show(Logic.barTip(day, run[0], run[1]), Logic.barTipSlot(run[0], run[1]));
+        show(Logic.barTip(day, run[0], run[1], date, history), Logic.barTipSlot(run[0], run[1]));
         handler.postDelayed(hideLater, SHOWN_MS);
     }
 

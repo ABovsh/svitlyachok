@@ -23,6 +23,7 @@ final class PlaceTile extends ViewGroup {
     private final FitText name;
     private final TextView queue;
     private final TextView percent;
+    private final String region;
     private final boolean namedQueue;
     private final android.graphics.Paint labelMeasure = new android.graphics.Paint();
     private final Ui.Pal pal;
@@ -68,6 +69,7 @@ final class PlaceTile extends ViewGroup {
         android.graphics.Paint essential = new android.graphics.Paint(status.getPaint());
         essential.setTextSize(Ui.compactSp(c, 14, 1.1f));
         setMinimumWidth(Math.max(Ui.dp(c, 128), Math.round(essential.measureText("до 24:00")) + Ui.dp(c, 40)));
+        region = place.region;
         setContentDescription(spoken(place, now, chosen, soon, share));
         for (int i = 0; i < getChildCount(); i++) getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         setFocusable(true);
@@ -85,7 +87,8 @@ final class PlaceTile extends ViewGroup {
     private static String spoken(Logic.Place place, Logic.Now now, boolean chosen, boolean soon, String share) {
         String location = Logic.autoNamed(place) ? Base.where(place) : place.name + ", " + Base.where(place);
         String dayInfo = share.equals("—") ? "частка часу зі світлом поки невідома" : "очікується світла сьогодні " + share;
-        String when = now.big.isEmpty() ? "" : ", " + now.big;
+        String day = now.tomorrow ? " завтра" : "";
+        String when = now.big.isEmpty() ? "" : ", " + now.big + day;
         if (soon) when = ". " + now.hint;
         return location + ": за графіком " + now.title + when + ", " + dayInfo
                 + (chosen ? ", вибрано" : ", показати графік");
@@ -95,7 +98,7 @@ final class PlaceTile extends ViewGroup {
     void emergency() {
         emergency = true;
         setWillNotDraw(false);
-        setContentDescription(getContentDescription() + ". Екстрені відключення в області");
+        setContentDescription(getContentDescription() + ". " + Logic.emergencyTitle(region));
         invalidate();
     }
 

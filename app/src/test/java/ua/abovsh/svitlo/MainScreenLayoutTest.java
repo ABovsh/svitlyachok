@@ -481,7 +481,7 @@ public class MainScreenLayoutTest {
             int intervals = 0;
             for (TextView t : descendants(root, TextView.class)) {
                 if (!t.getText().toString().contains("22:00")) continue;
-                assertEquals("01.11 22:00 — 02.11 01:00", t.getText().toString().replace('\u00a0', ' '));
+                assertEquals("1.11 22:00 — 2.11 01:00", t.getText().toString().replace('\u00a0', ' '));
                 assertEquals(2, t.getLineCount());
                 assertTrue(t.getLayout().getLineEnd(0) >= 11 && t.getLayout().getLineEnd(0) <= 14);
                 intervals++;
@@ -568,7 +568,7 @@ public class MainScreenLayoutTest {
             View root = dialog.getWindow().getDecorView();
             ViewGeometry.layout(root, Ui.dp(app, 360), Ui.dp(app, 800), View.MeasureSpec.EXACTLY);
             GeometryEvidence.saveView("help.png", (View) text(root, "Графік свіжий").getParent().getParent().getParent());
-            for (String label : List.of("Графік свіжий", "Екстрених відключень немає")) {
+            for (String label : List.of("Графік свіжий", "Екстрені відключення не оголошено")) {
                 ViewGroup row = (ViewGroup) text(root, label).getParent().getParent();
                 assertTrue(row.getContentDescription().toString().startsWith(label + ". "));
                 assertTrue(label, row.getChildAt(0) instanceof android.widget.ImageView icon && icon.getDrawable() != null);

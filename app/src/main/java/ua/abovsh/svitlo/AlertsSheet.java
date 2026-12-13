@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * The notifications of one place, from its bell or from the settings: a sheet that rises from the
- * bottom. Every change is saved at once and re-arms the reminders; "Застосувати" closes the sheet,
+ * bottom. Every change is saved at once and re-arms the reminders; "Готово" closes the sheet,
  * for whoever does not expect a switch to be saved by itself.
  */
 final class AlertsSheet {
@@ -58,8 +58,9 @@ final class AlertsSheet {
         Logic.Data d = Store.data(a, place.region);
         long now = Sync.now();
         java.time.LocalDate base = Logic.today(now);
-        Logic.Now state = Logic.now(Logic.timeline(d, place.group, base), base, now, d != null && d.none);
-        List<String[]> facts = Logic.helpFacts(state, place, r != null && r.notices(),
+        Logic.Now state = Logic.nowWithHistory(Logic.timeline(d, place.group, base), base, now,
+                d != null && d.none, Prefs.knownHistory(a, place, d));
+        List<String[]> facts = Logic.helpFacts(state, place, d != null && r != null && r.notices(),
                 d == null ? Logic.NOTICE_NONE : Logic.noticeLevel(d.notice), Store.checkedAt(a, place.region),
                 d == null ? 0 : d.updated, now);
         LinearLayout card = Ui.column(a);
@@ -182,10 +183,10 @@ final class AlertsSheet {
 
         Logic.Alerts al = Prefs.alerts(a, place.id);
         LinearLayout box = a.box();
-        box.addView(a.toggle("Перед вимкненням", "", al.off, Ui.toned(a, R.drawable.ic_notify_off, a.pal.offText, a.pal.soft(Logic.OFF), 28, 18), v -> save(x -> x.off = v)), Base.fill());
+        box.addView(a.toggle("Про вимкнення", "", al.off, Ui.toned(a, R.drawable.ic_notify_off, a.pal.offText, a.pal.soft(Logic.OFF), 28, 18), v -> save(x -> x.off = v)), Base.fill());
         if (al.off) box.addView(a.leads(Logic.LEADS, al.leadOff, m -> save(x -> x.leadOff = m)), Base.fill());
         box.addView(a.divider());
-        box.addView(a.toggle("Перед увімкненням", "", al.on, Ui.toned(a, R.drawable.ic_notify_on, a.pal.onText, a.pal.soft(Logic.ON), 28, 18), v -> save(x -> x.on = v)), Base.fill());
+        box.addView(a.toggle("Про увімкнення", "", al.on, Ui.toned(a, R.drawable.ic_notify_on, a.pal.onText, a.pal.soft(Logic.ON), 28, 18), v -> save(x -> x.on = v)), Base.fill());
         if (al.on) box.addView(a.leads(Logic.LEADS, al.leadOn, m -> save(x -> x.leadOn = m)), Base.fill());
         box.addView(a.divider());
         box.addView(a.toggle("Графік і його зміни", "", al.schedule(), Ui.toned(a, R.drawable.ic_notify_calendar, a.pal.muted, a.pal.raised, 28, 16), v -> save(x -> x.schedule(v))), Base.fill());
@@ -196,7 +197,10 @@ final class AlertsSheet {
         Logic.Event next = Sync.nextAlert(a, place.id, now);
         if (blocked != null) col.addView(blockedBox(blocked), a.gapTop(8));
         else if (next != null) col.addView(nextBox(next, now), a.gapTop(8));
-        col.addView(a.primary("Застосувати", v -> close()), a.gapTop(14));
+        col.addView(a.primary("Готово", v -> close()), a.gapTop(14));
+        TextView saved = a.note("Зміни зберігаються одразу");
+        saved.setGravity(Gravity.CENTER);
+        col.addView(saved, Base.fill());
         if (Prefs.places(a).size() > 1) {
             TextView all = Ui.text(a, 15, Ui.heavy(a), a.pal.accentText);
             all.setText("Застосувати до всіх місць");
@@ -241,12 +245,14 @@ final class AlertsSheet {
 
     private View nextBox(Logic.Event next, long now) {
         boolean on = next.kind == Logic.Event.SOON_ON || next.kind == Logic.Event.AT_ON;
+        int state = on ? Logic.ON : Logic.OFF;
+        if (next.possible) state = Logic.MAYBE;
         LinearLayout row = Ui.row(a);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(a, 10), Ui.dp(a, 9), Ui.dp(a, 12), Ui.dp(a, 9));
-        row.setBackground(Ui.round(a.pal.soft(on ? Logic.ON : Logic.OFF), Ui.px(a, 14)));
-        android.graphics.drawable.Drawable bell = Ui.toned(a, R.drawable.ic_bell, a.pal.status(on ? Logic.ON : Logic.OFF),
-                Ui.blend(a.pal.soft(on ? Logic.ON : Logic.OFF), Ui.fade(a.pal.status(on ? Logic.ON : Logic.OFF), .16f)), 30, 16);
+        row.setBackground(Ui.round(a.pal.soft(state), Ui.px(a, 14)));
+        android.graphics.drawable.Drawable bell = Ui.toned(a, R.drawable.ic_bell, a.pal.status(state),
+                Ui.blend(a.pal.soft(state), Ui.fade(a.pal.status(state), .16f)), 30, 16);
         android.widget.ImageView icon = new android.widget.ImageView(a);
         icon.setImageDrawable(bell);
         icon.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);

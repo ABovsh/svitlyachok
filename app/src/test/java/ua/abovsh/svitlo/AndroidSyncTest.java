@@ -246,7 +246,7 @@ public class AndroidSyncTest extends AndroidRegressionFixture {
         assertEquals(prefix + "1 год 30 хв світла" + note, reminder("0".repeat(45) + "111" + missing).text);
         assertEquals(prefix + "До 1 год 30 хв без світла" + note, reminder("1".repeat(45) + "333" + missing).text);
         assertEquals(prefix + "До 1 год 30 хв світла" + note, reminder("0".repeat(45) + "333" + missing).text);
-        assertEquals("📍 Дім\n22:30–23:00 · 30 хв без світла\nДалі графіка немає", reminder("1".repeat(45) + "021").text);
+        assertEquals("📍 Дім\n22:30–23:00 · 30 хв без світла\nДалі даних немає до 23:30", reminder("1".repeat(45) + "021").text);
         assertEquals(prefix + "1 год 30 хв без світла", reminder("1".repeat(45) + "0001").text);
     }
 

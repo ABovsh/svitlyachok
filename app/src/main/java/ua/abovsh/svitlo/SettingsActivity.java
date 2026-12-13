@@ -214,7 +214,7 @@ public class SettingsActivity extends Base {
         LinearLayout.LayoutParams nl = fill();
         nl.topMargin = Ui.dp(this, 10);
         page.addView(n, nl);
-        page.addView(note("Одне сповіщення на місце: нове замінює попереднє. Графік перевіряється приблизно раз на 15 хвилин."));
+        page.addView(note("Для кожного місця графік і нагадування показуються окремо; нове сповіщення того самого виду замінює попереднє. Поки є віджет або сповіщення, графік перевіряється приблизно раз на 15 хвилин."));
     }
 
     private void lookSection() {
@@ -392,7 +392,7 @@ public class SettingsActivity extends Base {
         queue.setText(Logic.queue(p.group));
         queue.setPadding(Ui.dp(this, 5), Ui.dp(this, 1), Ui.dp(this, 5), Ui.dp(this, 1));
         queue.setBackground(Ui.round(Ui.blend(pal.card, Ui.fade(pal.accent, .18f)), Ui.px(this, 6)));
-        title.addView(queue);
+        if (!Logic.autoNamed(p)) title.addView(queue);
         t.addView(title, fill());
         TextView w = Ui.text(this, 13, Ui.body(this), pal.muted);
         Logic.Region region = Logic.region(p.region);
@@ -405,8 +405,9 @@ public class SettingsActivity extends Base {
             pencil.setTint(pal.accentText);
             title.addOnLayoutChangeListener((v, l, top, right, bottom, oldL, oldT, oldR, oldB) -> {
                 int size = Ui.dp(this, 22);
-                int x = queue.getRight() + Ui.dp(this, 4);
-                int y = (queue.getTop() + queue.getBottom() - size) / 2;
+                View last = Logic.autoNamed(p) ? name : queue;
+                int x = last.getRight() + Ui.dp(this, 4);
+                int y = (last.getTop() + last.getBottom() - size) / 2;
                 title.getOverlay().remove(pencil);
                 if (x + size <= title.getWidth()) {
                     pencil.setBounds(x, y, x + size, y + size);
@@ -417,7 +418,7 @@ public class SettingsActivity extends Base {
         } else {
             boolean selected = p.id.equals(selectedPlace);
             t.setSelected(selected);
-            t.setContentDescription(p.name + ". " + where(p));
+            t.setContentDescription(placeWhere(p));
             if (selected) r.setBackground(Ui.outline(pal.accentText, Ui.px(this, 12), Ui.dp(this, 1)));
             t.setOnClickListener(v -> {
                 selectedPlace = p.id;
@@ -447,7 +448,7 @@ public class SettingsActivity extends Base {
             b.setCompoundDrawables(icon, null, null, null);
             b.setCompoundDrawablePadding(Ui.dp(this, 5));
         }
-        b.setContentDescription("Сповіщення, " + p.name + ": " + Logic.alertsSummary(a));
+        b.setContentDescription("Сповіщення, " + Logic.placeLabel(p, Prefs.places(this)) + ": " + Logic.alertsSummary(a));
         b.setOnClickListener(v -> AlertsSheet.show(this, p, this::rebuild));
         return b;
     }

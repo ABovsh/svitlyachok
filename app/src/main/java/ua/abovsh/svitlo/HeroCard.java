@@ -67,16 +67,16 @@ final class HeroCard extends ViewGroup {
         int valueInk = pal.status(Logic.widgetRightState(now, next[1]));
         if (lit) nextInk = valueInk = now.next == Logic.MAYBE ? pal.accentInk : pal.ink;
         // what comes after the event stands beside its clock for every event, not only an outage
-        boolean beside = now.next == Logic.OFF || next[1].contains(":");
+        boolean beside = !now.currentGap && (now.next == Logic.OFF || next[1].contains(":"));
         note = beside ? "" : next[2];
         FitText place = new FitText(c, 13, 12, 1, Ui.heavy(c), pal.text).compact(1.1f);
         place.setText(name); place.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); addView(place); label = place;
         currentTitle = text(now.title, 20, Ui.heavy(c), pal.status(now.state));
-        futureTitle = text(next[0], 20, Ui.heavy(c), nextInk);
+        futureTitle = text(now.currentGap ? "" : next[0], 20, Ui.heavy(c), nextInk);
         currentClock = text(start[0], 27, start[0].contains(":") ? Ui.display(c) : Ui.bold(c), pal.status(now.state));
         futureClock = text(next[1], 27, next[1].contains(":") ? Ui.display(c) : Ui.bold(c), valueInk);
         currentSide = text(start[1], 13, Ui.bold(c), pal.muted);
-        futureSide = text(beside ? next[2] : "", 13, Ui.bold(c), lit ? nextInk : pal.muted);
+        futureSide = text(beside && !now.dayEnd ? next[2] : "", 13, Ui.bold(c), lit ? nextInk : pal.muted);
         elapsed = text(now.already, 13.5f, Ui.body(c), pal.muted);
         // "уже…" and "через…" read alike; a highlighted event keeps its own
         remaining = text(Logic.heroCountdown(now), 13.5f, lit ? Ui.bold(c) : Ui.body(c), lit ? nextInk : pal.muted);

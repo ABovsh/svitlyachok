@@ -34,7 +34,7 @@ final class Report {
         String moments=planned>0 ? "\nПлановий час сповіщення: "+java.time.Instant.ofEpochSecond(planned)
                 +"\nФактичний час сповіщення: "+java.time.Instant.ofEpochSecond(actual) : "";
         return Logic.reportText(r) + moments + "\nТочні сповіщення: " + (Build.VERSION.SDK_INT<31 || am.canScheduleExactAlarms() ? "доступні" : "недоступні")
-                + "\nОстання затримка сповіщення: " + c.getSharedPreferences("prefs",Context.MODE_PRIVATE).getInt("reminder_delay",0) + " с";
+                + "\nОстання затримка сповіщення: " + (planned > 0 ? timing.getInt("reminder_delay", 0) + " с" : "нагадувань ще не було");
     }
 
     static void onGitHub(Activity a) {

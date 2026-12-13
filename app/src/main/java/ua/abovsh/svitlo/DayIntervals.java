@@ -44,7 +44,7 @@ final class DayIntervals {
         header.addView(close);
         top.addView(header, Base.fill());
 
-        TextView where = page.note(place.name + " · " + Base.where(place));
+        TextView where = page.note(Base.placeWhere(place));
         where.setPadding(where.getPaddingLeft(), Ui.dp(page, 4), where.getPaddingRight(), 0);
         top.addView(where, Base.fill());
         TextView summary = Ui.text(page, 13.5f, Ui.heavy(page), page.pal.onText);
@@ -121,9 +121,9 @@ final class DayIntervals {
             String fullDate = date.getDayOfMonth() + " " + Ui.MONTHS[date.getMonthValue() - 1];
             title.setText(name.isEmpty() ? fullDate : name + ", " + fullDate);
             boolean both = daySwitch(today);
-            String placeLine = place.name + " · " + Base.where(place);
+            String placeLine = Base.placeWhere(place);
             where.setText(both ? fullDate + " · " + placeLine : placeLine);
-            summary.setText(Logic.intervalsSummary(day));
+            summary.setText(Logic.intervalsSummary(day, date));
             rows(current, now, date.equals(today) ? Logic.carryOver(day, tomorrow) : null);
             change = Logic.nextIntervalChange(day, date, now);
         }
@@ -171,7 +171,7 @@ final class DayIntervals {
             long now = Sync.now();
             if (change > 0 && now >= change) render();
             if (left != null && end > 0) {
-                String words = Logic.intervalLeft(Logic.intervalEnd(date, end, now), now);
+                String words = Logic.intervalLeft(Logic.runningIntervalEnd(day, tomorrow, date, end, now), now);
                 left.setText("Зараз · " + words);
                 runningRow.setContentDescription(describe(runningRow) + words);
             }
@@ -215,7 +215,7 @@ final class DayIntervals {
             boolean chosen = d.equals(date);
             FitText b = new FitText(page, 14, 12, 1, chosen ? Ui.heavy(page) : Ui.bold(page), chosen ? pal.accentInk : pal.text).compact(1.1f);
             if (d.equals(today)) b.setText(TODAY);
-            else b.formats(TOMORROW + ", " + d.getDayOfMonth() + "." + String.format(java.util.Locale.ROOT, "%02d", d.getMonthValue()), TOMORROW);
+            else b.formats(TOMORROW + ", " + Logic.shortDate(d), TOMORROW);
             b.setGravity(Gravity.CENTER);
             b.setBackground(Ui.round(chosen ? pal.accent : pal.raised, Ui.px(page, 13)));
             b.setMinHeight(Ui.dp(page, 40));
@@ -288,7 +288,7 @@ final class DayIntervals {
             String spoken = time + ". " + status + ". " + (carry == null ? "" : carry + ". ");
             if (running) {  // among the words: with large text it goes to a line of its own, the time stays whole
                 TextView mark = Ui.text(page, 12, Ui.heavy(page), pal.accentInk);
-                mark.setText("Зараз · " + Logic.intervalLeft(Logic.intervalEnd(date, to, now), now));
+                mark.setText("Зараз · " + Logic.intervalLeft(Logic.runningIntervalEnd(day, tomorrow, date, to, now), now));
                 mark.setBackground(Ui.round(Ui.Pal.MARKER, Ui.px(page, 7)));
                 mark.setPadding(Ui.dp(page, 7), Ui.dp(page, 2), Ui.dp(page, 7), Ui.dp(page, 2));
                 words.addView(mark);
@@ -297,15 +297,15 @@ final class DayIntervals {
                 runningRow = line;
             } else {
                 TextView aside = Ui.text(page, 13, Ui.bold(page), pal.muted);
-                aside.setText(Logic.length(to - from));
-                spoken += Logic.length(to - from) + (past ? ". Минуло" : "");
+                aside.setText(Logic.hoursMinutes(Logic.intervalMinutes(date, from, to)));
+                spoken += Logic.hoursMinutes(Logic.intervalMinutes(date, from, to)) + (past ? ". Минуло" : "");
                 LinearLayout.LayoutParams ap = Base.wrap();
                 ap.leftMargin = Ui.dp(page, 6);
                 line.addView(aside, ap);
             }
 
             line.setTag(running ? spoken : null);
-            line.setContentDescription(running ? spoken + Logic.intervalLeft(Logic.intervalEnd(date, to, now), now) : spoken);
+            line.setContentDescription(running ? spoken + Logic.intervalLeft(Logic.runningIntervalEnd(day, tomorrow, date, to, now), now) : spoken);
             line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             if (android.os.Build.VERSION.SDK_INT >= 28) line.setScreenReaderFocusable(true);
             for (int child = 0; child < line.getChildCount(); child++) {

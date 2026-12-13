@@ -346,9 +346,9 @@ public class SetupActivity extends Base {
             long now = Sync.now();
             LocalDate base = Logic.today(now);
             int cur = Logic.index(base, now);
-            previewDay("Сьогодні", Logic.day(d, group, base), cur + (Logic.z(now).getMinute() % 30) / 30f);
+            previewDay("Сьогодні", Logic.day(d, group, base), base, cur + (Logic.z(now).getMinute() % 30) / 30f);
             LocalDate tomorrow = base.plusDays(1);
-            previewDay("Завтра, " + tomorrow.getDayOfMonth() + "." + tomorrow.getMonthValue(), Logic.day(d, group, tomorrow), -1);
+            previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, -1);
         } else if (loading) {
             TextView t = Ui.text(this, 14, Ui.body(this), pal.muted);
             t.setText("Завантажую список черг…");
@@ -387,9 +387,9 @@ public class SetupActivity extends Base {
     }
 
     /** One day of the chosen queue: its title and light, and the bar; a day not published says so. */
-    private void previewDay(String title, String slots, float nowRel) {
+    private void previewDay(String title, String slots, LocalDate date, float nowRel) {
         String none = nowRel < 0 ? "графік ще не опубліковано" : "графіка немає";
-        DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots)
+        DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
                 : java.util.Collections.singletonList(none), slots != null ? pal.onText : pal.muted, null);
         head.setContentDescription(Logic.describe(title, slots));
         LinearLayout.LayoutParams hl = fill();

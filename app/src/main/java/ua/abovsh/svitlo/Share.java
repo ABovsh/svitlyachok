@@ -91,10 +91,9 @@ final class Share {
         // the date in words: the picture is read later, when "today" is another day
         String date = Ui.date(day);
         boolean today = day.equals(Logic.today(now));
-        // the yellow frame of now means something to whoever gets the picture later only with its time
-        String stamp = today ? "станом на " + String.format(java.util.Locale.ROOT, "%02d:%02d", Logic.z(now).getHour(), Logic.z(now).getMinute()) : "";
+        String stamp = checkStamp(Store.checkedAt(c, p.region), now);
         boolean stampAbove = false;
-        if (today) {
+        if (!stamp.isEmpty()) {
             Paint ink = sh.text(Ui.bold(c), 12, pal.muted);
             float used = sh.left + queueInk.measureText(queue) + (region.isEmpty() ? 0 : 8 * s + regionInk.measureText(region));
             if (y < 14 * s + 18 * s && used + 10 * s + ink.measureText(stamp) <= sh.right) {
@@ -104,21 +103,27 @@ final class Share {
         }
         int cur = today ? Logic.index(day, now) : -1;
         float nowRel = today ? cur + (Logic.z(now).getMinute() % 30) / 30f : -1;
-        y = sh.day(Character.toUpperCase(date.charAt(0)) + date.substring(1), Logic.day(d, p.group, day), cur, nowRel, y + 10 * s);
+        y = sh.day(Character.toUpperCase(date.charAt(0)) + date.substring(1), Logic.day(d, p.group, day), day, cur, nowRel, y + 10 * s);
         // the next day on the same picture once it is published: neighbours plan both at once
         LocalDate next = day.plusDays(1);
         String nextSlots = Logic.day(d, p.group, next);
         if (nextSlots != null) {
             String nextDate = Ui.date(next);
-            y = sh.day(Character.toUpperCase(nextDate.charAt(0)) + nextDate.substring(1), nextSlots, -1, -1, y + 16 * s);
+            y = sh.day(Character.toUpperCase(nextDate.charAt(0)) + nextDate.substring(1), nextSlots, next, -1, -1, y + 16 * s);
         }
         y = sh.footer(y + 10 * s);
-        if (today && !stampAbove) {  // a long region name took the room beside the queue
+        if (!stamp.isEmpty() && !stampAbove) {  // a long region name took the room beside the queue
             Paint ink = sh.text(Ui.bold(c), 12, pal.muted);
             cv.drawText(stamp, sh.left, y + 6 * s + 12 * s * 0.8f, ink);
             y += 6 * s + 12 * s;
         }
         return y + 12 * s;
+    }
+
+    private static String checkStamp(long checked, long now) {
+        if (checked <= 0) return "";
+        String date = Logic.dayDiff(checked, now) == 0 ? "" : Logic.shortDate(Logic.today(checked)) + " ";
+        return "перевірено " + date + "о " + Logic.hm(checked);
     }
 
     /** The picture being drawn: its canvas and margins, at 3 pixels to a dp. */
@@ -160,13 +165,13 @@ final class Share {
         }
 
         /** A day: its title and light, the grid, the outages in one row. */
-        float day(String title, String slots, int cur, float nowRel, float top) {
+        float day(String title, String slots, LocalDate date, int cur, float nowRel, float top) {
             Paint head = text(Ui.heavy(c), 15, pal.text);
             if (slots == null) return pair(title, head, "графік ще не опубліковано", text(Ui.bold(c), 14, pal.muted), true, top);
-            float y = pair(title, head, Logic.daySummaries(slots).get(0), text(Ui.heavy(c), 14, pal.onText), true, top);
+            float y = pair(title, head, Logic.daySummaries(slots, date).get(0), text(Ui.heavy(c), 14, pal.onText), true, top);
             RectF cells = new RectF(left, y + 8 * S, right, y + 8 * S + 55 * S);
             BarView.grid(b, slots, nowRel, cells, text(Ui.heavy(c), 14, pal.text), -1, -1);
-            return tray(Logic.outages(slots, cur), cells.bottom + 8 * S);
+            return tray(Logic.outages(slots, cur, date), cells.bottom + 8 * S);
         }
 
         /**

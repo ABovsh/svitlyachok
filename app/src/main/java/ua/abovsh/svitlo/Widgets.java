@@ -60,7 +60,7 @@ final class Widgets {
 
     /** Nothing may open a screen after this: it would cover the launcher's window, and no widget would be placed. */
     static void offer(Context c, Logic.Place p, String decline) {
-        Ui.dialog(c).setTitle("Віджет для «" + p.name + "»")
+        Ui.dialog(c).setTitle("Віджет для «" + Logic.placeLabel(p, Prefs.places(c)) + "»")
                 .setItems(new String[] {"Малий · 2×1", "Великий · 4×2 · з графіком"},
                         (dialog, which) -> pin(c, p, which))
                 .setNegativeButton(decline, null).show();

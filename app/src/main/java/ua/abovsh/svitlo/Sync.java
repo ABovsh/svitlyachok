@@ -57,6 +57,9 @@ final class Sync {
     private static final int SUMMARY_ID = 900;
     private static final String REMINDER_PLACE = "reminder_place";
     private static final String NOTICE_PLACE = "notice_place";
+    private static final String PUBLICATION_DAY = "publication_day";
+    private static final String REMINDER_CHANGE = "reminder_change";
+    private static final String REMINDER_PLANNED = "reminder_planned";
     private static String lastGroupContent = "";
 
     private Sync() {}
@@ -65,8 +68,8 @@ final class Sync {
         return System.currentTimeMillis() / 1000;
     }
 
-    /** Blocking (network): call off the main thread. True when every region answered. */
-    static boolean fetchAndApply(Context c) {
+    /** Blocking (network): call off the main thread. Returns the regions that failed. */
+    static List<String> fetchAndApply(Context c) {
         return fetchAndApply(c, true, Long.MAX_VALUE, new Store.Request());
     }
 
@@ -95,38 +98,38 @@ final class Sync {
      * Inside a short broadcast budget: unfinished regions are left to a network-constrained job.
      */
     static boolean refreshWithin(Context c, long deadlineMs) {
-        return fetchAndApply(c, false, deadlineMs, new Store.Request());
+        return fetchAndApply(c, false, deadlineMs, new Store.Request()).isEmpty();
     }
 
     static boolean refreshInBackground(Context c, Store.Request request) {
-        return fetchAndApply(c, false, Long.MAX_VALUE, request);
+        return fetchAndApply(c, false, Long.MAX_VALUE, request).isEmpty();
     }
 
-    private static boolean fetchAndApply(Context c, boolean always, long deadlineMs, Store.Request request) {
+    private static List<String> fetchAndApply(Context c, boolean always, long deadlineMs, Store.Request request) {
         long now = now();
         if (!always && !Logic.dueForFetch(checkedAt(c), now)) {
             apply(c);
-            return true;
+            return List.of();
         }
-        boolean ok = true;
+        List<String> failed = new ArrayList<>();
         for (String region : Prefs.regions(c)) {
             if (request.stopped || System.currentTimeMillis() > deadlineMs) {
-                ok = false;
-                break;
+                failed.add(region);
+                continue;
             }
             Logic.Data before = Store.data(c, region);
             int r = Store.fetch(c, region, deadlineMs, always, request);
-            if (r == Store.FAILED) ok = false;
+            if (r == Store.FAILED) failed.add(region);
             if (r == Store.NEW) {
                 reconcile(c, region);
                 notifyNotes(c, region, before, Store.data(c, region), now);
             }
         }
-        if (request.stopped) return false;
+        if (request.stopped) return new ArrayList<>(Prefs.regions(c));
         rememberDays(c, now);
         fireDue(c);
         apply(c);
-        return ok;
+        return failed;
     }
 
     /** Today's and tomorrow's schedule of every place into its history; written only when it changed. */
@@ -145,6 +148,7 @@ final class Sync {
     static void apply(Context c) {
         long now = now();
         renderWidgets(c, now);
+        rollPublications(c, Logic.today(now));
         armRefresh(c, now);
         armNotify(c, now);
         schedulePeriodic(c);
@@ -199,7 +203,7 @@ final class Sync {
     }
 
     /** A removed place takes its notification with it. */
-    static void forget(Context c, String place) {
+    static synchronized void forget(Context c, String place) {
         NotificationManager manager = c.getSystemService(NotificationManager.class);
         manager.cancel(Logic.noticeSlot(place, true));
         manager.cancel(Logic.noticeSlot(place, false));
@@ -210,7 +214,7 @@ final class Sync {
      * A reminder and a schedule summary have independent slots for each place.
      * A new schedule must never hide an active countdown. A tap opens that place.
      */
-    static void post(Context c, String place, String channel, Logic.Notice n, boolean reminder) {
+    static synchronized void post(Context c, String place, String channel, Logic.Notice n, boolean reminder) {
         if (!reminder) clearLegacySchedule(c, place);
         show(c, Logic.noticeSlot(place, reminder), place, channel, n, reminder);
     }
@@ -251,6 +255,7 @@ final class Sync {
         Bundle identity = new Bundle();
         identity.putString(NOTICE_PLACE, place);
         identity.putString("group_line", n.groupText);
+        if (!n.publicationDay.isEmpty()) identity.putString(PUBLICATION_DAY, n.publicationDay);
         Notification.Builder b = new Notification.Builder(c, channel)
                 .setSmallIcon(icon)
                 .setColor(colour)
@@ -301,11 +306,12 @@ final class Sync {
         boolean persistent = false;
         Notification.InboxStyle style = new Notification.InboxStyle();
         List<String> summaries = new ArrayList<>();
+        List<Logic.Place> places = Prefs.places(c);
         for (android.service.notification.StatusBarNotification child : children) {
             Bundle extras = child.getNotification().extras;
             String brief = extras.getCharSequence(Notification.EXTRA_TEXT, "").toString();
             Logic.Place location = Prefs.place(c, extras.getString(NOTICE_PLACE, ""));
-            if (location != null) summaries.add(location.name + " · " + extras.getCharSequence(Notification.EXTRA_TITLE, ""));
+            if (location != null) summaries.add(Logic.placeLabel(location, places) + " · " + extras.getCharSequence(Notification.EXTRA_TITLE, ""));
             String groupLine = extras.getString("group_line", "");
             style.addLine(groupLine.isEmpty() ? brief.replace("\n", " · ") : groupLine);
             signature.append(child.getId()).append(extras.getCharSequence(Notification.EXTRA_TITLE, ""))
@@ -357,10 +363,55 @@ final class Sync {
     private static void decorateReminder(Notification.Builder b, String place, Logic.Notice n) {
         if (n.change <= 0) return;
         Bundle extras = new Bundle();
-        extras.putString(REMINDER_PLACE, place); extras.putLong("reminder_change", n.change);
-        extras.putLong("reminder_planned", n.planned); extras.putInt("reminder_kind", n.kind);
+        extras.putString(REMINDER_PLACE, place); extras.putLong(REMINDER_CHANGE, n.change);
+        extras.putLong(REMINDER_PLANNED, n.planned); extras.putInt("reminder_kind", n.kind);
         b.addExtras(extras);
         if (n.planned < n.change) b.setWhen(n.change * 1000).setUsesChronometer(true).setChronometerCountDown(true);
+    }
+
+    private static synchronized void rollPublications(Context c, LocalDate today) {
+        NotificationManager manager = c.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
+            Notification shown = active.getNotification();
+            LocalDate date = publicationDate(shown);
+            if (date == null || date.isAfter(today)) continue;
+            if (date.isBefore(today)) {
+                manager.cancel(active.getId());
+            } else if (Logic.SCHEDULE_TOMORROW.contentEquals(shown.extras.getCharSequence(Notification.EXTRA_TITLE, ""))
+                    && stillActive(manager, active.getId())) {
+                String title = Logic.datedPublication(date);
+                Notification.Builder update = Notification.Builder.recoverBuilder(c, shown)
+                        .setContentTitle(title).setOnlyAlertOnce(true);
+                update.setStyle(new Notification.BigTextStyle().setBigContentTitle(title)
+                        .bigText(shown.extras.getCharSequence(Notification.EXTRA_BIG_TEXT, "")));
+                Notification updated = update.build();
+                updated.extras.putString(PUBLICATION_DAY, date.toString());
+                try {
+                    manager.notify(active.getId(), updated);
+                } catch (SecurityException ignored) {
+                    // Notification permission may have changed since it was posted.
+                }
+            }
+        }
+    }
+
+    private static boolean hasPublication(Context c) {
+        NotificationManager manager = c.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
+            if (publicationDate(active.getNotification()) != null) return true;
+        }
+        return false;
+    }
+
+    private static LocalDate publicationDate(Notification n) {
+        String saved = n.extras.getString(PUBLICATION_DAY, "");
+        if (!saved.isEmpty()) return LocalDate.parse(saved);
+        if (!n.extras.containsKey(NOTICE_PLACE) || n.when <= 0) return null;
+        CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE, "");
+        LocalDate posted = Logic.today(n.when / 1000);
+        if (Logic.SCHEDULE_TOMORROW.contentEquals(title)) return posted.plusDays(1);
+        if (Logic.SCHEDULE_TODAY.contentEquals(title)) return posted;
+        return null;
     }
 
     /** Only active reminders are eligible: a dismissed reminder is never reconstructed. */
@@ -380,8 +431,8 @@ final class Sync {
         Logic.Data data = Store.data(c, region);
         String yesterday = Prefs.knownHistory(c, p, data).get(base);
         String tl = (yesterday == null ? Logic.repeat('2',48) : yesterday) + timeline(c,p,base.plusDays(1));
-        Logic.Event match = Logic.shownEvent(Logic.inNotices(p, Prefs.places(c).size()),tl,base,Prefs.alerts(c,p.id),
-                extras.getLong("reminder_change"),extras.getInt("reminder_kind"),extras.getLong("reminder_planned"));
+        Logic.Event match = Logic.shownEvent(Logic.inNotices(p, Prefs.places(c)),tl,base,Prefs.alerts(c,p.id),
+                extras.getLong(REMINDER_CHANGE),extras.getInt("reminder_kind"),extras.getLong(REMINDER_PLANNED));
         if (match == null) { nm.cancel(posted.getId()); return; }
         Logic.Notice note = Logic.eventText(match,tl,base,now());
         CharSequence previous = extras.getCharSequence(Notification.EXTRA_TITLE, "");
@@ -429,7 +480,7 @@ final class Sync {
     static void notifyNotes(Context c, String region, Logic.Data before, Logic.Data after, long now) {
         List<Logic.Place> places = Prefs.places(c);
         for (Logic.Place p : places) {
-            if (p.region.equals(region)) notifyPlace(c, p, Logic.inNotices(p, places.size()), before, after, now);
+            if (p.region.equals(region)) notifyPlace(c, p, Logic.inNotices(p, places), before, after, now);
         }
     }
 
@@ -437,7 +488,7 @@ final class Sync {
     private static void notifyPlace(Context c, Logic.Place p, Logic.Place named, Logic.Data before, Logic.Data after, long now) {
         String[] memory = {Prefs.notes(c, p.id)};
         List<Logic.Note> told = new ArrayList<>();
-        for (Logic.Note n : Logic.notes(named, before, after, now)) {
+        for (Logic.Note n : Logic.notes(named, before, after, now, Prefs.knownHistory(c, p, after))) {
             if (isNews(n, named, memory)) told.add(n);
         }
         Prefs.setNotes(c, p.id, memory[0]);
@@ -448,7 +499,7 @@ final class Sync {
         String saved = String.join("\n", records);
         if (!told.isEmpty()) Prefs.setChange(c, p.id, saved);
         if (!Prefs.alerts(c, p.id).schedule() || told.isEmpty()) return;
-        Logic.Notice notice = Logic.scheduleNotice(named, told);
+        Logic.Notice notice = Logic.scheduleNotice(p, told, named.name);
         notice.changeRecord = saved;
         post(c, p.id, CH_SCHEDULE, notice, false);
     }
@@ -480,6 +531,7 @@ final class Sync {
         List<Object[]> out = new ArrayList<>();
         LocalDate base = Logic.today(now);
         Set<String> fired = Prefs.fired(c);
+        Map<String, Long> countdowns = activeCountdowns(c, now);
         List<Logic.Place> places = Prefs.places(c);
         for (Logic.Place p : places) {
             Logic.Alerts a = Prefs.alerts(c, p.id);
@@ -488,11 +540,27 @@ final class Sync {
             Logic.Data data = Store.data(c, p.region);
             String yesterday = Prefs.knownHistory(c, p, data).get(eventBase);
             String tl = (yesterday == null ? Logic.repeat('2', 48) : yesterday) + timeline(c, p, base);
-            for (Logic.Event e : Logic.events(Logic.inNotices(p, places.size()), tl, eventBase, now, a)) {
-                if (!fired.contains(e.key())) out.add(new Object[] {e, tl});
+            for (Logic.Event e : Logic.events(Logic.inNotices(p, places), tl, eventBase, now, a)) {
+                long activeUntil = countdowns.getOrDefault(p.id, 0L);
+                if (e.change <= activeUntil || fired.contains(e.key())) continue;
+                e.at = Math.max(e.at, activeUntil);
+                out.add(new Object[] {e, tl});
             }
         }
         out.sort((x, y) -> Long.compare(((Logic.Event) x[0]).at, ((Logic.Event) y[0]).at));
+        return out;
+    }
+
+    private static Map<String, Long> activeCountdowns(Context c, long now) {
+        Map<String, Long> out = new HashMap<>();
+        NotificationManager manager = c.getSystemService(NotificationManager.class);
+        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
+            if (active.getId() < 1000) continue;
+            Bundle fields = active.getNotification().extras;
+            String place = fields.getString(REMINDER_PLACE);
+            long change = fields.getLong(REMINDER_CHANGE);
+            if (place != null && change > now && fields.getLong(REMINDER_PLANNED) < change) out.put(place, change);
+        }
         return out;
     }
 
@@ -515,7 +583,7 @@ final class Sync {
         List<Logic.Place> ps = Prefs.places(c);
         Logic.Place at = ps.isEmpty() ? null : ps.get(0);
         for (Logic.Place p : ps) if (p.id.equals(Prefs.current(c))) at = p;
-        String name = at == null || ps.size() < 2 ? "" : at.name;
+        String name = at == null || ps.size() < 2 ? "" : Logic.placeLabel(at, ps);
         String id = at == null ? "" : at.id;
         long gone = now() + 600;
         show(c, 998, id, CH_REMIND, Logic.probeNotice(name, false, gone), true);
@@ -569,7 +637,7 @@ final class Sync {
         v.setOnClickPendingIntent(corner, PendingIntent.getActivity(c, 20_000 + id, notice,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         v.setContentDescription(corner, model.notice == Logic.NOTICE_EMERGENCY
-                ? "Екстрені відключення в області: відкрити повідомлення" : "Відкрити повідомлення обленерго");
+                ? Logic.emergencyTitle(model.place.region) + ": відкрити повідомлення" : "Відкрити повідомлення обленерго");
     }
 
     /** The launcher asked again (a resize, a restart of the launcher): draw anew. */
@@ -595,25 +663,36 @@ final class Sync {
 
     static void armRefresh(Context c, long now) {
         PendingIntent pi = alarm(c, ACTION_REFRESH, 1);
-        if (Prefs.places(c).isEmpty()) {
+        List<Logic.Place> places = Prefs.places(c);
+        if (places.isEmpty()) {
             c.getSystemService(AlarmManager.class).cancel(pi);
             return;
         }
         LocalDate base = Logic.today(now);
-        List<String> tls = new ArrayList<>();
-        for (Logic.Place p : Prefs.places(c)) tls.add(timeline(c, p, base));
-        long at = Logic.nextRefresh(tls, base, now, checkedAt(c));
+        long redraw = Logic.slotStart(base, 48);
         boolean consumers = Widgets.ids(c).length > 0;
-        for (Logic.Place p : Prefs.places(c)) consumers |= Prefs.alerts(c,p.id).any();
-        if (!consumers) at = now + 6 * 3600;
-        // A nearby reminder wakes us for both jobs; a visual poll must not consume its idle quota.
-        List<Object[]> reminders = upcoming(c, now);
-        if (!reminders.isEmpty()) {
-            long notify = ((Logic.Event) reminders.get(0)[0]).at;
-            if (notify >= at && notify - at <= 15 * 60) at = Math.max(now + 1, notify);
+        for (Logic.Place place : places) {
+            Logic.Alerts alerts = Prefs.alerts(c, place.id);
+            consumers |= alerts.any();
+            redraw = Math.min(redraw, Logic.nextRedraw(timeline(c, place, base), base, now, alerts));
         }
-        // a plain poll lets the system batch it with other wake-ups; a change of the text is exact
-        setAlarm(c, at, pi, Logic.exactRefresh(tls, base, now, at));
+        long checked = checkedAt(c);
+        long poll = checked > 0 && checked + Logic.POLL_S > now ? checked + Logic.POLL_S : now + Logic.POLL_S;
+        long at = now + 6 * 3600;
+        if (consumers) at = Math.min(poll, redraw);
+        else if (hasPublication(c)) {
+            redraw = Logic.slotStart(base, 48);
+            at = Math.min(at, redraw);
+        }
+        if (at < redraw) at = mergePoll(c, now, at, redraw);
+        setAlarm(c, at, pi, redraw >= at && redraw - at < Logic.POLL_S);
+    }
+
+    private static long mergePoll(Context c, long now, long poll, long redraw) {
+        List<Object[]> reminders = upcoming(c, now);
+        if (reminders.isEmpty()) return poll;
+        long notify = ((Logic.Event) reminders.get(0)[0]).at;
+        return notify >= poll && notify <= redraw && notify - poll <= Logic.POLL_S ? notify : poll;
     }
 
     static void armNotify(Context c, long now) {

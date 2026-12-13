@@ -263,6 +263,11 @@ abstract class Base extends Activity {
         return lp;
     }
 
+    static String placeWhere(Logic.Place p) {
+        Logic.Region r = Logic.region(p.region);
+        return Logic.withQueue(p, Logic.named(p.name, r == null ? "" : r.name));
+    }
+
     /** "Київська область · черга 1.1" */
     static String where(Logic.Place p) {
         Logic.Region r = Logic.region(p.region);

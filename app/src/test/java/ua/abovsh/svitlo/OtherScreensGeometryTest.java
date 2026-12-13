@@ -98,7 +98,7 @@ public class OtherScreensGeometryTest {
         try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
             Logic.Place place = Prefs.place(context, "p4");
             AlertsSheet.show(host.get(), place, () -> {});
-            checkDialog("alerts", "Перед вимкненням");
+            checkDialog("alerts", "Про вимкнення");
             android.app.NotificationManager nm = context.getSystemService(android.app.NotificationManager.class);
             org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(false);
             AlertsSheet.show(host.get(), place, () -> {});

@@ -127,7 +127,7 @@ public class MainActivity extends Base {
         getIntent().removeExtra(EXTRA_CHANGE);
         Logic.Place p = Prefs.place(this, Prefs.current(this));
         Logic.Changed c = Logic.notifiedChange(carried, Sync.now());
-        if (p != null && c != null) ChangeSheet.show(this, c);
+        if (p != null && c != null) ChangeSheet.show(this, p, c);
     }
 
     /** "Поділитися графіком" on the app icon: today's picture of the place on screen, once. */
@@ -208,14 +208,28 @@ public class MainActivity extends Base {
         loading = true;
         render();
         new Thread(() -> {
-            boolean ok = Sync.fetchAndApply(getApplicationContext());
+            List<String> failed = Sync.fetchAndApply(getApplicationContext());
             runOnUiThread(() -> {
                 loading = false;
                 if (isFinishing()) return;
-                if (!ok) Toast.makeText(this, "Не вдалося оновити графік", Toast.LENGTH_SHORT).show();
+                if (!failed.isEmpty()) Toast.makeText(this, refreshError(failed), Toast.LENGTH_SHORT).show();
                 onTick();
             });
         }).start();
+    }
+
+    private String refreshError(List<String> failed) {
+        Logic.Place selected = Prefs.place(this, Prefs.current(this));
+        if (selected != null && failed.size() == 1 && failed.contains(selected.region)) {
+            if (Store.data(this, selected.region) == null) return Logic.FIRST_CHECK_FAILED;
+            return "Не вдалося оновити графік";
+        }
+        List<String> names = new java.util.ArrayList<>();
+        for (String id : failed) {
+            Logic.Region region = Logic.region(id);
+            if (region != null) names.add(region.name);
+        }
+        return names.isEmpty() ? "Не вдалося оновити графік" : "Не вдалося оновити: " + String.join(", ", names);
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -251,8 +265,7 @@ public class MainActivity extends Base {
         Logic.Place p=current(places);
         Logic.Data d=Store.data(this,p.region);
         long now=Sync.now();
-        return Logic.nowWithHistory(Logic.timeline(d,p.group,Logic.today(now)),Logic.today(now),now,
-                d!=null && d.none,Prefs.knownHistory(this,p,d));
+        return placeNow(p, d, Logic.timeline(d, p.group, Logic.today(now)), Logic.today(now), now);
     }
 
     /**
@@ -419,10 +432,11 @@ public class MainActivity extends Base {
         AdaptiveGrid grid = new AdaptiveGrid(this, 2, 6);
         for (Logic.Place place : places) {
             Logic.Data data = Store.data(this, place.region);
-            Logic.Now state = Logic.now(Logic.timeline(data, place.group, base), base, now, data != null && data.none);
+            Logic.Now state = Logic.nowWithHistory(Logic.timeline(data, place.group, base), base, now,
+                    data != null && data.none, Prefs.knownHistory(this, place, data));
             if (data == null) { state.title = loading ? "Завантажую" : "Графіка немає"; state.big = ""; }
             boolean soon = Logic.highlight(state, Prefs.alerts(this, place.id), now);
-            String dayShare = Logic.tilePercent(Logic.day(data, place.group, base));
+            String dayShare = Logic.dayPercent(Logic.day(data, place.group, base), base);
             PlaceTile tile = new PlaceTile(this, pal, place, state, place.id.equals(chosen.id), soon, dayShare);
             if (emergency(data)) tile.emergency();
             tile.setOnClickListener(v -> { Prefs.setCurrent(this, place.id); render(); scroll.smoothScrollTo(0, 0); });
@@ -432,16 +446,22 @@ public class MainActivity extends Base {
     }
 
     private View hero(Logic.Place p, Logic.Data d, String tl, LocalDate base, long now) {
-        Logic.Now state = Logic.nowWithHistory(tl, base, now, d != null && d.none, Prefs.knownHistory(this, p, d));
-        if (d == null) {
-            state.title = loading ? "Завантажую графік" : "Графіка немає"; state.big = "";
-            state.hint = "Інтернет потрібен для першого завантаження"; state.hintIn = "";
-        }
+        Logic.Now state = placeNow(p, d, tl, base, now);
         String[] next = d == null ? new String[] {"", state.hint, ""} : Logic.heroFuture(state, Logic.lastScheduleDay(d, base), Logic.scheduleAhead(d, p.group, base));
         String label = Logic.autoNamed(p) ? where(p) : p.name + " · " + where(p);
         HeroCard card = new HeroCard(this, pal, label, state, next, Logic.highlight(state, Prefs.alerts(this, p.id), now));
         clockUpdates.add(() -> card.update(currentNow()));
         return card;
+    }
+
+    private Logic.Now placeNow(Logic.Place p, Logic.Data d, String tl, LocalDate base, long now) {
+        Logic.Now state = Logic.nowWithHistory(tl, base, now, d != null && d.none, Prefs.knownHistory(this, p, d));
+        if (d == null) {
+            state.title = loading ? "Завантажую графік" : "Графіка немає";
+            state.big = "";
+            state.hint = loading ? "" : Logic.FIRST_CHECK_FAILED;
+        }
+        return state;
     }
 
     private View actions(Logic.Place p) {
@@ -549,7 +569,7 @@ public class MainActivity extends Base {
         card.addView(divider, line);
         body.spring(divider, true, 2f, 12f);
         body.spring(divider, false, 0f, 10f);
-        day(card, p, tomorrow, "Завтра, " + tomorrow.getDayOfMonth() + "." + tomorrow.getMonthValue(),
+        day(card, p, tomorrow, "Завтра, " + Logic.shortDate(tomorrow),
                 next, -1, tomorrow.equals(shared) ? what : null);
         return card;
     }
@@ -587,15 +607,16 @@ public class MainActivity extends Base {
     private void day(LinearLayout card, Logic.Place p, LocalDate date, String title, String slots, float nowRel,
                      String share) {
         boolean tomorrow = nowRel < 0;  // only today has a "now" on its bar
-        String noSchedule = tomorrow ? "графік ще не опубліковано" : "";
+        boolean noData = slots == null && Store.data(this, p.region) == null;
+        String noSchedule = tomorrow && !noData ? "графік ще не опубліковано" : "";
         ImageView button = null;
         if (slots != null && share != null) {
             button = iconButton(R.drawable.ic_share, share, v -> Share.send(this, p, date));
             button.setBackground(null);
         }
-        DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots)
+        DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
                 : java.util.Collections.singletonList(noSchedule), slots != null ? pal.onText : pal.muted, button);
-        if (slots == null) head.setContentDescription(Logic.describe(title, null));
+        if (slots == null) head.setContentDescription(noData ? title : Logic.describe(title, null));
         else intervals(head, p, date);
         android.widget.FrameLayout section = new android.widget.FrameLayout(this);
         LinearLayout inner = Ui.column(this);
@@ -603,7 +624,7 @@ public class MainActivity extends Base {
         section.addView(inner, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addView(section, fill());
         if (slots == null) {
-            if (tomorrow) return;
+            if (tomorrow || noData) return;
             TextView none = Ui.text(this, 14, Ui.body(this), pal.maybeText);
             none.setText(notPublished(p));
             none.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 8));
@@ -615,7 +636,7 @@ public class MainActivity extends Base {
             long time=Sync.now();bar.set(slots,Logic.index(date,time)+(Logic.z(time).getMinute()%30)/30f);
         });
         bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        bar.setOnClickListener(v -> tips.touched(section, bar, slots));
+        bar.setOnClickListener(v -> tips.touched(section, bar, slots, date, Prefs.knownHistory(this, p, Store.data(this, p.region))));
         inner.addView(bar, fill());
     }
 
@@ -648,7 +669,7 @@ public class MainActivity extends Base {
         if (line.isEmpty()) return row;
         FitText time = new FitText(this, 13, 12, 1, Ui.body(this), pal.muted).compact(1.1f);
         time.setText(line);
-        if (change != null) changeLink(time, line, change);
+        if (change != null) changeLink(time, line, p, change);
         // no tick (2026-12-08): an old schedule has its own card, a fresh one needs no sign
         android.graphics.Paint words = new android.graphics.Paint(time.getPaint());
         words.setTextSize(Ui.compactSp(this, 12, 1.1f));
@@ -672,7 +693,7 @@ public class MainActivity extends Base {
     }
 
     /** «змінено 12:40 ›» in the heading: yellow and heavier, and the line opens what the change moved. */
-    private void changeLink(TextView time, String line, Logic.Changed change) {
+    private void changeLink(TextView time, String line, Logic.Place p, Logic.Changed change) {
         android.text.SpannableString words = new android.text.SpannableString(line);
         int at = line.lastIndexOf("змінено");
         words.setSpan(new android.text.style.ForegroundColorSpan(pal.accentText), at, line.length(), 0);
@@ -680,7 +701,7 @@ public class MainActivity extends Base {
         time.setText(words);
         time.setContentDescription(line.substring(0, at).replace(" · ", ". ").replace("перевірено", "Графік перевірено о")
                 + "Змінено о " + Logic.hm(change.at) + ". Що змінилося");
-        time.setOnClickListener(v -> ChangeSheet.show(this, change));
+        time.setOnClickListener(v -> ChangeSheet.show(this, p, change));
         time.setGravity(Gravity.CENTER_VERTICAL);
         // no taller view (2026-12-09): a 40 dp link moved «ГРАФІК» and the grid against a place without one
         headingLink = time;

@@ -52,21 +52,22 @@ public class WidgetSetupActivity extends Base {
         for (int i = 0; i < places.size(); i++) {
             Logic.Place p = places.get(i);
             if (i > 0) box.addView(divider());
-            box.addView(row(p, Logic.widgetMark(p, saved, places, others)), fill());
+            box.addView(row(p, Logic.placeLabel(p, places), Logic.widgetMark(p, saved, places, others)), fill());
         }
         page.addView(box, fill());
     }
 
-    private LinearLayout row(Logic.Place p, int mark) {
+    private LinearLayout row(Logic.Place p, String label, int mark) {
         LinearLayout r = Ui.row(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
         LinearLayout t = Ui.column(this);
         TextView name = Ui.text(this, 16, Ui.heavy(this), pal.text);
-        name.setText(p.name);
+        name.setText(label);
         t.addView(name);
         TextView w = Ui.text(this, 13, Ui.body(this), pal.muted);
-        w.setText(where(p));
+        Logic.Region region = Logic.region(p.region);
+        w.setText(Logic.autoNamed(p) && region != null ? region.name : where(p));
         w.setPadding(0, Ui.dp(this, 3), 0, 0);
         t.addView(w);
         r.addView(t, weight());
@@ -90,7 +91,7 @@ public class WidgetSetupActivity extends Base {
         go.setColorFilter(pal.dim, PorterDuff.Mode.SRC_IN);
         go.setScaleType(ImageView.ScaleType.CENTER);
         r.addView(go, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 44)));
-        r.setContentDescription(p.name + said + ", показувати на віджеті");
+        r.setContentDescription(label + said + ", показувати на віджеті");
         r.setOnClickListener(v -> done(p.id));
         return r;
     }

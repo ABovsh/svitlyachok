@@ -2132,10 +2132,6 @@ public final class Logic {
         }
     }
 
-    private static String halfHours(int n) {
-        return n == 0 ? "0 хв" : hoursMinutes(n * 30);
-    }
-
     /** Whole-day total and the change since the first comparable half hour are different quantities. */
     static final class DayChange {
         final List<Shift> rows;
@@ -2184,6 +2180,10 @@ public final class Logic {
         }
 
         /** "20 год світла"; a day with possible or unknown hours gives no exact share. */
+        private static String halfHours(int n) {
+            return n == 0 ? "0 хв" : hoursMinutes(n * 30);
+        }
+
         private static String signed(int diff) {
             if (diff == 0) return "стільки ж";
             return (diff > 0 ? "+" : "−") + halfHours(Math.abs(diff));

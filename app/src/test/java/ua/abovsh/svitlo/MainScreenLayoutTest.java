@@ -263,14 +263,48 @@ public class MainScreenLayoutTest {
                 ViewGeometry.layout(plain, room, 0, View.MeasureSpec.UNSPECIFIED);
                 TextView start = text(card, "15:30");
                 TextView end = text(card, "до 19:30");
-                assertEquals(plain.getHeight(), card.getHeight());
-                assertEquals(text(plain, "15:30").getTextSize(), start.getTextSize(), 0);
-                assertEquals(text(plain, "15:30").getTop(), start.getTop());
+                assertTrue(card.getHeight() <= plain.getHeight());
+                // the clock may give up to a fifth of its size for the end, never more
+                assertTrue(start.getTextSize() >= text(plain, "15:30").getTextSize() * .8f - 0.5f);
                 assertTrue(card.getContentDescription().toString().contains("до 19:30"));
-                if (width == 280) assertTrue(end == null);
-                if (width >= 393 && scale == 1) assertTrue("known end beside the clock", end != null);
+                if (width > 280 && scale == 1) assertTrue(width + ": known end beside the clock", end != null);
                 if (scale == 1) GeometryEvidence.saveView("hero/" + width + ".png", card);
                 assertSidePlacement(start, end);
+            }
+        }
+    }
+
+    /**
+     * What follows the event stands beside its clock for a switch-on as for an outage, and on a
+     * narrow phone the clocks give up to a fifth of their size rather than hide it (2026-12-13:
+     * the card showed «Увімкнуть 12:30» with no «до 14:00»).
+     */
+    @Test
+    public void everyEventKeepsItsEndBesideTheClock() throws Exception {
+        String today = "1".repeat(10) + "0".repeat(8) + "11" + "0000" + "01" + "11" + "0".repeat(10) + "1".repeat(10);
+        String tl = today + "2".repeat(48);
+        java.time.ZoneId kyiv = java.time.ZoneId.of("Europe/Kyiv");
+        String[][] cases = {{"11:21", "12:30", "до 14:00"}, {"13:05", "14:00", "до 19:00"}};
+        for (int width : new int[] {360, 393, 411, 480}) {
+            var app = MainScreenGeometryFixture.profile(width, 1f, "dark", DPI);
+            for (String[] c : cases) {
+                String[] at = c[0].split(":");
+                long now = java.time.ZonedDateTime.of(2026, 12, 13, Integer.parseInt(at[0]), Integer.parseInt(at[1]), 0, 0, kyiv).toEpochSecond();
+                Logic.Now n = Logic.now(tl, Logic.today(now), now, false);
+                String[] next = Logic.heroFuture(n, "");
+                assertEquals(c[0], c[2], next[2]);
+                HeroCard card = new HeroCard(app, Ui.pal(app), "Дача · Київська область · черга 4.2", n, next, false);
+                HeroCard plain = new HeroCard(app, Ui.pal(app), "Дача · Київська область · черга 4.2", n, new String[] {next[0], next[1], ""}, false);
+                int room = Ui.dp(app, width - 32);
+                ViewGeometry.layout(card, room, 0, View.MeasureSpec.UNSPECIFIED);
+                ViewGeometry.layout(plain, room, 0, View.MeasureSpec.UNSPECIFIED);
+                TextView clock = text(card, c[1]);
+                TextView end = text(card, c[2]);
+                assertTrue(width + " " + c[0] + ": «" + c[2] + "» beside " + c[1], end != null);
+                assertSidePlacement(clock, end);
+                assertTrue(width + " " + c[0] + ": the end stays inside the card", end.getRight() <= card.getWidth() - card.getPaddingRight());
+                assertTrue("the clock keeps at least 80 %", clock.getTextSize() >= text(plain, c[1]).getTextSize() * .8f - 0.5f);
+                assertTrue("the end never makes the card taller", card.getHeight() <= plain.getHeight());
             }
         }
     }
@@ -296,16 +330,14 @@ public class MainScreenLayoutTest {
                 int room = Ui.dp(app, width - 32);
                 ViewGeometry.layout(reference, room, 0, View.MeasureSpec.UNSPECIFIED);
                 ViewGeometry.layout(card, room, 0, View.MeasureSpec.UNSPECIFIED);
-                assertEquals(reference.getHeight(), card.getHeight());
                 TextView clock = text(card, "15:30");
                 TextView start = text(reference, "15:30");
-                assertEquals(start.getHeight(), clock.getHeight());
-                assertEquals(start.getTop(), clock.getTop());
-                assertEquals(start.getTextSize(), clock.getTextSize(), 0);
+                // the midnight limit stands like any known end: beside the clock, which may give up a fifth
+                assertTrue(clock.getTextSize() >= start.getTextSize() * .8f - 0.5f);
                 TextView side = text(card, "до 24:00");
                 TextView known = text(reference, "до 19:30");
-                assertEquals(known == null, side == null);
-                if (side != null) assertEquals(known.getTextSize(), side.getTextSize(), 0);
+                if (width > 280 && scale == 1) assertTrue(width + ": both ends beside the clock", side != null && known != null);
+                if (side != null && known != null) assertEquals(known.getTextSize(), side.getTextSize(), 0);
                 assertSidePlacement(clock, side);
                 assertTrue(text(card, "графіка на завтра ще немає") == null);
                 assertTrue(card.getContentDescription().toString().contains("до 24:00, графіка на завтра ще немає"));

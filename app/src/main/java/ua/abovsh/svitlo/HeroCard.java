@@ -66,7 +66,9 @@ final class HeroCard extends ViewGroup {
         int nextInk = pal.status(Logic.futureTitleState(now));
         int valueInk = pal.status(Logic.widgetRightState(now, next[1]));
         if (lit) nextInk = valueInk = now.next == Logic.MAYBE ? pal.accentInk : pal.ink;
-        note = now.next == Logic.OFF ? "" : next[2];
+        // what comes after the event stands beside its clock for every event, not only an outage
+        boolean beside = now.next == Logic.OFF || next[1].contains(":");
+        note = beside ? "" : next[2];
         FitText place = new FitText(c, 13, 12, 1, Ui.heavy(c), pal.text).compact(1.1f);
         place.setText(name); place.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); addView(place); label = place;
         currentTitle = text(now.title, 20, Ui.heavy(c), pal.status(now.state));
@@ -74,7 +76,7 @@ final class HeroCard extends ViewGroup {
         currentClock = text(start[0], 27, start[0].contains(":") ? Ui.display(c) : Ui.bold(c), pal.status(now.state));
         futureClock = text(next[1], 27, next[1].contains(":") ? Ui.display(c) : Ui.bold(c), valueInk);
         currentSide = text(start[1], 13, Ui.bold(c), pal.muted);
-        futureSide = text(now.next == Logic.OFF ? next[2] : "", 13, Ui.bold(c), lit ? nextInk : pal.muted);
+        futureSide = text(beside ? next[2] : "", 13, Ui.bold(c), lit ? nextInk : pal.muted);
         elapsed = text(now.already, 13.5f, Ui.body(c), pal.muted);
         // "уже…" and "через…" read alike; a highlighted event keeps its own
         remaining = text(Logic.heroCountdown(now), 13.5f, lit ? Ui.bold(c) : Ui.body(c), lit ? nextInk : pal.muted);
@@ -137,6 +139,13 @@ final class HeroCard extends ViewGroup {
 
     private boolean primaryFits(TextView clock, float pixels, int room) {
         return !clock.getText().toString().contains(":") || Math.ceil(width(clock, pixels)) + 1 <= room;
+    }
+
+    /** The clock at this size and its side text, however the side is shown now, fit the room. */
+    private boolean withSide(TextView clock, TextView side, float pixels, int room) {
+        if (android.text.TextUtils.isEmpty(side.getText())) return primaryFits(clock, pixels, room);
+        float extra = (float) Math.ceil(width(side, side.getTextSize())) + 1 + Ui.px(getContext(), 6);
+        return !clock.getText().toString().contains(":") || Math.ceil(width(clock, pixels)) + 1 + extra <= room;
     }
 
     private void optionalSide(TextView clock, TextView side, float pixels, int room) {
@@ -265,18 +274,35 @@ final class HeroCard extends ViewGroup {
         optionalSide(currentClock, currentSide, preferredClock * .8f, leftRoom);
         currentMoved = !android.text.TextUtils.isEmpty(currentEnd) && currentSide.getVisibility() == GONE;
         details();
-        float low = minimumClock;
-        float high = preferredClock;
+        // What follows the event stays beside its clock: both clocks may shrink to 80 % to make room for it.
+        size(futureSide, Ui.sp(c, 13));
+        boolean end = withSide(futureClock, futureSide, preferredClock * .8f, rightRoom);
+        float roomy = fittedClock(false, minimumClock, preferredClock);
+        float low = end && !withSide(futureClock, futureSide, roomy, rightRoom) ? fittedClock(true, minimumClock, roomy) : roomy;
+        sizeClocks(low);
+        optionalSide(futureClock, futureSide, futureClock.getTextSize(), rightRoom);
+    }
+
+    /** The largest common clock size that fits, with the end beside the coming clock or without it. */
+    private float fittedClock(boolean end, float low, float high) {
         for (int i = 0; i < 10; i++) {
             float mid = (low + high) / 2;
-            if (clockFits(currentClock, currentSide, mid, leftRoom) && primaryFits(futureClock, mid, rightRoom)) low = mid;
+            boolean future = end ? withSide(futureClock, futureSide, mid, rightRoom) : primaryFits(futureClock, mid, rightRoom);
+            if (clockFits(currentClock, currentSide, mid, leftRoom) && future) low = mid;
             else high = mid;
         }
-        size(currentClock, currentClock.getText().toString().contains(":") ? low : Ui.compactSp(c, 15, 1.1f));
-        size(futureClock, futureClock.getText().toString().contains(":") ? low : Ui.compactSp(c, 15, 1.1f));
-        // Decide only after both clock sizes are final. The end never competes with either clock.
-        size(futureSide, Ui.sp(c, 13));
-        optionalSide(futureClock, futureSide, futureClock.getTextSize(), rightRoom);
+        return low;
+    }
+
+    private void sizeClocks(float pixels) {
+        Context c = getContext();
+        size(currentClock, currentClock.getText().toString().contains(":") ? pixels : Ui.compactSp(c, 15, 1.1f));
+        size(futureClock, futureClock.getText().toString().contains(":") ? pixels : Ui.compactSp(c, 15, 1.1f));
+    }
+
+    private void measureClocks() {
+        measureText(currentClock, Math.max(1, leftRoom - (int) Math.ceil(sideWidth(currentSide))), horizontal || currentClock.getText().toString().contains(":"));
+        measureText(futureClock, rightRoom, horizontal || futureClock.getText().toString().contains(":"));
     }
 
     private void configureHeadings() {
@@ -306,8 +332,7 @@ final class HeroCard extends ViewGroup {
         measureText(currentTitle, titleRoom, horizontal); measureText(futureTitle, rightRoom, horizontal);
         measureText(currentSide, leftRoom, true);
         measureText(futureSide, rightRoom, true);
-        measureText(currentClock, Math.max(1, leftRoom - (int) Math.ceil(sideWidth(currentSide))), horizontal || currentClock.getText().toString().contains(":"));
-        measureText(futureClock, rightRoom, horizontal || futureClock.getText().toString().contains(":"));
+        measureClocks();
         measureText(elapsed, leftRoom, false); measureText(remaining, rightRoom, false);
     }
 

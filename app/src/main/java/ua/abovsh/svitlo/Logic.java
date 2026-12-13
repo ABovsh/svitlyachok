@@ -1159,7 +1159,8 @@ public final class Logic {
     }
 
     static final int HISTORY_DAYS = 31;
-    private static final String LIGHT_SHARE = " світла · ";
+    private static final String OF_LIGHT = " світла";
+    private static final String LIGHT_SHARE = OF_LIGHT + " · ";
     /** The last line of a shared picture: where the app comes from. */
     public static final String SHARE_SIGNATURE = "Світлячок · abovsh.github.io/svitlyachok";
 
@@ -1780,7 +1781,7 @@ public final class Logic {
         if (n.state == MAYBE || n.state == OFF && tl.substring(start, index(base, end)).contains("3"))
             duration = "До " + duration;
         String brief = span + BREAK + duration;
-        String when = brief + (n.on ? " світла" : " без світла");
+        String when = brief + (n.on ? OF_LIGHT : " без світла");
         n.brief = compactPlace(e.name, brief);
         n.text = located(e.name, when + explanation);
         n.groupText = named(e.name, mark(n.state) + when);
@@ -2135,11 +2136,6 @@ public final class Logic {
         return n == 0 ? "0 хв" : hoursMinutes(n * 30);
     }
 
-    private static String signed(int diff) {
-        if (diff == 0) return "стільки ж";
-        return (diff > 0 ? "+" : "−") + halfHours(Math.abs(diff));
-    }
-
     /** Whole-day total and the change since the first comparable half hour are different quantities. */
     static final class DayChange {
         final List<Shift> rows;
@@ -2188,11 +2184,16 @@ public final class Logic {
         }
 
         /** "20 год світла"; a day with possible or unknown hours gives no exact share. */
+        private static String signed(int diff) {
+            if (diff == 0) return "стільки ж";
+            return (diff > 0 ? "+" : "−") + halfHours(Math.abs(diff));
+        }
+
         private String light() {
             if (after.indexOf('2') >= 0) return "";
             int on = count(after, '1');
-            if (after.indexOf('3') >= 0) return on == 0 ? "" : "Від " + halfHours(on) + " світла";
-            return lightHours(on) + " світла · " + Math.round(on * 100f / 48) + "%";
+            if (after.indexOf('3') >= 0) return on == 0 ? "" : "Від " + halfHours(on) + OF_LIGHT;
+            return lightHours(on) + LIGHT_SHARE + Math.round(on * 100f / 48) + "%";
         }
 
         /** One line of a two-day notice: "30.10 · 1 зміна · −1 год", "31.10 · 1 вимкнення · 20 год світла". */
@@ -2202,7 +2203,7 @@ public final class Logic {
         }
 
         private String publishedLight() {
-            return uncertain(after) ? "" : lightHours(count(after, '1')) + " світла";
+            return uncertain(after) ? "" : lightHours(count(after, '1')) + OF_LIGHT;
         }
 
         private String changedLight() {
@@ -2341,7 +2342,7 @@ public final class Logic {
         return place.isEmpty() ? text : LOCATION + place + "\n" + text;
     }
 
-    private static String dated(Note n, boolean both) {
+    private static String dated(Note n) {
         DayChange d = n.display;
         return d.heading() + "\n" + d.body();
     }
@@ -2382,7 +2383,7 @@ public final class Logic {
             n.title = "Оновлення графіка";
             n.text = mixedBlock(a) + "\n" + mixedBlock(b);
         } else {
-            n.text = dated(first, true) + "\n" + dated(second, true);
+            n.text = dated(first) + "\n" + dated(second);
         }
     }
 
@@ -2404,7 +2405,7 @@ public final class Logic {
             if (!place.isEmpty()) place = withQueue(p, place);
         } else {
             n.brief = named(first.display.shortDate, first.summary);
-            n.text = dated(first, false);
+            n.text = dated(first);
         }
         n.groupText = named(p.name, n.brief.replace("\n", BREAK));
         n.brief = compactPlace(p.name, n.brief);

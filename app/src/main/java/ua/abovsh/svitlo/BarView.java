@@ -188,8 +188,12 @@ final class BarView extends View {
     private static void underline(Brush b, Range range, Geometry g, float under) {
         b.p.setStyle(Paint.Style.FILL);
         b.p.setColor(b.pal.text);
-        for (int slot = range.first * 2; slot < (range.first + range.count) * 2; slot++) {
-            if (!range.in(slot)) continue;
+        int slot = range.first * 2;
+        while (slot < (range.first + range.count) * 2) {
+            if (!range.in(slot)) {
+                slot++;
+                continue;
+            }
             int end = slot + 1;
             while (end % 24 != 0 && range.in(end)) end++;
             float left = g.x(slot / 2) + (slot % 2 == 1 ? g.cellW / 2 : 0);
@@ -198,7 +202,7 @@ final class BarView extends View {
             float top = g.top(slot / 2) + g.cellH + under * .2f;
             b.r2.set(left, top, right, top + under * .6f);
             b.cv.drawRoundRect(b.r2, under * .3f, under * .3f, b.p);
-            slot = last;
+            slot = end;
         }
     }
 

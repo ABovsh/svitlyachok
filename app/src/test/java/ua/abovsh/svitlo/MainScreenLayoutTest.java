@@ -394,7 +394,7 @@ public class MainScreenLayoutTest {
                 GeometryEvidence.saveView("change/" + cancel + ".png", (View) time.getParent().getParent());
                 assertFalse(time.isClickable());
                 assertEquals(cancel ? host.get().pal.onText : host.get().pal.offText, time.getCurrentTextColor());
-                assertTrue(text(root, cancel ? "Знято вимкнення" : "Додано вимкнення") != null);
+                assertTrue(text(root, cancel ? "Додано світло" : "Додано вимкнення") != null);
                 assertTrue(text(root, "Світла на 1 год " + (cancel ? "більше" : "менше")) != null);
                 dialog.dismiss();
             }

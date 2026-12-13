@@ -2096,7 +2096,7 @@ public final class Logic {
     private static final String LESS = " менше";
     private static final String SAME = "Світла стільки ж";
     private static final String ADDED = "Додано вимкнення";
-    private static final String CANCELLED = "Знято вимкнення";  // verb first, as "Додано вимкнення"
+    private static final String CANCELLED = "Додано світло";  // the pair of "Додано вимкнення"
     private static final String BREAK = " · ";
     private static final String LIGHT_TOTAL = "⚡ Світло ";
     private static final String LOCATION = "📍 ";
@@ -2261,7 +2261,7 @@ public final class Logic {
                     before == '0' ? "Раніше було запланованим" : "");
             if (before == '3') {
                 if (after == '0') return new Shift(start, end, OFF, "Заплановано вимкнення", "Раніше було можливим");
-                return new Shift(start, end, ON, "Знято можливе вимкнення", "");
+                return new Shift(start, end, ON, CANCELLED, "");
             }
             return new Shift(start, end, after == '1' ? ON : OFF, after == '1' ? CANCELLED : ADDED, "");
         }

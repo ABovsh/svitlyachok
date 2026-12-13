@@ -865,12 +865,13 @@ public final class Logic {
 
     /** The end of a day as a clock. */
     static final String MIDNIGHT = "24:00";
+    private static final String DAY_START = "00:00";
     static final String NO_POWER = "без світла ";
 
     /** The end of an interval; a smaller clock after its start already means the next day. */
     public static String until(long t, long now) {
         long d = dayDiff(now, t);
-        if (d == 1 && hm(t).equals("00:00")) return MIDNIGHT;
+        if (d == 1 && hm(t).equals(DAY_START)) return MIDNIGHT;
         return hm(t);
     }
 
@@ -1067,7 +1068,7 @@ public final class Logic {
         long change = slotStart(base, ch.get(0)[0]);
         char next = (char) ch.get(0)[1];
         n.change = change;
-        n.tomorrow = dayDiff(now, change) > 0 && !hm(change).equals("00:00");
+        n.tomorrow = dayDiff(now, change) > 0 && !hm(change).equals(DAY_START);
         n.changeClock = until(change, now).equals(MIDNIGHT) ? MIDNIGHT : hm(change);
         n.next = state(next);
         n.big = "до " + until(change, now);
@@ -1077,13 +1078,7 @@ public final class Logic {
             n.endDetail = "до " + endAfter(end);
             if ((c == '1' || c == '0') && next != '3' && ch.get(1)[1] == c) n.confirmedEnd = end;
         } else {
-            // no change after the event while the data lasts: it lasts to the data's midnight, today's or tomorrow's
-            long end = publishedUntil(tl, base, ch.get(0)[0]);
-            if (end > change && hm(end).equals("00:00")) {
-                n.endDetail = "до " + endAfter(end);
-                n.endUnpublished = endsAtUnpublishedMidnight(tl, base, ch.get(0)[0]);
-                n.outageToMidnight = n.endUnpublished && n.state == ON && n.next == OFF;
-            }
+            toDataMidnight(n, tl, base, ch.get(0)[0]);
         }
         if (ch.size() > 1 || next != '1') {  // "потім світло" with no end tells nothing new
             n.then = "потім " + coming(c, next) + (n.endDetail.isEmpty() ? "" : " " + n.endDetail);
@@ -1097,7 +1092,16 @@ public final class Logic {
 
     /** The end of what follows an event: its clock, a midnight as 24:00; the day is never named (2026-12-13). */
     static String endAfter(long end) {
-        return hm(end).equals("00:00") ? MIDNIGHT : hm(end);
+        return hm(end).equals(DAY_START) ? MIDNIGHT : hm(end);
+    }
+
+    /** No change after the event while the data lasts: what follows lasts to the data's midnight, today's or tomorrow's. */
+    private static void toDataMidnight(Now n, String tl, LocalDate base, int start) {
+        long end = publishedUntil(tl, base, start);
+        if (end <= n.change || !hm(end).equals(DAY_START)) return;
+        n.endDetail = "до " + endAfter(end);
+        n.endUnpublished = endsAtUnpublishedMidnight(tl, base, start);
+        n.outageToMidnight = n.endUnpublished && n.state == ON && n.next == OFF;
     }
 
     private static boolean endsAtUnpublishedMidnight(String tl, LocalDate base, int start) {

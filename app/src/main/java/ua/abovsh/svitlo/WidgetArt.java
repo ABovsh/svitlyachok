@@ -646,26 +646,38 @@ final class WidgetArt {
             float leftFit = clockSize(clock, leftClock, start[0], leftSpare + reserve);
             float stacked = Math.min(room * .42f, Math.min(clockSize(clock, leftClock, start[0], reserve),
                     clockSize(clock, rightClock, next[1], reserve)));
-            boolean asCard = headShare == SECTION_HEAD;  // the card's own order
-            float end = spare(next[2]);
-            float beside = Math.min(room * .54f, Math.min(leftFit, clockSize(clock, rightClock, next[1], end + reserve)));
-            boolean endInline = leftSpare + end == 0 || beside >= stacked || asCard;
-            float plain = Math.min(room * .54f, Math.min(leftFit, clockSize(clock, rightClock, next[1], reserve)));
-            boolean plainInline = leftSpare == 0 || plain >= stacked || asCard;
-            // what follows the event never costs the main clock more than a tenth of its size; a widget too
-            // small for both keeps the clock (2026-12-13)
-            boolean keepEnd = end > 0 && (asCard || shown(c, endInline ? beside : stacked, endInline, headShare, rightClock)
-                    >= ROOM_FOR_END * shown(c, plainInline ? plain : stacked, plainInline, headShare, rightClock));
-            rightSpare = keepEnd ? end : 0;
-            inline = keepEnd ? endInline : plainInline;
-            float inlineValue = keepEnd ? beside : plain;
-            float value = inline ? inlineValue : stacked;
+            float[] layout = withEnd(c, new float[] {leftFit, stacked, clockSize(clock, rightClock, next[1], reserve),
+                    clockSize(clock, rightClock, next[1], spare(next[2]) + reserve)}, headShare, rightClock);
+            rightSpare = layout[0];
+            inline = layout[1] > 0;
+            float value = layout[2];
             float head = Math.min(value * .8f, room * (inline ? headShare : .24f));
             title = text(Ui.heavy(c), head, b.pal.status(now.state), Paint.Align.LEFT);
             int labelInk = b.pal.status(Logic.futureTitleState(m.now));
             label = text(Ui.heavy(c), head, lit ? onFill(b.pal, m.now.next) : labelInk, Paint.Align.LEFT);
             left = text(leftClock ? Ui.display(c) : Ui.bold(c), leftClock ? value : head, b.pal.status(now.state), Paint.Align.LEFT);
             right = text(rightClock ? Ui.display(c) : Ui.bold(c), rightClock ? value : head, lit ? onFill(b.pal, m.now.next) : b.pal.status(Logic.widgetRightState(now, next[1])), Paint.Align.LEFT);
+        }
+
+        /**
+         * Where the end of what follows stands and the clocks' size, from fits = {left, stacked, right alone, right
+         * with the end}: {its room beside, 1 when inline, size}. The end never costs the main clock more than a tenth
+         * of its size; a widget too small for both keeps the clock (2026-12-13).
+         */
+        private float[] withEnd(Context c, float[] fits, float headShare, boolean rightClock) {
+            boolean asCard = headShare == SECTION_HEAD;  // the card's own order
+            float end = spare(next[2]);
+            float stacked = fits[1];
+            float beside = Math.min(room * .54f, Math.min(fits[0], fits[3]));
+            float plain = Math.min(room * .54f, Math.min(fits[0], fits[2]));
+            boolean endInline = leftSpare + end == 0 || beside >= stacked || asCard;
+            boolean plainInline = leftSpare == 0 || plain >= stacked || asCard;
+            float endSize = endInline ? beside : stacked;
+            float plainSize = plainInline ? plain : stacked;
+            boolean keep = end > 0 && (asCard || shown(c, endSize, endInline, headShare, rightClock)
+                    >= ROOM_FOR_END * shown(c, plainSize, plainInline, headShare, rightClock));
+            if (keep) return new float[] {end, endInline ? 1 : 0, endSize};
+            return new float[] {0, plainInline ? 1 : 0, plainSize};
         }
 
         /** The clock's size as drawn: draw() shrinks every row alike when they do not fit the height. */

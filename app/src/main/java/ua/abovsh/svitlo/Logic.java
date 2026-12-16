@@ -106,12 +106,18 @@ public final class Logic {
         }
     }
 
+    /** The second operator of Dnipropetrovsk region, with queues of its own. */
+    static final String CEK = "dnipro_cek";
+
     /**
-     * Call centres, each read on the oblenergo's own site on 2026-12-08. A region missing here
+     * Call centres, each read on the oblenergo's own site on 2026-12-08 (Volyn, CEK and Mykolaiv on 2026-12-16). A region missing here
      * had none to confirm (a blocked or script-only site): its help offers the site instead.
      */
     private static final java.util.Map<String, String> PHONES = java.util.Map.ofEntries(
             java.util.Map.entry("vinnytsia", "0 800 30 95 95"),
+            java.util.Map.entry("lutsk", "0 800 21 01 31"),
+            java.util.Map.entry(CEK, "0 800 300 015"),
+            java.util.Map.entry("mykolaiv", "0 800 306 001"),
             java.util.Map.entry("zhytomyr", "0 800 309 282"),
             java.util.Map.entry("uzhhorod", "0 800 50 16 20"),
             java.util.Map.entry("zaporizhzhia", "0 800 304 502"),
@@ -174,7 +180,12 @@ public final class Logic {
         new Region(KYIV_REGION, "Київська область", "https://www.dtek-krem.com.ua/ua/shutdowns", B42 + "kyiv-region.json"),
         new Region("vinnytsia", "Вінницька область", "https://www.voe.com.ua/", EOS + "Vinnytsiaoblenerho.json",
                 "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json"),
+        new Region("lutsk", "Волинська область", "https://energy.volyn.ua/spozhyvacham/perervy-u-elektropostachanni/hrafik-vidkliuchen/",
+                EOS + "Volynoblenerho.json"),
         new Region("dnipro", "Дніпропетровська область", "https://www.dtek-dnem.com.ua/ua/shutdowns", B42 + "dnipro.json"),
+        new Region(CEK, "Дніпропетровська область (ЦЕК)",
+                "https://cek.dp.ua/index.php/cpojivaham/pobutovi-spozhyvachi/viznachennya-chergy.html",
+                "https://raw.githubusercontent.com/szheliab/DNIPRO_CEK_PARSER/main/out/cek.json"),
         new Region("zhytomyr", "Житомирська область", "https://www.ztoe.com.ua/", Y29 + "Zhytomyroblenergo.json"),
         new Region("uzhhorod", "Закарпатська область", "https://zakarpat.energy/", Y29 + "Zakarpattiaoblenerho.json"),
         new Region("zaporizhzhia", "Запорізька область", "https://www.zoe.com.ua/",
@@ -183,15 +194,17 @@ public final class Logic {
         new Region(RegionalFeed.IF, "Івано-Франківська область", "https://www.oe.if.ua/", RegionalFeed.API, Y29 + "Prykarpattiaoblenerho.json"),
         new Region("kropyvnytskyi", "Кіровоградська область", "https://kiroe.com.ua/", EOS + "Kirovohradoblenerho.json"),
         new Region("lviv", "Львівська область", "https://loe.lviv.ua/", Y29 + "Lvivoblenerho.json"),
+        new Region("mykolaiv", "Миколаївська область", "https://off.energy.mk.ua/", EOS + "Mykolaivoblenerho.json"),
         new Region("odesa", "Одеська область", "https://www.dtek-oem.com.ua/ua/shutdowns", B42 + "odesa.json"),
         new Region("poltava", "Полтавська область", "https://www.poe.pl.ua/", Y29 + "Poltavaoblenergo.json"),
         new Region("rivne", "Рівненська область", "https://www.roe.vsei.ua/", Y29 + "Rivneoblenergo.json"),
+        new Region("sumy", "Сумська область", "https://www.soe.com.ua/", EOS + "Sumyoblenerho.json"),
         new Region("ternopil", "Тернопільська область", "https://www.toe.com.ua/", Y29 + "Ternopiloblenerho.json"),
+        new Region("kharkiv", "Харківська область", "https://oblenergo.kharkiv.ua/uk", Y29 + "Kharkivoblenerho.json"),
         new Region("khmelnytskyi", "Хмельницька область", "https://hoe.com.ua/", Y29 + "Khmelnytskoblenerho.json"),
         new Region("cherkasy", "Черкаська область", "https://www.cherkasyoblenergo.com/", Y29 + "Cherkasyoblenergo.json"),
-        new Region("kharkiv", "Харківська область", "https://oblenergo.kharkiv.ua/uk", Y29 + "Kharkivoblenerho.json"),
         new Region(RegionalFeed.CV, "Чернівецька область", "https://oblenergo.cv.ua/shutdowns/",
-                "https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json"),
+                "https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json", EOS + "Chernivtsioblenerho.json"),
         new Region("chernihiv", "Чернігівська область", "https://chernihivoblenergo.com.ua/", Y29 + "Chernihivoblenergo.json"),
     };
 
@@ -3039,8 +3052,8 @@ public final class Logic {
 
     /** Where to find the queue: the site of Kyiv's operator does not show it, another site does. */
     public static String queueHelp(Region r) {
-        return r.id.equals("kyiv") ? "Не знаєте свою чергу? Знайдіть її за адресою на сайті «Без світла» ›"
-                : "Не знаєте свою чергу? Перевірте за адресою на сайті обленерго ›";
+        if (r.id.equals("kyiv")) return "Не знаєте свою чергу? Знайдіть її за адресою на сайті «Без світла» ›";
+        return "Не знаєте свою чергу? Перевірте за адресою на сайті " + (r.id.equals(CEK) ? "ЦЕК" : "обленерго") + " ›";
     }
 
     /** How much of the state now on has gone, 0..1, toward its next change; -1 without a known start and end. */

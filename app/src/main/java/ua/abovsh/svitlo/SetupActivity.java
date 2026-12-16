@@ -283,6 +283,7 @@ public class SetupActivity extends Base {
         if (row != null) for (int k = groups.size() % 4; k > 0 && k < 4; k++) {
             View sp = new View(this);
             LinearLayout.LayoutParams sl = weight();
+            sl.height = ViewGroup.LayoutParams.MATCH_PARENT;  // a wrapped spacer left a short last row no height
             sl.leftMargin = Ui.dp(this, 8);
             row.addView(sp, sl);
         }

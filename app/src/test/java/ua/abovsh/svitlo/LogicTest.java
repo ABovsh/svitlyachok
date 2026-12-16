@@ -1436,7 +1436,7 @@ public class LogicTest {
         assertEquals(e.change,Logic.eventText(e,tl(TODAY_ONLY),OCT30).until);
     }
     @Test public void supportedRegionsIncludeCherkasyAndKharkiv() {
-        assertEquals(19,Logic.regions().size());assertEquals("https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json",Logic.region("chernivtsi").urls[0]);assertTrue(Logic.region("cherkasy")!=null);assertTrue(Logic.region("kharkiv")!=null);
+        assertEquals(23,Logic.regions().size());assertEquals("https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json",Logic.region("chernivtsi").urls[0]);assertTrue(Logic.region("cherkasy")!=null);assertTrue(Logic.region("kharkiv")!=null);
         assertEquals("Місто Київ",Logic.regions().get(0).name);assertEquals("kyiv",Logic.regions().get(0).id);
     }
 
@@ -1446,6 +1446,61 @@ public class LogicTest {
         assertEquals("https://raw.githubusercontent.com/oldevnet/eos_ua/main/data/Kirovohradoblenerho.json", k.urls[0]);
         List<Logic.Region> all = Logic.regions();
         assertEquals("Івано-Франківська область", all.get(all.indexOf(k) - 1).name);
+    }
+
+    private static final String EOS = "https://raw.githubusercontent.com/oldevnet/eos_ua/main/data/";
+
+    @Test public void mykolaivSumyVolynAndCekStandInTheListInAlphabeticalOrder() {
+        List<String> names = new java.util.ArrayList<>();
+        for (Logic.Region r : Logic.regions()) names.add(r.name.replace(" область", ""));
+        assertEquals(Arrays.asList("Місто Київ", "Київська", "Вінницька", "Волинська", "Дніпропетровська",
+                "Дніпропетровська (ЦЕК)", "Житомирська", "Закарпатська", "Запорізька", "Івано-Франківська",
+                "Кіровоградська", "Львівська", "Миколаївська", "Одеська", "Полтавська", "Рівненська", "Сумська",
+                "Тернопільська", "Харківська", "Хмельницька", "Черкаська", "Чернівецька", "Чернігівська"), names);
+    }
+
+    @Test public void mykolaivSumyAndVolynComeFromEosUaWithTheCallCentresOfTheirSites() {
+        Logic.Region mykolaiv = Logic.region("mykolaiv");
+        Logic.Region sumy = Logic.region("sumy");
+        Logic.Region volyn = Logic.region("lutsk");
+        assertEquals(Arrays.asList(EOS + "Mykolaivoblenerho.json"), Arrays.asList(mykolaiv.urls));
+        assertEquals(Arrays.asList(EOS + "Sumyoblenerho.json"), Arrays.asList(sumy.urls));
+        assertEquals(Arrays.asList(EOS + "Volynoblenerho.json"), Arrays.asList(volyn.urls));
+        assertEquals("https://off.energy.mk.ua/", mykolaiv.dso);
+        assertEquals("https://www.soe.com.ua/", sumy.dso);
+        assertEquals("https://energy.volyn.ua/spozhyvacham/perervy-u-elektropostachanni/hrafik-vidkliuchen/", volyn.dso);
+        assertEquals("0 800 306 001", mykolaiv.phone);
+        assertNull(sumy.phone);  // the site draws its contacts with a script: its help offers the site
+        assertEquals("0 800 21 01 31", volyn.phone);
+        for (Logic.Region r : new Logic.Region[] {mykolaiv, sumy, volyn}) assertFalse(r.id, r.notices());
+    }
+
+    @Test public void cekIsASecondOperatorOfDnipropetrovskWithItsOwnSiteAndQueues() {
+        Logic.Region cek = Logic.region("dnipro_cek");
+        assertEquals("Дніпропетровська область (ЦЕК)", cek.name);
+        assertEquals(Arrays.asList("https://raw.githubusercontent.com/szheliab/DNIPRO_CEK_PARSER/main/out/cek.json"), Arrays.asList(cek.urls));
+        assertEquals("https://cek.dp.ua/index.php/cpojivaham/pobutovi-spozhyvachi/viznachennya-chergy.html", cek.dso);
+        assertEquals("0 800 300 015", cek.phone);
+        assertFalse(cek.notices());
+        assertEquals("Не знаєте свою чергу? Перевірте за адресою на сайті ЦЕК ›", Logic.queueHelp(cek));
+        assertEquals("Сайт для Дніпропетровської області (ЦЕК) ›", Logic.helpSite(cek));
+        assertEquals("Не знаєте свою чергу? Перевірте за адресою на сайті обленерго ›", Logic.queueHelp(Logic.region("dnipro")));
+    }
+
+    @Test public void chernivtsiReadsItsOwnCollectorFirstAndEosUaAsBackup() {
+        assertEquals(Arrays.asList("https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json",
+                EOS + "Chernivtsioblenerho.json"), Arrays.asList(Logic.region("chernivtsi").urls));
+    }
+
+    @Test public void chernivtsiBackupKeepsTheGroupNumbersOfThePlaces() throws Exception {
+        String hours = "{\"1\":\"no\",\"2\":\"first\",\"3\":\"yes\",\"4\":\"yes\",\"5\":\"yes\",\"6\":\"yes\",\"7\":\"yes\",\"8\":\"yes\","
+                + "\"9\":\"yes\",\"10\":\"yes\",\"11\":\"yes\",\"12\":\"yes\",\"13\":\"yes\",\"14\":\"yes\",\"15\":\"yes\",\"16\":\"yes\","
+                + "\"17\":\"yes\",\"18\":\"yes\",\"19\":\"yes\",\"20\":\"yes\",\"21\":\"yes\",\"22\":\"yes\",\"23\":\"yes\",\"24\":\"yes\"}";
+        long midnight = OCT30.atStartOfDay(Logic.KYIV).toEpochSecond();
+        Logic.Data d = Logic.parse("{\"regionId\":\"chernivtsi\",\"fact\":{\"data\":{\"" + midnight + "\":{\"1\":" + hours + ",\"12\":" + hours + "}}}}");
+        assertEquals(Arrays.asList("1", "12"), d.groups);
+        assertEquals("000" + "1".repeat(45), Logic.day(d, "12", OCT30));
+        assertTrue(Logic.defaultGroups("chernivtsi").containsAll(d.groups));
     }
 
     @Test public void vinnytsiaReadsTheMovedVolunteerArchiveFirstAndTheOldOneAsBackup() {
@@ -1536,7 +1591,7 @@ public class LogicTest {
         assertEquals("tel:0800309595", Logic.dialUri(Logic.region("vinnytsia").phone));
         int with = 0;
         for (Logic.Region r : Logic.regions()) if (r.phone != null) with++;
-        assertEquals(13, with);
+        assertEquals(16, with);
     }
 
     /** The texts agreed on 2026-12-08 (round mockups, diff.py): eleven ways a schedule changes. */

@@ -402,4 +402,32 @@ public class AndroidGeometryTest extends AndroidRegressionFixture {
             }
         }
     }
+
+    /** Issue 10: the 18 queues of Dnipropetrovsk leave two in the last row, and that row had no height. */
+    @Test
+    public void aShortLastRowOfQueuesStandsAsTallAsTheFullOnes() throws Exception {
+        org.json.JSONObject hours = new org.json.JSONObject();
+        for (int h = 1; h <= 24; h++) hours.put(String.valueOf(h), "yes");
+        org.json.JSONObject queues = new org.json.JSONObject();
+        for (int q = 1; q <= 18; q++) queues.put("GPV" + q + ".1", hours);
+        long midnight = Logic.today(Sync.now()).atStartOfDay(Logic.KYIV).toEpochSecond();
+        String file = new org.json.JSONObject().put("fact", new org.json.JSONObject()
+                .put("data", new org.json.JSONObject().put(String.valueOf(midnight), queues))).toString();
+        org.json.JSONObject home = new org.json.JSONObject().put("id", "d").put("name", "Дім").put("region", "dnipro").put("group", "GPV1.1");
+        context.getSharedPreferences("prefs", 0).edit().putString("places", new org.json.JSONArray().put(home).toString())
+                .putString("current", "d").commit();
+        context.getSharedPreferences(FEED, 0).edit().putString("json_dnipro", file).commit();
+        context.getSharedPreferences("feed_state", 0).edit().putLong("checked_dnipro", Sync.now()).commit();
+        android.content.Intent edit = new android.content.Intent(context, SetupActivity.class).putExtra("id", "d");
+        try (var setup = Robolectric.buildActivity(SetupActivity.class, edit).setup()) {
+            View root = setup.get().findViewById(android.R.id.content);
+            ViewGeometry.layout(root, Ui.dp(context, 360), Ui.dp(context, 3000), View.MeasureSpec.EXACTLY);
+            View first = ViewGeometry.one(root, TextView.class, v -> "1.1".contentEquals(v.getText()), "queue 1.1");
+            assertTrue("queue 1.1 has a height", first.getHeight() > 0);
+            for (String queue : new String[] {"16.1", "17.1", "18.1"}) {
+                View pill = ViewGeometry.one(root, TextView.class, v -> queue.contentEquals(v.getText()), "queue " + queue);
+                assertEquals("queue " + queue + " as tall as 1.1", first.getHeight(), pill.getHeight());
+            }
+        }
+    }
 }

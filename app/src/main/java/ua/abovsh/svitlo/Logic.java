@@ -36,7 +36,7 @@ public final class Logic {
     }
     public static final int OFF = 0;
     private static final String TOMORROW = "Завтра";
-    private static final long HALF_HOUR_S = 30 * 60L;
+    static final long HALF_HOUR_S = 30 * 60L;
     private static final String TOMORROW_LABEL = "Завтра: ";
     private static final String OUTAGE_WORD = "вимкнення";
     private static final String POSSIBLE_OUTAGE = "Можливе вимкнення";
@@ -881,8 +881,8 @@ public final class Logic {
     private static final List<String> EMERGENCY = Arrays.asList("екстрен", "аварійн");
     private static final List<String> OUTAGE = Arrays.asList("відключен", "вимкнен", "знеструмлен");
     /** Words that make a sentence about emergency outages say they are not on now. */
-    private static final List<String> NOT_ON = Arrays.asList("уникн", "запобіг", "не допуст", "скасов", "відмін", "припин",
-            "завершен", "можуть", "може бути", "можлив", "ймовірн", "загроз", "у разі", "в разі",
+    private static final List<String> NOT_ON = Arrays.asList("уникн", "запобіг", "не допуст", "скасов", "скасувал", "відмін", "припин",
+            "завершен", "завершил", "можуть", "може бути", "можлив", "ймовірн", "загроз", "у разі", "в разі",
             "нема", "відсутн", "не буде", "не очікуєт");
     /** "не діють", "не застосовуються": after "не" these say the outages are not applied. */
     private static final List<String> APPLIED = Arrays.asList("діють", "діє", "застосов", "запровадж", "введ", "вводит");
@@ -1659,14 +1659,24 @@ public final class Logic {
 
     /** A day for a screen reader: "Сьогодні: без світла 06:00 – 08:00; можливе вимкнення 20:00 – 22:00". */
     public static String describe(String title, String day) {
+        return describe(title, day, null, Map.of());
+    }
+
+    /** `history`: the days before this one, so that a day starting "possible" is told the right way. */
+    static String describe(String title, String day, LocalDate date, Map<LocalDate, String> history) {
         if (day == null) return title + ": графік ще не опубліковано";
         String off = list(day, false);
-        String maybe = list(day, true);
+        Map<String, List<String>> possible = new java.util.LinkedHashMap<>();
+        for (Outage o : outages(day, -1)) {
+            if (o.maybe) possible.computeIfAbsent(intervalTitle(day, o.from, date, history).toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(o.label);
+        }
+        StringBuilder maybe = new StringBuilder();
+        possible.forEach((way, ranges) -> maybe.append("; ").append(way).append(' ').append(String.join(", ", ranges)));
         boolean incomplete = day.indexOf('2') >= 0;
         String summary;
         if (!off.isEmpty()) summary = NO_POWER + off + (incomplete ? ". Графік неповний" : "");
         else summary = incomplete ? "графік неповний" : NO_OUTAGES;
-        return title + ": " + summary + (maybe.isEmpty() ? "" : "; можливе вимкнення " + maybe);
+        return title + ": " + summary + maybe;
     }
 
     /** The outages of a day as "06:00 – 08:00, 14:30 – 18:30": certain ones, or possible ones. */
@@ -3045,6 +3055,10 @@ public final class Logic {
         }
         List<String> sentences = new ArrayList<>();
         if (!certain.isEmpty()) sentences.add("Завтра без світла " + String.join(", ", certain));
+        else if (!possible.isEmpty()) {
+            String first = possible.get(0);
+            possible.set(0, "Завтра " + first.substring(0, 1).toLowerCase(Locale.ROOT) + first.substring(1));
+        }
         sentences.addAll(possible);
         if (day.indexOf('2') >= 0) sentences.add("Завтра графік неповний");
         return sentences.isEmpty() ? "Завтра без вимкнень" : String.join(". ", sentences);

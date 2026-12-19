@@ -73,6 +73,13 @@ final class Sync {
         return fetchAndApply(c, true, Long.MAX_VALUE, new Store.Request());
     }
 
+    /** The app was opened: only the sources not asked a moment ago, so one that fails does not wake the others. */
+    static List<String> refreshOnOpen(Context c) {
+        Store.Request request = new Store.Request();
+        request.opening = true;
+        return fetchAndApply(c, false, Long.MAX_VALUE, request);
+    }
+
     /**
      * One region for a screen that needs its queues now (adding or editing a place): a new file still
      * tells the places already there what changed, as any other check does.
@@ -109,7 +116,7 @@ final class Sync {
 
     private static List<String> fetchAndApply(Context c, boolean always, long deadlineMs, Store.Request request) {
         long now = now();
-        if (!always && !Logic.dueForFetch(checkedAt(c), now)) {
+        if (!always && !request.due(checkedAt(c), now)) {
             apply(c);
             return List.of();
         }
@@ -746,7 +753,7 @@ final class Sync {
         }
         LocalDate base = Logic.today(now);
         long redraw = Logic.slotStart(base, 48);
-        boolean consumers = Widgets.ids(c).length > 0;
+        boolean consumers = !Widgets.places(c).isEmpty();
         for (Logic.Place place : places) {
             Logic.Alerts alerts = Prefs.alerts(c, place.id);
             consumers |= alerts.any();
@@ -761,6 +768,10 @@ final class Sync {
             at = Math.min(at, redraw);
         }
         if (at < redraw) at = mergePoll(c, now, at, redraw);
+        if (at == nextReminder(c, now)) {  // its alarm refreshes too: one wake, one request
+            c.getSystemService(AlarmManager.class).cancel(pi);
+            return;
+        }
         setAlarm(c, at, pi, redraw >= at && redraw - at < Logic.POLL_S);
     }
 
@@ -773,20 +784,26 @@ final class Sync {
 
     static void armNotify(Context c, long now) {
         PendingIntent pi = alarm(c, ACTION_NOTIFY, 2);
+        long at = nextReminder(c, now);
+        if (at > 0) setAlarm(c, at, pi, true);
+        else c.getSystemService(AlarmManager.class).cancel(pi);
+    }
+
+    /** When the next reminder wakes the phone; 0: none. */
+    private static long nextReminder(Context c, long now) {
         boolean allowed = allowed(c, CH_REMIND);
         for (Object[] x : upcoming(c, now)) {
             long at = ((Logic.Event) x[0]).at;
-            if (at <= now && !allowed) continue;  // waits for the permission, not for the next second
-            setAlarm(c, Math.max(at, now + 1), pi, true);
-            return;
+            if (at > now || allowed) return Math.max(at, now + 1);
+            // due, but the phone does not let it out: it waits for the permission, not for the next second
         }
-        c.getSystemService(AlarmManager.class).cancel(pi);
+        return 0;
     }
 
     static void schedulePeriodic(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         long interval = 6 * 3600_000L;
-        boolean consumers = Widgets.ids(c).length > 0;
+        boolean consumers = !Widgets.places(c).isEmpty();
         for (Logic.Place p : Prefs.places(c)) consumers |= Prefs.alerts(c,p.id).any();
         if (consumers) interval = 15 * 60_000L;
         JobInfo existing=js.getPendingJob(JOB_PERIODIC);

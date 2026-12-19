@@ -2,10 +2,24 @@ package ua.abovsh.svitlo;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.NotificationManager;
+import android.app.job.JobScheduler;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.os.Looper;
 import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.lang.reflect.Method;
@@ -16,14 +30,22 @@ import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowNetworkCapabilities;
+import org.robolectric.util.ReflectionHelpers;
 
 /** Which source answers: only the wire is replaced, no connection can leave the test. */
 @Config(sdk = 35, instrumentedPackages = "ua.abovsh.svitlo")
@@ -208,5 +230,141 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         REPLIES.put(url, file(at(10, 19), at(9, 0), ALL_LIGHT, 0));
         fetch("kyiv");
         assertEquals(Logic.NOTICE_NONE, Logic.noticeLevel(Store.data(context, "kyiv").notice));
+    }
+
+    // ---- how often the sources are asked --------------------------------------------------
+
+    private void online() {
+        ConnectivityManager network = context.getSystemService(ConnectivityManager.class);
+        NetworkCapabilities can = ShadowNetworkCapabilities.newInstance();
+        Shadows.shadowOf(can).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        Shadows.shadowOf(network).setNetworkCapabilities(network.getActiveNetwork(), can);
+        Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("upd_checked", Sync.now()).commit();
+        assertTrue(Store.online(context));
+    }
+
+    private static Logic.Place place(String id, String region, String group) {
+        Logic.Place place = place(id, id);
+        place.region = region;
+        place.group = group;
+        return place;
+    }
+
+    /** The operator's own answer for one queue: one outage of the day. */
+    private static void official(String queue, String from, String to) throws Exception {
+        JSONObject cut = new JSONObject().put("from", from).put("to", to).put("status", 1);
+        JSONObject day = new JSONObject().put("eventDate", DAY.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu")))
+                .put("queues", new JSONObject().put(queue, new JSONArray().put(cut)));
+        REPLIES.put(RegionalFeed.API + queue, new JSONArray().put(day).toString());
+    }
+
+    private static void settle(Activity screen) throws Exception {
+        for (int i = 0; i < 500 && (boolean) ReflectionHelpers.getField(screen, "loading"); i++) {
+            Thread.sleep(10);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertFalse(ReflectionHelpers.<Boolean>getField(screen, "loading"));
+    }
+
+    @Test
+    public void openingTheAppAsksOnlyTheSourceThatDidNotAnswer() throws Exception {
+        clock(at(10, 0));
+        online();
+        Prefs.savePlaces(context, List.of(place("a", REGION, "GPV1.1"), place("b", REGION, "GPV1.2"), place("c", "lviv", QUEUE)));
+        Prefs.setCurrent(context, "a");
+        official("1.1", "22:30", "00:00");
+        official("1.2", "22:30", "00:00");
+        String down = urls("lviv")[0];
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            assertEquals(3, ASKED.size());
+            ASKED.clear();
+            for (int i = 1; i <= 3; i++) {
+                host.pause();
+                clock(at(10, 0) + 20 * i);
+                host.resume();
+                settle(host.get());
+            }
+            assertEquals(List.of(down, down, down), ASKED);
+            // a pull asks every source, as before
+            ASKED.clear();
+            ReflectionHelpers.callInstanceMethod(host.get(), "refresh", ReflectionHelpers.ClassParameter.from(boolean.class, true));
+            settle(host.get());
+            assertEquals(3, ASKED.size());
+        }
+    }
+
+    @Test
+    public void aChangedQueueIsAskedForWithoutWaitingForTheNextCheck() throws Exception {
+        clock(at(11, 48));
+        online();
+        Prefs.savePlaces(context, List.of(place("a", REGION, "GPV1.1")));
+        Prefs.setAlerts(context, "a", Logic.newPlaceAlerts());
+        official("1.1", "22:30", "00:00");
+        official("1.2", "12:00", "13:00");
+        assertTrue(Sync.refreshInBackground(context));
+        assertFalse(Store.knows(context, place("a", REGION, "GPV1.2")));
+        // the editor's own look at all queues is cut short: not every queue answers
+        clock(at(11, 49));
+        try (var host = Robolectric.buildActivity(SetupActivity.class, new Intent(context, SetupActivity.class).putExtra("id", "a")).setup()) {
+            settle(host.get());
+            queue(host.get().findViewById(android.R.id.content), "1.2").performClick();
+            queue(host.get().findViewById(android.R.id.content), "Зберегти").performClick();
+            ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertNotNull(context.getSystemService(JobScheduler.class).getPendingJob(Sync.JOB_NOW));
+        assertTrue(Logic.dueOnOpen(Sync.checkedAt(context), Sync.now()));
+        clock(at(11, 50));
+        ASKED.clear();
+        assertTrue(Sync.refreshInBackground(context));
+        assertEquals(List.of(RegionalFeed.API + "1.2"), ASKED);
+        assertTrue(Store.knows(context, place("a", REGION, "GPV1.2")));
+        assertNotNull(Shadows.shadowOf(context.getSystemService(NotificationManager.class)).getNotification(Logic.noticeSlot("a", true)));
+    }
+
+    private static TextView queue(View v, String words) {
+        if (v instanceof TextView t && t.getText().toString().equals(words)) return t;
+        if (v instanceof ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) {
+            TextView match = queue(g.getChildAt(i), words);
+            if (match != null) return match;
+        }
+        return null;
+    }
+
+    /** A preview in the editor brings news of the places already there: their reminders follow it at once. */
+    @Test
+    public void aPreviewInTheEditorArmsTheRemindersOfExistingPlaces() throws Exception {
+        clock(at(11, 48));
+        online();
+        Prefs.savePlaces(context, List.of(place("a", REGION, "GPV1.1")));
+        Prefs.setAlerts(context, "a", Logic.newPlaceAlerts());
+        for (int i = 0; i < 12; i++) official(RegionalFeed.queue(i), "22:30", "00:00");
+        assertTrue(Sync.refreshInBackground(context));
+        clock(at(11, 50));
+        for (int i = 0; i < 12; i++) official(RegionalFeed.queue(i), "12:00", "13:00");
+        assertEquals(Store.NEW, Sync.fetchRegion(context, REGION, new Store.Request()));
+        assertNotNull(Shadows.shadowOf(context.getSystemService(NotificationManager.class)).getNotification(Logic.noticeSlot("a", true)));
+    }
+
+    @Test
+    public void aCheckAndAReminderOfOneMomentWakeThePhoneOnce() throws Exception {
+        clock(at(10, 0));
+        Prefs.savePlaces(context, List.of(place("a", "lviv", QUEUE)));
+        Prefs.setAlerts(context, "a", Logic.newPlaceAlerts());
+        context.getSharedPreferences(FEED, Context.MODE_PRIVATE).edit()
+                .putString("json_lviv", file(at(10, 0), at(9, 0), "1".repeat(22) + "00" + "1".repeat(24), 0)).commit();
+        context.getSharedPreferences("feed_state", Context.MODE_PRIVATE).edit().putLong("checked_lviv", at(10, 0)).commit();
+        assertEquals(at(10, 45), Sync.nextAlert(context, "a", Sync.now()).at);
+        for (int[] time : new int[][] {{10, 0}, {10, 15}, {10, 30}}) {
+            clock(at(time[0], time[1]));
+            context.getSharedPreferences("feed_state", Context.MODE_PRIVATE).edit().putLong("checked_lviv", Sync.now()).commit();
+            Sync.apply(context);
+            Set<Long> times = new HashSet<>();
+            for (var alarm : Shadows.shadowOf(context.getSystemService(AlarmManager.class)).getScheduledAlarms())
+                assertTrue("two alarms at " + Logic.hm(alarm.triggerAtTime / 1000), times.add(alarm.triggerAtTime));
+            assertTrue(times.contains(at(10, 45) * 1000));
+        }
     }
 }

@@ -24,15 +24,18 @@ import java.util.List;
  * The app sends nothing itself: the picture goes through Android's own share sheet.
  */
 final class Share {
-    static final String FILE = "schedule.png";
+    /** A picture is for an app that reads it within minutes; some read it again later the same day. */
+    private static final long KEPT_MS = 24 * 3600_000L;
     private static final int W = 360;  // dp of the picture; drawn at 3x
 
     private Share() {}
 
     static void send(Activity a, Logic.Place p, LocalDate day) {
         try {
-            File f = picture(a);
-            File partial = new File(f.getParentFile(),"schedule.part");
+            forgetOld(a);
+            String name = ShareProvider.newName();
+            File f = new File(folder(a), name);
+            File partial = new File(folder(a), "schedule.part");
             Bitmap bm = draw(a, p, day, Sync.now());
             try (OutputStream out = new FileOutputStream(partial)) {
                 bm.compress(Bitmap.CompressFormat.PNG, 100, out);
@@ -40,7 +43,7 @@ final class Share {
             bm.recycle();
             java.nio.file.Files.move(partial.toPath(),f.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,
                     java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            Uri uri = ShareProvider.uri();
+            Uri uri = ShareProvider.uri(name);
             Intent send = new Intent(Intent.ACTION_SEND)
                     .setType("image/png")
                     .putExtra(Intent.EXTRA_STREAM, uri)
@@ -52,11 +55,16 @@ final class Share {
         }
     }
 
-    /** The one file the provider serves, in the app's own cache. */
-    static File picture(Context c) {
+    /** The pictures the provider serves, in the app's own cache: each share has its own, so a later one never replaces it. */
+    static File folder(Context c) throws IOException {
         File dir = new File(c.getCacheDir(), "share");
-        if (!dir.isDirectory() && !dir.mkdirs()) return new File(c.getCacheDir(), FILE);
-        return new File(dir, FILE);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no room for the picture");
+        return dir;
+    }
+
+    private static void forgetOld(Context c) throws IOException {
+        File[] old = folder(c).listFiles(f -> System.currentTimeMillis() - f.lastModified() > KEPT_MS);
+        if (old != null) for (File f : old) java.nio.file.Files.deleteIfExists(f.toPath());
     }
 
     /**

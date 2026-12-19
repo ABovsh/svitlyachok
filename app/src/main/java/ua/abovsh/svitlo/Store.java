@@ -54,6 +54,11 @@ final class Store {
     static final class Request {
         volatile boolean stopped;
         boolean allQueues;  // The setup screen previews any queue in the region.
+        boolean opening;  // The app was opened: a source asked two minutes ago is fresh enough, see Logic.dueOnOpen.
+
+        boolean due(long checkedAt, long now) {
+            return opening ? Logic.dueOnOpen(checkedAt, now) : Logic.dueForFetch(checkedAt, now);
+        }
         private final java.util.concurrent.atomic.AtomicReference<Thread> worker = new java.util.concurrent.atomic.AtomicReference<>();
         private final java.util.concurrent.atomic.AtomicReference<HttpURLConnection> connection = new java.util.concurrent.atomic.AtomicReference<>();
         void cancel() {
@@ -120,7 +125,7 @@ final class Store {
         } finally { request.worker.compareAndSet(Thread.currentThread(), null); if (locked) FETCHING.unlock(); }
     }
     private static int fetchLocked(Context c, String region, long end, boolean always, Request request) {
-        if (!always && !Logic.dueForFetch(checkedAt(c, region), Sync.now())) return SAME;
+        if (!always && !request.due(checkedAt(c, region), Sync.now())) return SAME;
         Logic.Region source = Logic.region(region);
         if (source == null) return FAILED;
         int best = FAILED;
@@ -223,10 +228,24 @@ final class Store {
             if (!RegionalFeed.covers(days, queues, Logic.today(Sync.now()))) return FAILED;
             String raw = new org.json.JSONObject().put("region", region).put("days", days)
                     .put("updated", Long.toString(Sync.now())).toString();
-            return save(c, region, RegionalFeed.API, raw, null, end, request);
+            int result = save(c, region, RegionalFeed.API, raw, null, end, request);
+            // a queue chosen while these were on their way is still to be asked for
+            if (!queues.containsAll(officialQueues(c, false))) expire(c, region);
+            return result;
         } catch (IOException | org.json.JSONException | Logic.BadFile | RuntimeException e) {
             return FAILED;
         }
+    }
+
+    /** Whether today's schedule of this place's queue is stored: the operator of one region answers queue by queue. */
+    static boolean knows(Context c, Logic.Place p) {
+        return Logic.day(data(c, p.region), p.group, Logic.today(Sync.now())) != null;
+    }
+
+    /** The next check of this region is due now, whatever the last one brought. */
+    static void expire(Context c, String region) {
+        long checked = Math.min(checkedAt(c, region), Sync.now() - Logic.POLL_S);
+        state(c).edit().putLong(CHECKED + region, Math.max(0, checked)).apply();
     }
 
     private static boolean hasToday(Logic.Data data) {

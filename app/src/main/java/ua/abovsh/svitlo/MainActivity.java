@@ -102,7 +102,7 @@ public class MainActivity extends Base {
         }
         // the source answered moments ago (the alarm, the job): the cache is fresh, no network
         // a refresh already running draws when it ends; this screen may have to show another place now
-        if (!loading && Logic.dueOnOpen(Sync.checkedAt(this), Sync.now())) refresh();
+        if (!loading && Logic.dueOnOpen(Sync.checkedAt(this), Sync.now())) refresh(false);
         else onTick();
         Sync.deliverDue(getApplicationContext());
         offerWidgetOfNewPlace();
@@ -204,12 +204,13 @@ public class MainActivity extends Base {
 
     // ---- data ------------------------------------------------------------------
 
-    private void refresh() {
+    /** all: pulled by hand, every source is asked; else only those not asked a moment ago. */
+    private void refresh(boolean all) {
         if (loading) return;
         loading = true;
         render();
         new Thread(() -> {
-            List<String> failed = Sync.fetchAndApply(getApplicationContext());
+            List<String> failed = all ? Sync.fetchAndApply(getApplicationContext()) : Sync.refreshOnOpen(getApplicationContext());
             runOnUiThread(() -> {
                 loading = false;
                 if (isFinishing()) return;
@@ -244,7 +245,7 @@ public class MainActivity extends Base {
                 case MotionEvent.ACTION_MOVE:
                     if (pullFrom >= 0 && e.getRawY() - pullFrom > need) {
                         pullFrom = -1;
-                        refresh();
+                        refresh(true);
                     }
                     break;
                 default:
@@ -289,6 +290,9 @@ public class MainActivity extends Base {
         b.append(Logic.highlight(n,Prefs.alerts(this,selected.id),Sync.now()));
         android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
         b.append(nm.areNotificationsEnabled());
+        Logic.Blocked blocked = Sync.blocked(this, selected.id);
+        Logic.Event reminder = Sync.nextAlert(this, selected.id, Sync.now());
+        b.append(blocked == null ? "" : blocked.reason + blocked.channel).append('|').append(reminder == null ? 0 : reminder.at).append('|');
         Logic.Release r = Updates.offered(this);
         return b.append(r == null ? "" : r.version).append(Updates.known(this)).toString();
     }

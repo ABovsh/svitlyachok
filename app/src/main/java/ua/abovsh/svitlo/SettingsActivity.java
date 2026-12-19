@@ -20,6 +20,7 @@ public class SettingsActivity extends Base {
     private int built = -1;
     private ArrayList<String> placeOrder;
     private String selectedPlace;
+    private final ArrayList<Runnable> bulbs = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -37,8 +38,6 @@ public class SettingsActivity extends Base {
         state.putString("selected_place", selectedPlace);
     }
 
-    @Override boolean hasClock() { return false; }
-
     @Override
     void render() {
         // rebuild only when something here could have changed (back from a place, from system settings)
@@ -47,7 +46,10 @@ public class SettingsActivity extends Base {
             b.append('|').append(p.id).append(p.name).append(p.region).append(p.group).append(Logic.alertsJson(Prefs.alerts(this, p.id)));
         }
         int sig = b.toString().hashCode();
-        if (sig == built) return;
+        if (sig == built) {
+            for (Runnable bulb : bulbs) bulb.run();  // the hour goes on while the list stays
+            return;
+        }
         built = sig;
         build();
     }
@@ -64,6 +66,7 @@ public class SettingsActivity extends Base {
     private void build() {
         int y = scroll.getScrollY();
         page.removeAllViews();
+        bulbs.clear();
         page.addView(topBar("Налаштування"), fill());
 
         placesSection();
@@ -370,12 +373,16 @@ public class SettingsActivity extends Base {
         r.setBaselineAligned(false);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-        long now = Sync.now();
-        java.time.LocalDate base = Logic.today(now);
-        Logic.Data data = Store.data(this, p.region);
         BulbView bulb = new BulbView(this, pal);
         bulb.still();
-        bulb.set(Logic.now(Logic.timeline(data, p.group, base), base, now, data != null && data.none).state);
+        Runnable light = () -> {
+            long now = Sync.now();
+            java.time.LocalDate base = Logic.today(now);
+            Logic.Data data = Store.data(this, p.region);
+            bulb.set(Logic.now(Logic.timeline(data, p.group, base), base, now, data != null && data.none).state);
+        };
+        light.run();
+        bulbs.add(light);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
         bl.rightMargin = Ui.dp(this, 11);
         r.addView(bulb, bl);

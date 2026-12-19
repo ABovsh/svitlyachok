@@ -76,6 +76,7 @@ final class DayIntervals {
         private LinearLayout days;
         private TextView where;
         private String tomorrow;
+        private String first;
         private final TextView title;
         private final TextView summary;
         private final LinearLayout intervals;
@@ -94,7 +95,14 @@ final class DayIntervals {
             this.page = page; this.place = place; this.date = date; this.source = source;
             this.day = source.apply(date);
             this.tomorrow = source.apply(date.plusDays(1));
+            this.first = firstTitle();
             this.title = title; this.summary = summary; this.intervals = intervals;
+        }
+
+        /** The first row of a day that starts "possible" depends on the evening before it. */
+        private String firstTitle() {
+            return day == null || day.charAt(0) != '3' ? ""
+                    : Logic.intervalTitle(day, 0, date, Prefs.knownHistory(page, place, Store.data(page, place.region)));
         }
 
         /** A new schedule of the day redraws the rows; a day no longer published closes the list. */
@@ -107,9 +115,12 @@ final class DayIntervals {
                 return;
             }
             String after = source.apply(date.plusDays(1));
-            if (fresh.equals(day) && java.util.Objects.equals(after, tomorrow)) return;
+            boolean same = fresh.equals(day) && java.util.Objects.equals(after, tomorrow);
             day = fresh;
             tomorrow = after;
+            String start = firstTitle();
+            if (same && start.equals(first)) return;
+            first = start;
             render();
         }
 

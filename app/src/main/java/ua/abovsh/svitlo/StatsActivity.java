@@ -9,6 +9,8 @@ import java.util.List;
 
 /** Daily detail for a week, positive daily averages for four completed weeks. */
 public class StatsActivity extends Base {
+    private static final String PLACE = "place";
+    private static final String DAYS = "days";
     private int days = 7;
     private String place = "";
     private int built;
@@ -20,7 +22,19 @@ public class StatsActivity extends Base {
     private float changePx;
 
     @Override
-    protected void onCreate(Bundle state) { super.onCreate(state); place = Prefs.current(this); }
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        place = state == null ? Prefs.current(this) : state.getString(PLACE, "");
+        if (Prefs.place(this, place) == null) place = Prefs.current(this);
+        if (state != null && state.getInt(DAYS, 7) == 28) days = 28;
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString(PLACE, place);
+        state.putInt(DAYS, days);
+    }
 
     @Override
     void render() {

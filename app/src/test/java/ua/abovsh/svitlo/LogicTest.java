@@ -1565,6 +1565,31 @@ public class LogicTest {
         assertEquals(Arrays.asList("place-p9"), Logic.goneShortcuts(Arrays.asList("place-p1", "place-p9", "share"), Arrays.asList(home, work)));
     }
 
+    @Test public void aSpokenDayTellsWhichWayAPossibleSwitchGoes() {
+        LocalDate day = LocalDate.of(2026, 11, 20);
+        String afterOutage = repeat('1', 22) + "00" + "33" + repeat('1', 22);
+        assertEquals("Сьогодні: без світла 11:00 – 12:00; можливе увімкнення 12:00 – 13:00",
+                Logic.describe("Сьогодні", afterOutage, day, java.util.Map.of()));
+        String both = afterOutage.substring(0, 40) + "33" + repeat('1', 6);
+        assertEquals("Сьогодні: без світла 11:00 – 12:00; можливе увімкнення 12:00 – 13:00; можливе вимкнення 20:00 – 21:00",
+                Logic.describe("Сьогодні", both, day, java.util.Map.of()));
+        // from midnight on, the evening before decides
+        String morning = "33" + repeat('1', 46);
+        assertEquals("Завтра: без вимкнень; можливе увімкнення 00:00 – 01:00",
+                Logic.describe("Завтра", morning, day, java.util.Map.of(day.minusDays(1), repeat('1', 46) + "00")));
+        assertEquals("Завтра: без вимкнень; можливе вимкнення 00:00 – 01:00",
+                Logic.describe("Завтра", morning, day, java.util.Map.of(day.minusDays(1), repeat('1', 48))));
+    }
+
+    @Test public void aCancelledEmergencyIsCalm() {
+        for (String calm : Arrays.asList("Екстрені відключення скасували.", "Обленерго скасувало екстрені відключення.",
+                "Екстрені відключення завершили о 14:00."))
+            assertEquals(calm, Logic.NOTICE_CALM, Logic.noticeLevel(calm));
+        for (String on : Arrays.asList("Діють екстрені відключення.", "Екстрені відключення скасують о 20:00.",
+                "Екстрені відключення завершаться о 20:00."))
+            assertEquals(on, Logic.NOTICE_EMERGENCY, Logic.noticeLevel(on));
+    }
+
     @Test public void helpStatesTheFactsBeforeTheAdvice() {
         Logic.Place p = new Logic.Place(); p.id = "p1"; p.name = "Робота"; p.region = "kyiv_region"; p.group = "GPV3.2";
         Logic.Now on = new Logic.Now(); on.state = Logic.ON; on.big = "до 15:30"; on.since = "з 09:00";

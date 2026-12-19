@@ -99,7 +99,7 @@ final class WidgetArt {
         if (m == null) return b.append("|empty").toString();
         if (m.gone) return b.append("|gone").toString();
         Logic.Now n = m.now;
-        b.append('|').append(m.stale).append('|').append(m.many).append('|').append(label(m)).append('|').append(m.place.group).append('|').append(n.state).append('|')
+        b.append('|').append(m.stale).append('|').append(m.many).append('|').append(m.place.id).append('|').append(m.place.region).append('|').append(label(m)).append('|').append(m.place.group).append('|').append(n.state).append('|')
                 .append(n.title).append('|').append(n.big).append('|').append(n.then).append('|').append(n.soon).append('|').append(m.lit).append('|').append(m.lastDay).append('|').append(m.ahead).append('|').append(m.notice)
                 .append('|').append(m.waiting).append('|').append(m.checked > 0 ? Logic.hm(m.checked) : "");
         b.append('|').append(n.hint).append('|').append(Logic.dayPercent(dayOf(m.tl, 0), m.base)).append('|').append(n.next).append('|').append(n.change)
@@ -107,6 +107,8 @@ final class WidgetArt {
         if (Logic.widgetForm(wDp, hDp) != Logic.W_ROW) {  // the bar moves every half hour
             b.append('|').append(m.tl).append('|').append(Logic.index(m.base, now)).append('|').append(n.since);
         }
+        // the line of the interval going on moves with the checks, never by a wake of its own
+        if (Logic.progress(n, now) >= 0) b.append('|').append(now / Logic.POLL_S);
         return b.append('|').append(describe(m)).toString();
     }
 
@@ -123,7 +125,7 @@ final class WidgetArt {
         if (m.stale) text.append("Дані можуть бути застарілі. ");
         text.append(label(m)).append(", зараз за графіком: ").append(n.title);
         if (!n.since.isEmpty()) text.append(", ").append(n.since);
-        if (!n.big.isEmpty() && !n.big.equals(Logic.NO_OUTAGES)) text.append(", ").append(n.big);
+        if (!n.big.isEmpty() && !n.big.equals(Logic.NO_OUTAGES)) text.append(", ").append(n.big).append(n.tomorrow ? " завтра" : "");
         if (!n.then.isEmpty()) text.append(", ").append(n.then);
         if (n.currentGap || n.knownUntil > 0 || n.big.equals(Logic.NO_OUTAGES)) text.append(". ").append(n.hint);
         LocalDate tomorrow = m.base == null ? null : m.base.plusDays(1);

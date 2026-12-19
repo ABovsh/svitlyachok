@@ -16,10 +16,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** A place: its region, its queue, a name. Also the first screen of the app. */
 public class SetupActivity extends Base {
     private static final String CANCEL = "Скасувати";
+    private static final String REGION = "region";
+    private static final String GROUP = "group";
+    private static final String NAME = "name";
+    private static final String REGIONS_OPEN = "regions_open";
+    private static final String NAME_OPEN = "name_open";
 
     private static final String[] NAMES = {"Дім", "Дача", "Робота", "Батьки"};
     private static final int MAX_NAME = 24;
@@ -32,6 +38,7 @@ public class SetupActivity extends Base {
     private LinearLayout regions;
     private LinearLayout queues;
     private LinearLayout preview;
+    private long previewed;  // the half hour the days under the queues were drawn for
     private boolean loading;
     private boolean loadFailed;
     private Logic.Place editing;
@@ -46,8 +53,6 @@ public class SetupActivity extends Base {
     private TextView nameLabel;
     private TextView nameValue;
 
-    @Override boolean hasClock() { return false; }
-
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -59,13 +64,38 @@ public class SetupActivity extends Base {
             region = edit.region;
             group = edit.group;
         }
+        if (state != null) {  // chosen but not saved yet, before the phone closed the app
+            region = state.getString(REGION, region);
+            group = state.getString(GROUP, group);
+        }
         build(edit);
+        if (state != null) {
+            name.setText(state.getString(NAME, ""));
+            showName();
+            showRegions(state.getBoolean(REGIONS_OPEN, edit == null));
+            if (state.getBoolean(NAME_OPEN)) openName();
+        }
         load();
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString(REGION, region);
+        state.putString(GROUP, group);
+        state.putString(NAME, name.getText().toString());
+        state.putBoolean(REGIONS_OPEN, regions.getVisibility() == View.VISIBLE);
+        state.putBoolean(NAME_OPEN, nameBox.getVisibility() == View.VISIBLE);
+    }
+
+    /** Only the days of the chosen queue change with the clock. */
+    @Override
     void render() {
-        // nothing here changes with the clock
+        if (preview != null && halfHour() != previewed) fillPreview(Store.data(this, region));
+    }
+
+    private static long halfHour() {
+        return Sync.now() / Logic.HALF_HOUR_S;
     }
 
     private void build(Logic.Place edit) {
@@ -341,15 +371,18 @@ public class SetupActivity extends Base {
 
     private void fillPreview(Logic.Data d) {
         preview.removeAllViews();
+        previewed = halfHour();
         Logic.Region r = Logic.region(region);
         if (!group.isEmpty() && d != null) {
             // the queue's own days, as the main screen shows them: what this choice means at a glance
             long now = Sync.now();
             LocalDate base = Logic.today(now);
             int cur = Logic.index(base, now);
-            previewDay("Сьогодні", Logic.day(d, group, base), base, cur + (Logic.z(now).getMinute() % 30) / 30f);
+            previewDay("Сьогодні", Logic.day(d, group, base), base, Map.of(), cur + (Logic.z(now).getMinute() % 30) / 30f);
             LocalDate tomorrow = base.plusDays(1);
-            previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, -1);
+            String today = Logic.day(d, group, base);
+            Map<LocalDate, String> before = today == null ? Map.of() : Map.of(base, today);
+            previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, before, -1);
         } else if (loading) {
             TextView t = Ui.text(this, 14, Ui.body(this), pal.muted);
             t.setText("Завантажую список черг…");
@@ -388,11 +421,11 @@ public class SetupActivity extends Base {
     }
 
     /** One day of the chosen queue: its title and light, and the bar; a day not published says so. */
-    private void previewDay(String title, String slots, LocalDate date, float nowRel) {
+    private void previewDay(String title, String slots, LocalDate date, Map<LocalDate, String> before, float nowRel) {
         String none = nowRel < 0 ? "графік ще не опубліковано" : "графіка немає";
         DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
                 : java.util.Collections.singletonList(none), slots != null ? pal.onText : pal.muted, null);
-        head.setContentDescription(Logic.describe(title, slots));
+        head.setContentDescription(Logic.describe(title, slots, date, before));
         LinearLayout.LayoutParams hl = fill();
         hl.topMargin = Ui.dp(this, 10);
         preview.addView(head, hl);
@@ -486,10 +519,15 @@ public class SetupActivity extends Base {
             Prefs.forgetHistory(this, p.id);
             Prefs.forgetNotices(this, p.id);
             Sync.forget(getApplicationContext(), p.id);
-            Sync.rememberDays(getApplicationContext(), Sync.now());
         }
+        Sync.rememberDays(getApplicationContext(), Sync.now());
         Sync.schedulePeriodic(this);
         Sync.apply(getApplicationContext());
+        if (RegionalFeed.IF.equals(region) && !Store.knows(this, p)) {
+            // this operator answers queue by queue, and the last check did not ask for this one
+            Store.expire(this, region);
+            Sync.fetchSoon(getApplicationContext());
+        }
         leave(first, p);
     }
 

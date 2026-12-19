@@ -558,10 +558,13 @@ public final class Logic {
         if (d == null) return false;
         if (d.none) return noneFresh(d, now);
         LocalDate today = today(now);
-        for (LocalDate day : new LocalDate[] {today, today.plusDays(1)}) {
-            Map<String, String> groups = d.days.get(day);
-            if (groups != null) for (String slots : groups.values()) if (count(slots, '2') < 48) return true;
-        }
+        return tells(d, today) || tells(d, today.plusDays(1));
+    }
+
+    /** The file says something about this day, for at least one queue. */
+    private static boolean tells(Data d, LocalDate day) {
+        Map<String, String> groups = d.days.get(day);
+        if (groups != null) for (String slots : groups.values()) if (count(slots, '2') < 48) return true;
         return false;
     }
 
@@ -581,12 +584,15 @@ public final class Logic {
     }
 
     /**
-     * Two sources of one region, both with a current schedule. The first one wins while it works; otherwise
+     * Two sources of one region, both with a current schedule. In the evening an oblenergo may show tomorrow
+     * alone: such a file never takes today away. Then the first one wins while it works; otherwise
      * the later change of the oblenergo does, and of equal schedules the file renewed later. Files of the
      * same source are never compared: an earlier time there is a genuine correction.
      */
     static boolean preferSource(Data candidate, Data cached, Region r, String url, long now) {
         if (r == null || r.quietLimit <= 0 || !currentData(cached, now)) return true;
+        boolean today = candidate.none || tells(candidate, today(now));
+        if (today != (cached.none || tells(cached, today(now)))) return today;
         if (url.equals(r.urls[0]) && !quietSource(candidate, r, now)) return true;
         boolean timed = candidate.updated > 0 && cached.updated > 0 && candidate.updated != cached.updated;
         if (timed && !candidate.days.equals(cached.days)) return candidate.updated > cached.updated;

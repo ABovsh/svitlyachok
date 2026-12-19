@@ -164,6 +164,42 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
     }
 
     @Test
+    public void aReserveWithOnlyTomorrowDoesNotTakeTodayAway() throws Exception {
+        String[] urls = urls("vinnytsia");
+        clock(at(18, 0));
+        REPLIES.put(urls[0], file(at(17, 59), at(10, 30), EVENING_CUT, 0));
+        fetch("vinnytsia");
+        clock(at(20, 45));
+        REPLIES.put(urls[1], file(at(20, 44), at(20, 30), NOON_CUT, 1));
+        assertEquals(Store.SAME, fetch("vinnytsia"));
+        assertTrue(ASKED.contains(urls[1]));
+        assertEquals(EVENING_CUT, slots("vinnytsia"));
+    }
+
+    @Test
+    public void aFirstSourceBackWithOnlyTomorrowDoesNotTakeTodayAway() throws Exception {
+        String[] urls = urls("vinnytsia");
+        clock(at(18, 0));
+        REPLIES.put(urls[1], file(at(17, 59), at(10, 30), EVENING_CUT, 0));
+        fetch("vinnytsia");
+        assertEquals(EVENING_CUT, slots("vinnytsia"));
+        clock(at(20, 45));
+        REPLIES.put(urls[0], file(at(20, 44), at(20, 30), NOON_CUT, 1));
+        fetch("vinnytsia");
+        assertEquals(EVENING_CUT, slots("vinnytsia"));
+    }
+
+    @Test
+    public void aFileWithTodayReplacesOneWithOnlyTomorrow() throws Exception {
+        String[] urls = urls("vinnytsia");
+        clock(at(10, 0));
+        REPLIES.put(urls[0], file(at(6, 0), at(5, 50), NOON_CUT, 1));
+        REPLIES.put(urls[1], file(at(9, 58), at(1, 0), EVENING_CUT, 0));
+        assertEquals(Store.NEW, fetch("vinnytsia"));
+        assertEquals(EVENING_CUT, slots("vinnytsia"));
+    }
+
+    @Test
     public void aCorrectionWithAnEarlierTimeOfTheSameSourceIsTaken() throws Exception {
         String url = urls("vinnytsia")[0];
         clock(at(10, 0));

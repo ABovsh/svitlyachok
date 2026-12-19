@@ -261,6 +261,7 @@ public final class Logic {
         public long downAfter = SITE_DOWN_S;  // how long without the site before the app says so
         private Data expiredView;
         private Data draftView;
+        List<LocalDate> held = Collections.emptyList();  // published days left out as drafts, see withoutDraft
         private String draftKey = "";
         public long updated;          // when the oblenergo last changed it, 0 unknown
         public String hash = "";      // the source's own hash of its schedule, empty when it has none
@@ -523,11 +524,20 @@ public final class Logic {
             Data out = new Data();
             out.days = new HashMap<>(d.days);
             for (LocalDate day : drafts) out.days.remove(day);
+            out.held = drafts;
             out.updated = d.updated; out.sourceTime = d.sourceTime; out.sourceOk = d.sourceOk; out.downAfter = d.downAfter;
             out.groups = d.groups; out.hash = d.hash; out.notice = d.notice; out.noticeHash = d.noticeHash;
             d.draftView = out; d.draftKey = key;
         }
         return d.draftView;
+    }
+
+    /** The same schedule before this day was known. */
+    static Data withoutDay(Data d, LocalDate day) {
+        Data out = new Data();
+        out.days = new HashMap<>(d.days);
+        out.days.remove(day);
+        return out;
     }
 
     private static boolean daytimeOutages(Map<String, String> groups) {
@@ -1862,20 +1872,27 @@ public final class Logic {
     public static List<Event> events(Place p, String tl, LocalDate base, long now, Alerts a) {
         List<Event> out = new ArrayList<>();
         long end = slotStart(base, tl.length());
-        long previousCountdownEnd = 0;
+        long free = 0;  // when the place's one reminder is free for the next
         char previous = '2';
         for (long change = slotStart(base, 0); change < end; change += HALF_HOUR_S) {
             char next = tl.charAt(index(base, change));
             Event e = next == previous || next == '2' || previous == '2' ? null : event(p, previous, next, change, a);
             previous = next;
             if (e == null) continue;
-            e.at = Math.max(e.at, previousCountdownEnd);
-            if (e.at < e.change) previousCountdownEnd = e.change;
+            if (e.at < e.change) {
+                e.at = Math.max(e.at, free);
+                free = e.change;
+            } else {
+                free = e.change + READ_S;
+            }
             if (stillDue(e, now)) out.add(e);
         }
         out.sort(java.util.Comparator.comparingLong(e -> e.at));
         return out;
     }
+
+    /** An outage just begun is read before the countdown to its end takes its place. */
+    private static final long READ_S = 5 * 60L;
 
     private static boolean stillDue(Event event, long now) {
         return event.at < event.change ? event.change > now : event.at >= now - LATE_S;

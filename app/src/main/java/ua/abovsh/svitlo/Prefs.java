@@ -224,9 +224,20 @@ final class Prefs {
         p(c).edit().putString(CHANGE + place, change).apply();
     }
 
+    private static final String HELD = "held_";
+
+    /** A day the source published and the app holds back as a draft; empty: none. */
+    static String held(Context c, String place) {
+        return p(c).getString(HELD + place, "");
+    }
+
+    static void setHeld(Context c, String place, String day) {
+        if (!day.equals(held(c, place))) p(c).edit().putString(HELD + place, day).apply();
+    }
+
     /** What was said about a place: a new queue starts clean. */
     static void forgetNotices(Context c, String place) {
-        p(c).edit().remove(NOTES + place).remove(CHANGE + place).putStringSet(FIRED, Logic.firedWithout(fired(c), place)).apply();
+        p(c).edit().remove(NOTES + place).remove(CHANGE + place).remove(HELD + place).putStringSet(FIRED, Logic.firedWithout(fired(c), place)).apply();
     }
 
     static void reminderTiming(Context c, long planned, long actual) {
@@ -266,6 +277,12 @@ final class Prefs {
         });
         s.add(key);
         p(c).edit().putStringSet(FIRED, s).apply();
+    }
+
+    /** The app itself took a reminder back: the same change may be told again. */
+    static void forgetFired(Context c, String key) {
+        Set<String> s = fired(c);
+        if (s.remove(key)) p(c).edit().putStringSet(FIRED, s).apply();
     }
 
     // ---- look --------------------------------------------------------------------

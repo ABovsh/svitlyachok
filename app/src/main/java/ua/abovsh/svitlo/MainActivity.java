@@ -104,6 +104,7 @@ public class MainActivity extends Base {
         // a refresh already running draws when it ends; this screen may have to show another place now
         if (!loading && Logic.dueOnOpen(Sync.checkedAt(this), Sync.now())) refresh();
         else onTick();
+        Sync.deliverDue(getApplicationContext());
         offerWidgetOfNewPlace();
         String notice = getIntent().getStringExtra(EXTRA_NOTICE);
         if (notice != null) {
@@ -827,6 +828,7 @@ public class MainActivity extends Base {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        Sync.deliverDue(getApplicationContext());
         askBattery();
     }
 

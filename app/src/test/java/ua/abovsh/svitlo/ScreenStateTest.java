@@ -424,7 +424,7 @@ public class ScreenStateTest extends AndroidRegressionFixture {
         assertNotEquals(first, second);
         assertArrayEquals(picture, read(provider, first));
         assertEquals("image/png", provider.getType(first));
-        for (String other : List.of("schedule.part", "..%2Fsecret.png", "0123456789abcdef0123456789abcdef.png")) {
+        for (String other : List.of("schedule.part", "..%2Fsecret.png", "0".repeat(32) + ".png")) {
             Uri wrong = Uri.parse("content://" + ShareProvider.AUTHORITY + "/" + other);
             assertNull(provider.getType(wrong));
             assertNull(provider.query(wrong, null, null, null, null));

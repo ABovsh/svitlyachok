@@ -1197,13 +1197,13 @@ public final class Logic {
     /** The earliest moment of the day from which it stays in this state until `at`. A day of a clock change
      *  is walked in real half hours: its wall clock skips an hour or shows it twice. */
     private static long runStart(String slots, LocalDate day, long at, char c) {
-        if (dayMinutes(day) == 24 * 60) {
+        long midnight = slotStart(day, 0);
+        if (slotStart(day, 48) - midnight == 24 * 3600L) {
             int i = index(day, at);
             while (i > 0 && slots.charAt(i - 1) == c) i--;
             return slotStart(day, i);
         }
         long start = at;
-        long midnight = slotStart(day, 0);
         while (start > midnight && slots.charAt(index(day, start - HALF_HOUR_S)) == c) start -= HALF_HOUR_S;
         return start;
     }

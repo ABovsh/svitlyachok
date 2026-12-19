@@ -131,8 +131,12 @@ final class WidgetArt {
         if (!n.big.isEmpty() && !n.big.equals(Logic.NO_OUTAGES)) text.append(", ").append(n.big).append(n.tomorrow ? " завтра" : "");
         if (!n.then.isEmpty()) text.append(", ").append(n.then);
         if (n.currentGap || n.knownUntil > 0 || n.big.equals(Logic.NO_OUTAGES)) text.append(". ").append(n.hint);
+        return text.append(". ").append(describeTomorrow(m)).toString();
+    }
+
+    private static String describeTomorrow(Model m) {
         LocalDate tomorrow = m.base == null ? null : m.base.plusDays(1);
-        return text.append(". ").append(Logic.describeWidgetTomorrow(dayOf(m.tl, 48), tomorrow, dayOf(m.tl, 0))).toString();
+        return Logic.describeWidgetTomorrow(dayOf(m.tl, 48), tomorrow, dayOf(m.tl, 0));
     }
 
     /** No schedule of today: the firefly in a warm glow says so, calmly, with what there is instead. */

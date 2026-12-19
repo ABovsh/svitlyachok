@@ -378,9 +378,10 @@ public class SetupActivity extends Base {
             long now = Sync.now();
             LocalDate base = Logic.today(now);
             int cur = Logic.index(base, now);
-            previewDay("Сьогодні", Logic.day(d, group, base), base, Map.of(), cur + (Logic.z(now).getMinute() % 30) / 30f);
-            LocalDate tomorrow = base.plusDays(1);
             String today = Logic.day(d, group, base);
+            String yesterday = Logic.day(d, group, base.minusDays(1));
+            previewDay("Сьогодні", today, base, yesterday == null ? Map.of() : Map.of(base.minusDays(1), yesterday), cur + (Logic.z(now).getMinute() % 30) / 30f);
+            LocalDate tomorrow = base.plusDays(1);
             Map<LocalDate, String> before = today == null ? Map.of() : Map.of(base, today);
             previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, before, -1);
         } else if (loading) {

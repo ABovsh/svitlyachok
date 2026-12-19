@@ -783,7 +783,15 @@ public final class Logic {
         Map<String, String> m = d.days.get(date);
         String slots = m == null ? null : m.get(group);
         // a day of nothing but unknown statuses says nothing: it is not published, not "0 % of power"
-        return slots == null || count(slots, '2') == slots.length() ? null : slots;
+        return slots == null || count(slots, '2') == slots.length() ? null : withoutSkipped(slots, date);
+    }
+
+    /** The hour the spring clock skips has no light and no outage of its own: it goes on as the half hour before. */
+    private static String withoutSkipped(String slots, LocalDate date) {
+        if (dayMinutes(date) >= 24 * 60) return slots;
+        char[] real = slots.toCharArray();
+        for (int i = 1; i < real.length; i++) if (slotMinutes(date, i) == 0) real[i] = real[i - 1];
+        return new String(real);
     }
 
     public static String timeline(Data d, String group, LocalDate today) {
@@ -1106,7 +1114,8 @@ public final class Logic {
         int cur = index(base, now);
         char c = cur >= 0 && cur < tl.length() ? tl.charAt(cur) : '2';
         n.state = state(c);
-        n.afterOff = c == '3' && possibleRestoration(before(tl, cur, c, history, base));
+        Began began = n.state == UNKNOWN ? null : began(tl, base, now, c, history);
+        n.afterOff = c == '3' && possibleRestoration(began.before);
         n.title = n.state == MAYBE ? possibleTitle(n.afterOff) : title(n.state);
         if (n.state == UNKNOWN) {
             unknownNow(n, tl, base, cur, now);
@@ -1120,7 +1129,7 @@ public final class Logic {
             if (ch.isEmpty()) steady(n, tl, cur, c, base, now);
             else changing(n, tl, ch, c, base, now);
         }
-        if (n.state != UNKNOWN) since(n, tl, cur, c, history, base, now);
+        if (began != null) since(n, began.at, base, now);
         return n;
     }
 
@@ -1161,35 +1170,52 @@ public final class Logic {
         return '2';
     }
 
-    /** Walk the contiguous saved schedules back to where this state began, as far as they are known. */
-    private static void since(Now n, String tl, int cur, char c, Map<LocalDate, String> history,
-                              LocalDate base, long now) {
-        int i = cur;
-        while (i > 0 && tl.charAt(i - 1) == c) i--;
-        if (i > 0) {
-            began(n, base, i, base, now);
-            return;
-        }
-        LocalDate start = base;
-        for (int back = 1; back <= HISTORY_DAYS; back++) {
-            LocalDate day = base.minusDays(back);
-            String slots = history.get(day);
-            if (slots == null || slots.length() != 48) break;
-            int j = 48;
-            while (j > 0 && slots.charAt(j - 1) == c) j--;
-            if (j > 0) {
-                // j == 48 means the state began at the midnight after that day.
-                began(n, day, j, base, now);
-                return;
+    /** When the state now on began, and the one before it; '2': not known. */
+    private record Began(long at, char before) {}
+
+    /**
+     * Back through the contiguous saved schedules to where this state began, as far as they are known.
+     * A day of a clock change is walked in real half hours: its wall clock skips an hour or shows it twice.
+     */
+    private static Began began(String tl, LocalDate base, long now, char c, Map<LocalDate, String> history) {
+        long at = nextHalfHour(now) - HALF_HOUR_S;
+        LocalDate day = today(now);
+        for (int back = 0; ; back++) {
+            String slots = savedDay(tl, base, day, history);
+            if (slots == null || back > HISTORY_DAYS) return new Began(at, '2');
+            if (back > 0) {
+                if (slots.charAt(47) != c) return new Began(at, slots.charAt(47));
+                at -= HALF_HOUR_S;
             }
-            start = day;
+            if (dayMinutes(day) == 24 * 60) {
+                int i = index(day, at);
+                while (i > 0 && slots.charAt(i - 1) == c) i--;
+                at = slotStart(day, i);
+                if (i > 0) return new Began(at, slots.charAt(i - 1));
+            } else {
+                long midnight = slotStart(day, 0);
+                while (at > midnight) {
+                    char previous = slots.charAt(index(day, at - HALF_HOUR_S));
+                    if (previous != c) return new Began(at, previous);
+                    at -= HALF_HOUR_S;
+                }
+            }
+            day = day.minusDays(1);
         }
-        began(n, start, 0, base, now);
     }
 
-    private static void began(Now n, LocalDate day, int slot, LocalDate base, long now) {
-        long start = slotStart(day, slot);
-        while (start < 0 && slot < 48) start=slotStart(day,++slot);
+    /** The 48 slots of a day of the timeline or of the history; null when it is not known. */
+    private static String savedDay(String tl, LocalDate base, LocalDate day, Map<LocalDate, String> history) {
+        if (day.isBefore(base)) {
+            String slots = history.get(day);
+            return slots == null || slots.length() != 48 ? null : slots;
+        }
+        int first = (int) ChronoUnit.DAYS.between(base, day) * 48;
+        String slots = tl.substring(Math.min(first, tl.length()), Math.min(first + 48, tl.length()));
+        return slots + repeat('2', 48 - slots.length());
+    }
+
+    private static void since(Now n, long start, LocalDate base, long now) {
         LocalDate date = z(start).toLocalDate();
         String suffix = "";
         if (date.equals(base.minusDays(1))) suffix = " учора";
@@ -1567,14 +1593,24 @@ public final class Logic {
     }
 
     static int minutesOf(String slots, char state, LocalDate date) {
-        return minutesOf(slots, state, date, 0);
+        if (dayMinutes(date) == 24 * 60) return count(slots, state) * 30;
+        int minutes = 0;
+        for (int i = 0; i < slots.length(); i++) {
+            if (slots.charAt(i) == state) minutes += slotMinutes(date, i);
+        }
+        return minutes;
     }
 
-    private static int minutesOf(String slots, char state, LocalDate date, int first) {
-        if (dayMinutes(date) == 24 * 60) return count(slots.substring(first), state) * 30;
+    /** Light still ahead from this slot on; of an hour the autumn clock shows twice, only what is left after `at`. */
+    private static int minutesAhead(String slots, LocalDate date, int first, long at) {
+        if (dayMinutes(date) <= 24 * 60) return minutesOf(repeat('2', first) + slots.substring(first), '1', date);
         int minutes = 0;
         for (int i = first; i < slots.length(); i++) {
-            if (slots.charAt(i) == state) minutes += slotMinutes(date, i);
+            if (slots.charAt(i) != '1') continue;
+            LocalDateTime local = date.atTime(i / 2, i % 2 * 30);
+            for (java.time.ZoneOffset offset : KYIV.getRules().getValidOffsets(local)) {
+                if (local.toEpochSecond(offset) + HALF_HOUR_S > at) minutes += 30;
+            }
         }
         return minutes;
     }
@@ -2094,6 +2130,7 @@ public final class Logic {
         DayChange display;
         Map<LocalDate, String> history = Collections.emptyMap();
         public int from;
+        long at;  // the moment the change was seen
     }
 
     static String list(String day) {
@@ -2130,16 +2167,22 @@ public final class Logic {
         for (int d = 0; d < 2; d++) {
             LocalDate date = today.plusDays(d);
             Note n = note(p, date, day(before, p.group, date), day(after, p.group, date),
-                    d == 0 ? index(today, now) : 0, d == 0, known);
-            if (n != null) {
-                out.add(n);
-            }
+                    d == 0 ? firstAhead(today, now) : 0, now, known);
+            if (n != null) out.add(n);
         }
         return out;
     }
 
+    /** The first slot of today still ahead or going on; before the autumn clock goes back, the whole hour it repeats. */
+    private static int firstAhead(LocalDate today, long now) {
+        ZonedDateTime local = z(now);
+        if (local.withLaterOffsetAtOverlap().equals(local)) return index(today, now);
+        LocalDateTime again = KYIV.getRules().getTransition(local.toLocalDateTime()).getDateTimeAfter();
+        return again.getHour() * 2 + again.getMinute() / 30;
+    }
+
     /** One day's note; `from` = the first slot still ahead. Null when nothing worth saying changed. */
-    private static Note note(Place p, LocalDate date, String b, String a, int from, boolean today,
+    private static Note note(Place p, LocalDate date, String b, String a, int from, long now,
                              Map<LocalDate, String> history) {
         if (a == null) return null;  // not published, or a glitch of the source
         Note n = new Note();
@@ -2147,12 +2190,14 @@ public final class Logic {
         if (b != null && !outagesChanged(b, a, from)) return null;
         n.kind = b == null ? Note.PUBLISHED : Note.CHANGED;
         n.key = a;
+        boolean today = date.equals(today(now));
         n.today = today;
         n.from = from;
+        n.at = now;
         n.history = history;
         if (n.kind == Note.CHANGED) return told(n, p, b) ? n : null;
         n.title = today ? SCHEDULE_TODAY : SCHEDULE_TOMORROW;
-        n.display = new DayChange(n.day, null, a, 0, n.history);
+        n.display = new DayChange(n.day, null, a, 0, 0, n.history);
         n.summary = n.display.brief();
         n.text = compactPlace(p.name, named(n.display.shortDate, n.summary));
         return n;
@@ -2166,7 +2211,7 @@ public final class Logic {
         if (!outagesChanged(shown, n.key, n.from)) return false;
         n.kind = Note.CHANGED;
         n.old = shown;
-        n.display = new DayChange(n.day, shown, n.key, n.from, n.history);
+        n.display = new DayChange(n.day, shown, n.key, n.from, n.at, n.history);
         n.title = CHANGED_TITLE;
         n.summary = n.display.brief();
         n.lines = n.display.body();
@@ -2222,7 +2267,7 @@ public final class Logic {
             return null;
         }
         if (c.from < 0 || c.from > 48 || !f[1].matches("[0123]{48}") || !f[2].matches("[0123]{48}")) return null;
-        c.display = new DayChange(c.day, c.old, c.neu, c.from);
+        c.display = new DayChange(c.day, c.old, c.neu, c.from, c.at, Collections.emptyMap());
         if (pair.length == 2 && !pair[1].contains("\n")) {
             Changed next = changeRecord(pair[1]);
             if (next != null && c.at == next.at && LocalDate.parse(c.day).plusDays(1).toString().equals(next.day))
@@ -2242,12 +2287,12 @@ public final class Logic {
     }
 
     static void changeHistory(Changed change, Map<LocalDate, String> history) {
-        change.display = new DayChange(change.day, change.old, change.neu, change.from, history);
+        change.display = new DayChange(change.day, change.old, change.neu, change.from, change.at, history);
         if (change.next != null) {
             Map<LocalDate, String> nextHistory = new HashMap<>(history);
             nextHistory.put(LocalDate.parse(change.day), change.neu);
             Changed next = change.next;
-            next.display = new DayChange(next.day, next.old, next.neu, next.from, nextHistory);
+            next.display = new DayChange(next.day, next.old, next.neu, next.from, next.at, nextHistory);
         }
     }
 
@@ -2458,11 +2503,7 @@ public final class Logic {
 
         private final Map<LocalDate, String> history;
 
-        private DayChange(String day, String before, String after, int from) {
-            this(day, before, after, from, Collections.emptyMap());
-        }
-
-        private DayChange(String day, String before, String after, int from, Map<LocalDate, String> history) {
+        private DayChange(String day, String before, String after, int from, long at, Map<LocalDate, String> history) {
             this.history = history;
             this.after = after;
             dayDate = day.isEmpty() ? null : LocalDate.parse(day);
@@ -2475,7 +2516,7 @@ public final class Logic {
             rows = rewrite ? timetable(after, from) : changeRows(before, after, from, all);
             overview = published ? scheduleCount(after, rows) : changeCount(groups);
             comparable = !published && !uncertain(before.substring(from)) && !uncertain(after.substring(from));
-            difference = comparable ? (minutesOf(after, '1', dayDate, from) - minutesOf(before, '1', dayDate, from)) / 30 : 0;
+            difference = comparable ? (minutesAhead(after, dayDate, from, at) - minutesAhead(before, dayDate, from, at)) / 30 : 0;
             total = fullDay(after);
             balance = comparable ? comparison(difference) : missingComparison(before, after);
         }

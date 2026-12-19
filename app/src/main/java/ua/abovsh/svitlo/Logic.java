@@ -156,9 +156,10 @@ public final class Logic {
 
     /**
      * The facts of the help on a power cut, before any advice: {kind, title, detail}. The schedule now,
-     * how fresh it is, and the emergencies only where the source tells them. `silent`: see silentSince.
+     * how fresh it is, and the emergencies only where the source tells them (NOTICE_UNTOLD: it does not).
+     * `silent`: see silentSince.
      */
-    public static List<String[]> helpFacts(Now n, Place p, boolean notices, int noticeLevel, long checked, long updated, long silent, long now) {
+    public static List<String[]> helpFacts(Now n, Place p, int noticeLevel, long checked, long updated, long silent, long now) {
         List<String[]> out = new ArrayList<>();
         String q = QUEUE_WORD.toLowerCase(Locale.ROOT) + queue(p.group);
         String until = n.big.startsWith("до ") || n.big.startsWith("понад") ? " " + n.big : "";
@@ -179,7 +180,7 @@ public final class Logic {
         } else if (checked > 0) {
             out.add(new String[] {"fresh", "Графік свіжий", checkedLine(checked, updated, now)});
         }
-        if (notices) out.add(helpNotice(noticeLevel));
+        if (noticeLevel != NOTICE_UNTOLD) out.add(helpNotice(noticeLevel));
         return out;
     }
 
@@ -865,6 +866,7 @@ public final class Logic {
 
     // ---- the oblenergo's notice -----------------------------------------------------
 
+    static final int NOTICE_UNTOLD = -1;  // the source carries no notices of the oblenergo
     public static final int NOTICE_NONE = 0;
     /** Any other notice: stabilisation outages are announced almost every day. */
     public static final int NOTICE_CALM = 1;
@@ -1114,8 +1116,8 @@ public final class Logic {
         int cur = index(base, now);
         char c = cur >= 0 && cur < tl.length() ? tl.charAt(cur) : '2';
         n.state = state(c);
-        Began began = n.state == UNKNOWN ? null : began(tl, base, now, c, history);
-        n.afterOff = c == '3' && possibleRestoration(began.before);
+        char previous = n.state == UNKNOWN ? '2' : began(n, tl, base, now, c, history);
+        n.afterOff = c == '3' && possibleRestoration(previous);
         n.title = n.state == MAYBE ? possibleTitle(n.afterOff) : title(n.state);
         if (n.state == UNKNOWN) {
             unknownNow(n, tl, base, cur, now);
@@ -1129,7 +1131,7 @@ public final class Logic {
             if (ch.isEmpty()) steady(n, tl, cur, c, base, now);
             else changing(n, tl, ch, c, base, now);
         }
-        if (began != null) since(n, began.at, base, now);
+        if (n.state != UNKNOWN) since(n, base, now);
         return n;
     }
 
@@ -1170,38 +1172,40 @@ public final class Logic {
         return '2';
     }
 
-    /** When the state now on began, and the one before it; '2': not known. */
-    private record Began(long at, char before) {}
-
     /**
-     * Back through the contiguous saved schedules to where this state began, as far as they are known.
-     * A day of a clock change is walked in real half hours: its wall clock skips an hour or shows it twice.
+     * Back through the contiguous saved schedules to where this state began, as far as they are known: the
+     * moment goes to n.started, the state before it is returned; '2': not known.
      */
-    private static Began began(String tl, LocalDate base, long now, char c, Map<LocalDate, String> history) {
+    private static char began(Now n, String tl, LocalDate base, long now, char c, Map<LocalDate, String> history) {
         long at = nextHalfHour(now) - HALF_HOUR_S;
         LocalDate day = today(now);
-        for (int back = 0; ; back++) {
-            String slots = savedDay(tl, base, day, history);
-            if (slots == null || back > HISTORY_DAYS) return new Began(at, '2');
-            if (back > 0) {
-                if (slots.charAt(47) != c) return new Began(at, slots.charAt(47));
-                at -= HALF_HOUR_S;
-            }
-            if (dayMinutes(day) == 24 * 60) {
-                int i = index(day, at);
-                while (i > 0 && slots.charAt(i - 1) == c) i--;
-                at = slotStart(day, i);
-                if (i > 0) return new Began(at, slots.charAt(i - 1));
+        String slots = savedDay(tl, base, day, history);
+        char previous = c;
+        for (int back = 0; previous == c && slots != null && back <= HISTORY_DAYS; back++) {
+            at = runStart(slots, day, at, c);
+            if (at > slotStart(day, 0)) {
+                previous = slots.charAt(index(day, at - HALF_HOUR_S));
             } else {
-                long midnight = slotStart(day, 0);
-                while (at > midnight) {
-                    char previous = slots.charAt(index(day, at - HALF_HOUR_S));
-                    if (previous != c) return new Began(at, previous);
-                    at -= HALF_HOUR_S;
-                }
+                day = day.minusDays(1);
+                slots = savedDay(tl, base, day, history);
             }
-            day = day.minusDays(1);
         }
+        n.started = at;
+        return previous == c ? '2' : previous;
+    }
+
+    /** The earliest moment of the day from which it stays in this state until `at`. A day of a clock change
+     *  is walked in real half hours: its wall clock skips an hour or shows it twice. */
+    private static long runStart(String slots, LocalDate day, long at, char c) {
+        if (dayMinutes(day) == 24 * 60) {
+            int i = index(day, at);
+            while (i > 0 && slots.charAt(i - 1) == c) i--;
+            return slotStart(day, i);
+        }
+        long start = at;
+        long midnight = slotStart(day, 0);
+        while (start > midnight && slots.charAt(index(day, start - HALF_HOUR_S)) == c) start -= HALF_HOUR_S;
+        return start;
     }
 
     /** The 48 slots of a day of the timeline or of the history; null when it is not known. */
@@ -1215,15 +1219,14 @@ public final class Logic {
         return slots + repeat('2', 48 - slots.length());
     }
 
-    private static void since(Now n, long start, LocalDate base, long now) {
-        LocalDate date = z(start).toLocalDate();
+    private static void since(Now n, LocalDate base, long now) {
+        LocalDate date = z(n.started).toLocalDate();
         String suffix = "";
         if (date.equals(base.minusDays(1))) suffix = " учора";
         else if (date.isBefore(base)) suffix = " " + shortDate(date)
                 + (date.getYear() == base.getYear() ? "" : "." + date.getYear());
-        n.since = "з " + hm(start) + suffix;
-        n.already = goingOn(now - start);
-        n.started = start;
+        n.since = "з " + hm(n.started) + suffix;
+        n.already = goingOn(now - n.started);
     }
 
     /** No change while the data lasts: either tomorrow is not published yet, or nothing changes. */
@@ -1601,20 +1604,6 @@ public final class Logic {
         return minutes;
     }
 
-    /** Light still ahead from this slot on; of an hour the autumn clock shows twice, only what is left after `at`. */
-    private static int minutesAhead(String slots, LocalDate date, int first, long at) {
-        if (dayMinutes(date) <= 24 * 60) return minutesOf(repeat('2', first) + slots.substring(first), '1', date);
-        int minutes = 0;
-        for (int i = first; i < slots.length(); i++) {
-            if (slots.charAt(i) != '1') continue;
-            LocalDateTime local = date.atTime(i / 2, i % 2 * 30);
-            for (java.time.ZoneOffset offset : KYIV.getRules().getValidOffsets(local)) {
-                if (local.toEpochSecond(offset) + HALF_HOUR_S > at) minutes += 30;
-            }
-        }
-        return minutes;
-    }
-
     static int intervalMinutes(LocalDate date, int from, int to) {
         if (dayMinutes(date) == 24 * 60) return (to - from) * 30;
         int minutes = 0;
@@ -1702,12 +1691,15 @@ public final class Logic {
     static String describe(String title, String day, LocalDate date, Map<LocalDate, String> history) {
         if (day == null) return title + ": графік ще не опубліковано";
         String off = list(day, false);
-        Map<String, List<String>> possible = new java.util.LinkedHashMap<>();
+        List<String> ways = new ArrayList<>();  // "possible outage", "possible restoration", in the order of the day
+        Map<String, String> ranges = new HashMap<>();
         for (Outage o : outages(day, -1)) {
-            if (o.maybe) possible.computeIfAbsent(intervalTitle(day, o.from, date, history).toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(o.label);
+            if (!o.maybe) continue;
+            String way = intervalTitle(day, o.from, date, history).toLowerCase(Locale.ROOT);
+            if (ranges.merge(way, o.label, (one, next) -> one + ", " + next).equals(o.label)) ways.add(way);
         }
         StringBuilder maybe = new StringBuilder();
-        possible.forEach((way, ranges) -> maybe.append("; ").append(way).append(' ').append(String.join(", ", ranges)));
+        for (String way : ways) maybe.append("; ").append(way).append(' ').append(ranges.get(way));
         boolean incomplete = day.indexOf('2') >= 0;
         String summary;
         if (!off.isEmpty()) summary = NO_POWER + off + (incomplete ? ". Графік неповний" : "");
@@ -2502,6 +2494,17 @@ public final class Logic {
         final String after;
 
         private final Map<LocalDate, String> history;
+
+        /** Light still ahead from this slot on; of an hour the autumn clock shows twice, only what is left after `at`. */
+        private static int minutesAhead(String slots, LocalDate date, int first, long at) {
+            if (dayMinutes(date) <= 24 * 60) return minutesOf(repeat('2', first) + slots.substring(first), '1', date);
+            int minutes = 0;
+            for (long t = slotStart(date, 0); t < slotStart(date, 48); t += HALF_HOUR_S) {
+                int slot = index(date, t);
+                if (slot >= first && slots.charAt(slot) == '1' && t + HALF_HOUR_S > at) minutes += 30;
+            }
+            return minutes;
+        }
 
         private DayChange(String day, String before, String after, int from, long at, Map<LocalDate, String> history) {
             this.history = history;

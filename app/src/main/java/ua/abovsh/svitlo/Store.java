@@ -129,19 +129,20 @@ final class Store {
         Logic.Region source = Logic.region(region);
         if (source == null) return FAILED;
         int best = FAILED;
-        boolean answered = false;
         for (String url : source.urls) {
             if (expired(request, end)) break;
             int result = fetchFrom(c, region, url, end, request);
-            answered |= result == OLDER;
-            if (result == SAME || result == NEW) {
-                best = best == NEW || result == NEW ? NEW : SAME;
-                if (Logic.settled(data(c, region), source, Sync.now())) return best;
-            }
+            best = better(best, result);
+            if ((result == SAME || result == NEW) && Logic.settled(data(c, region), source, Sync.now())) return best;
         }
-        if (best != FAILED || !answered) return best;
+        if (best != OLDER) return best;
         state(c).edit().putLong(CHECKED + region, Sync.now()).apply();
         return SAME;
+    }
+    /** Of the answers of two sources the one that says more: a new file, the same one, an older one, none. */
+    private static int better(int one, int other) {
+        for (int result : new int[] {NEW, SAME, OLDER}) if (one == result || other == result) return result;
+        return FAILED;
     }
     private static boolean expired(Request request, long end) {
         return request.stopped || SystemClock.elapsedRealtime() >= end;

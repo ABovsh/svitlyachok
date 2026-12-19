@@ -21,9 +21,9 @@ import java.util.Map;
 /** A place: its region, its queue, a name. Also the first screen of the app. */
 public class SetupActivity extends Base {
     private static final String CANCEL = "Скасувати";
-    private static final String REGION = "region";
-    private static final String GROUP = "group";
-    private static final String NAME = "name";
+    private static final String STATE_REGION = "region";
+    private static final String STATE_GROUP = "group";
+    private static final String STATE_NAME = "name";
     private static final String REGIONS_OPEN = "regions_open";
     private static final String NAME_OPEN = "name_open";
 
@@ -65,12 +65,12 @@ public class SetupActivity extends Base {
             group = edit.group;
         }
         if (state != null) {  // chosen but not saved yet, before the phone closed the app
-            region = state.getString(REGION, region);
-            group = state.getString(GROUP, group);
+            region = state.getString(STATE_REGION, region);
+            group = state.getString(STATE_GROUP, group);
         }
         build(edit);
         if (state != null) {
-            name.setText(state.getString(NAME, ""));
+            name.setText(state.getString(STATE_NAME, ""));
             showName();
             showRegions(state.getBoolean(REGIONS_OPEN, edit == null));
             if (state.getBoolean(NAME_OPEN)) openName();
@@ -81,9 +81,9 @@ public class SetupActivity extends Base {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putString(REGION, region);
-        state.putString(GROUP, group);
-        state.putString(NAME, name.getText().toString());
+        state.putString(STATE_REGION, region);
+        state.putString(STATE_GROUP, group);
+        state.putString(STATE_NAME, name.getText().toString());
         state.putBoolean(REGIONS_OPEN, regions.getVisibility() == View.VISIBLE);
         state.putBoolean(NAME_OPEN, nameBox.getVisibility() == View.VISIBLE);
     }
@@ -374,16 +374,7 @@ public class SetupActivity extends Base {
         previewed = halfHour();
         Logic.Region r = Logic.region(region);
         if (!group.isEmpty() && d != null) {
-            // the queue's own days, as the main screen shows them: what this choice means at a glance
-            long now = Sync.now();
-            LocalDate base = Logic.today(now);
-            int cur = Logic.index(base, now);
-            String today = Logic.day(d, group, base);
-            String yesterday = Logic.day(d, group, base.minusDays(1));
-            previewDay("Сьогодні", today, base, yesterday == null ? Map.of() : Map.of(base.minusDays(1), yesterday), cur + (Logic.z(now).getMinute() % 30) / 30f);
-            LocalDate tomorrow = base.plusDays(1);
-            Map<LocalDate, String> before = today == null ? Map.of() : Map.of(base, today);
-            previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, before, -1);
+            previewDays(d);
         } else if (loading) {
             TextView t = Ui.text(this, 14, Ui.body(this), pal.muted);
             t.setText("Завантажую список черг…");
@@ -408,6 +399,19 @@ public class SetupActivity extends Base {
         }
         help.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 2));
         preview.addView(help, fill());
+    }
+
+    /** The queue's own days, as the main screen shows them: what this choice means at a glance. */
+    private void previewDays(Logic.Data d) {
+        long now = Sync.now();
+        LocalDate base = Logic.today(now);
+        int cur = Logic.index(base, now);
+        String today = Logic.day(d, group, base);
+        String yesterday = Logic.day(d, group, base.minusDays(1));
+        previewDay("Сьогодні", today, base, yesterday == null ? Map.of() : Map.of(base.minusDays(1), yesterday), cur + (Logic.z(now).getMinute() % 30) / 30f);
+        LocalDate tomorrow = base.plusDays(1);
+        Map<LocalDate, String> before = today == null ? Map.of() : Map.of(base, today);
+        previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, before, -1);
     }
 
     /** The list above is only the usual one: the region's own did not arrive. */
@@ -524,12 +528,15 @@ public class SetupActivity extends Base {
         Sync.rememberDays(getApplicationContext(), Sync.now());
         Sync.schedulePeriodic(this);
         Sync.apply(getApplicationContext());
-        if (RegionalFeed.IF.equals(region) && !Store.knows(this, p)) {
-            // this operator answers queue by queue, and the last check did not ask for this one
-            Store.expire(this, region);
-            Sync.fetchSoon(getApplicationContext());
-        }
+        askForNewQueue(p);
         leave(first, p);
+    }
+
+    /** The operator of this region answers queue by queue, and the last check did not ask for this one. */
+    private void askForNewQueue(Logic.Place p) {
+        if (!RegionalFeed.IF.equals(region) || Store.knows(this, p)) return;
+        Store.expire(this, region);
+        Sync.fetchSoon(getApplicationContext());
     }
 
     private void leave(boolean first, Logic.Place p) {

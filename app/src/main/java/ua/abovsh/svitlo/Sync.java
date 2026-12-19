@@ -59,6 +59,7 @@ final class Sync {
     private static final String NOTICE_PLACE = "notice_place";
     private static final String PUBLICATION_DAY = "publication_day";
     private static final String REMINDER_CHANGE = "reminder_change";
+    private static final String REMINDER_KIND = "reminder_kind";
     private static final String REMINDER_PLANNED = "reminder_planned";
     private static String lastGroupContent = "";
 
@@ -386,7 +387,7 @@ final class Sync {
         if (n.change <= 0) return;
         Bundle extras = new Bundle();
         extras.putString(REMINDER_PLACE, place); extras.putLong(REMINDER_CHANGE, n.change);
-        extras.putLong(REMINDER_PLANNED, n.planned); extras.putInt("reminder_kind", n.kind);
+        extras.putLong(REMINDER_PLANNED, n.planned); extras.putInt(REMINDER_KIND, n.kind);
         b.addExtras(extras);
         if (n.planned < n.change) b.setWhen(n.change * 1000).setUsesChronometer(true).setChronometerCountDown(true);
     }
@@ -454,7 +455,7 @@ final class Sync {
         String yesterday = Prefs.knownHistory(c, p, data).get(base);
         String tl = (yesterday == null ? Logic.repeat('2',48) : yesterday) + timeline(c,p,base.plusDays(1));
         Logic.Event match = Logic.shownEvent(Logic.inNotices(p, Prefs.places(c)),tl,base,Prefs.alerts(c,p.id),
-                extras.getLong(REMINDER_CHANGE),extras.getInt("reminder_kind"),extras.getLong(REMINDER_PLANNED));
+                extras.getLong(REMINDER_CHANGE),extras.getInt(REMINDER_KIND),extras.getLong(REMINDER_PLANNED));
         if (match == null) {
             nm.cancel(posted.getId());
             if (extras.getLong(REMINDER_CHANGE) > now()) Prefs.forgetFired(c, shownKey(extras));
@@ -475,7 +476,7 @@ final class Sync {
     private static String shownKey(Bundle reminder) {
         Logic.Event e = new Logic.Event();
         e.place = reminder.getString(REMINDER_PLACE, "");
-        e.kind = reminder.getInt("reminder_kind");
+        e.kind = reminder.getInt(REMINDER_KIND);
         e.change = reminder.getLong(REMINDER_CHANGE);
         return e.key();
     }

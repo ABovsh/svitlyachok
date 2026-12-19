@@ -60,8 +60,8 @@ final class AlertsSheet {
         java.time.LocalDate base = Logic.today(now);
         Logic.Now state = Logic.nowWithHistory(Logic.timeline(d, place.group, base), base, now,
                 d != null && d.none, Prefs.knownHistory(a, place, d));
-        List<String[]> facts = Logic.helpFacts(state, place, d != null && r != null && r.notices(),
-                d == null ? Logic.NOTICE_NONE : Logic.noticeLevel(d.notice), Store.checkedAt(a, place.region),
+        int notice = d != null && r != null && r.notices() ? Logic.noticeLevel(d.notice) : Logic.NOTICE_UNTOLD;
+        List<String[]> facts = Logic.helpFacts(state, place, notice, Store.checkedAt(a, place.region),
                 d == null ? 0 : d.updated, Logic.silentSince(d, r, now), now);
         LinearLayout card = Ui.column(a);
         android.graphics.drawable.GradientDrawable bg = Ui.round(a.pal.card, Ui.px(a, 16));

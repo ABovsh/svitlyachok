@@ -107,9 +107,12 @@ final class WidgetArt {
         if (Logic.widgetForm(wDp, hDp) != Logic.W_ROW) {  // the bar moves every half hour
             b.append('|').append(m.tl).append('|').append(Logic.index(m.base, now)).append('|').append(n.since);
         }
-        // the line of the interval going on moves with the checks, never by a wake of its own
-        if (Logic.progress(n, now) >= 0) b.append('|').append(now / Logic.POLL_S);
-        return b.append('|').append(describe(m)).toString();
+        return b.append(line(n, now)).append('|').append(describe(m)).toString();
+    }
+
+    /** The line of the interval going on moves with the checks, never by a wake of its own. */
+    private static String line(Logic.Now n, long now) {
+        return Logic.progress(n, now) >= 0 ? "|" + now / Logic.POLL_S : "";
     }
 
     static String describe(Model m) {

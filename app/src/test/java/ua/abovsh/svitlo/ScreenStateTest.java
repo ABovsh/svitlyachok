@@ -128,7 +128,7 @@ public class ScreenStateTest extends AndroidRegressionFixture {
 
     private static void settle(Activity a) throws Exception {
         for (int i = 0; i < 500 && (boolean) ReflectionHelpers.getField(a, "loading"); i++) {
-            Thread.sleep(10);
+            java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);  // the request runs on its own thread
             shadowOf(Looper.getMainLooper()).idle();
         }
         assertFalse(ReflectionHelpers.<Boolean>getField(a, "loading"));

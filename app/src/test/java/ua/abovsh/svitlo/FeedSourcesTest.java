@@ -57,14 +57,14 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
 
     @BeforeClass
     public static void wire() {
-        URL.setURLStreamHandlerFactory(protocol -> !"https".equals(protocol) ? null : new URLStreamHandler() {
+        URL.setURLStreamHandlerFactory(protocol -> "https".equals(protocol) ? new URLStreamHandler() {
             @Override
             protected URLConnection openConnection(URL url) {
                 ASKED.add(url.toString());
                 String body = REPLIES.get(url.toString());
                 return new HttpURLConnection(url) {
-                    @Override public void connect() { }
-                    @Override public void disconnect() { }
+                    @Override public void connect() { /* the answer is already here */ }
+                    @Override public void disconnect() { /* nothing is open */ }
                     @Override public boolean usingProxy() { return false; }
                     @Override public int getResponseCode() { return body == null ? 503 : 200; }
                     @Override public InputStream getInputStream() {
@@ -72,7 +72,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
                     }
                 };
             }
-        });
+        } : null);
     }
 
     /** The test clock only goes forward, so the day starts at midnight here. */
@@ -261,7 +261,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
 
     private static void settle(Activity screen) throws Exception {
         for (int i = 0; i < 500 && (boolean) ReflectionHelpers.getField(screen, "loading"); i++) {
-            Thread.sleep(10);
+            java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);  // the request runs on its own thread
             Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
         assertFalse(ReflectionHelpers.<Boolean>getField(screen, "loading"));

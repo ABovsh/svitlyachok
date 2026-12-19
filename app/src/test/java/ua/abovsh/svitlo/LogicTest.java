@@ -1594,23 +1594,23 @@ public class LogicTest {
         Logic.Place p = new Logic.Place(); p.id = "p1"; p.name = "Робота"; p.region = "kyiv_region"; p.group = "GPV3.2";
         Logic.Now on = new Logic.Now(); on.state = Logic.ON; on.big = "до 15:30"; on.since = "з 09:00";
         long now = at(13, 0);
-        List<String[]> fresh = Logic.helpFacts(on, p, true, Logic.NOTICE_NONE, now - 600, now - 3600, 0, now);
+        List<String[]> fresh = Logic.helpFacts(on, p, Logic.NOTICE_NONE, now - 600, now - 3600, 0, now);
         assertArrayEquals(new String[] {"on", "За графіком світло є до 15:30", "черга 3.2 · з 09:00"}, fresh.get(0));
         assertArrayEquals(new String[] {"fresh", "Графік свіжий", "перевірено 12:50 · отримано 12:00"}, fresh.get(1));
         assertArrayEquals(new String[] {"calm", "Екстрені відключення не оголошено", "на сайті обленерго"}, fresh.get(2));
-        List<String[]> stale = Logic.helpFacts(on, p, true, Logic.NOTICE_EMERGENCY, now - 3 * 3600 - 60, 0, 0, now);
+        List<String[]> stale = Logic.helpFacts(on, p, Logic.NOTICE_EMERGENCY, now - 3 * 3600 - 60, 0, 0, now);
         assertArrayEquals(new String[] {"stale", "Графік не оновлювався 3 год", "перевірено о 09:59 · він міг змінитися"}, stale.get(1));
         assertArrayEquals(new String[] {"emergency", "Діють екстрені відключення", "за повідомленням обленерго"}, stale.get(2));
         // a region whose source has no notices: no claim about emergencies at all
-        assertEquals(2, Logic.helpFacts(on, p, false, Logic.NOTICE_NONE, now - 600, 0, 0, now).size());
+        assertEquals(2, Logic.helpFacts(on, p, Logic.NOTICE_UNTOLD, now - 600, 0, 0, now).size());
         Logic.Now off = new Logic.Now(); off.state = Logic.OFF; off.big = "до 18:00"; off.since = "";
-        assertArrayEquals(new String[] {"off", "За графіком світла немає до 18:00", "черга 3.2"}, Logic.helpFacts(off, p, false, 0, now, 0, 0, now).get(0));
+        assertArrayEquals(new String[] {"off", "За графіком світла немає до 18:00", "черга 3.2"}, Logic.helpFacts(off, p, Logic.NOTICE_UNTOLD, now, 0, 0, now).get(0));
         Logic.Now none = new Logic.Now(); none.big = Logic.NO_SCHEDULE;
-        assertEquals("Графіка для цієї черги немає", Logic.helpFacts(none, p, false, 0, now, 0, 0, now).get(0)[1]);
+        assertEquals("Графіка для цієї черги немає", Logic.helpFacts(none, p, Logic.NOTICE_UNTOLD, now, 0, 0, now).get(0)[1]);
         // checked a moment ago, but the source itself stands still: "fresh" would be untrue
-        List<String[]> quiet = Logic.helpFacts(on, p, false, Logic.NOTICE_NONE, now - 600, 0, at(9, 12), now);
+        List<String[]> quiet = Logic.helpFacts(on, p, Logic.NOTICE_UNTOLD, now - 600, 0, at(9, 12), now);
         assertArrayEquals(new String[] {"stale", "Джерело графіка мовчить з 09:12", "перевірено о 12:50 · графік міг змінитися"}, quiet.get(1));
-        List<String[]> since = Logic.helpFacts(on, p, false, Logic.NOTICE_NONE, now - 600, 0, at(9, 12) - 86_400, now);
+        List<String[]> since = Logic.helpFacts(on, p, Logic.NOTICE_UNTOLD, now - 600, 0, at(9, 12) - 86_400, now);
         assertEquals("Джерело графіка мовчить з 09:12 вчора", since.get(1)[1]);
     }
 

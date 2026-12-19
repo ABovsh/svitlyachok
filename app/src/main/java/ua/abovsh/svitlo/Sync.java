@@ -62,6 +62,10 @@ final class Sync {
     private static final String REMINDER_KIND = "reminder_kind";
     private static final String REMINDER_PLANNED = "reminder_planned";
     private static String lastGroupContent = "";
+    /** How long Android may take to list a notice it was given. */
+    private static final long QUEUED_MS = 2_000;
+    /** Notices given to Android a moment ago, by id. */
+    private static final Map<Integer, Child> queued = new java.util.concurrent.ConcurrentHashMap<>();
 
     private Sync() {}
 
@@ -216,8 +220,8 @@ final class Sync {
     /** A removed place takes its notification with it. */
     static synchronized void forget(Context c, String place) {
         NotificationManager manager = c.getSystemService(NotificationManager.class);
-        manager.cancel(Logic.noticeSlot(place, true));
-        manager.cancel(Logic.noticeSlot(place, false));
+        cancel(manager, Logic.noticeSlot(place, true));
+        cancel(manager, Logic.noticeSlot(place, false));
         updateNotificationGroup(c);
     }
 
@@ -235,7 +239,7 @@ final class Sync {
         NotificationManager manager = c.getSystemService(NotificationManager.class);
         for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
             if (active.getId() == Logic.slot(place) && !active.getNotification().extras.containsKey(REMINDER_PLACE)) {
-                manager.cancel(active.getId());
+                cancel(manager, active.getId());
             }
         }
     }
@@ -298,50 +302,84 @@ final class Sync {
         b.setStyle(expanded(n));
         if (n.until > now) b.setTimeoutAfter((n.until - now) * 1000);
         try {
-            c.getSystemService(NotificationManager.class).notify(id, b.build());
+            Notification notice = b.build();
+            if (isGroupChild(id, notice)) queued.put(id, new Child(id, notice, System.currentTimeMillis()));
+            c.getSystemService(NotificationManager.class).notify(id, notice);
             updateNotificationGroup(c);
         } catch (SecurityException ignored) {
             // notifications not allowed: the app still works
         }
     }
 
-    private static List<android.service.notification.StatusBarNotification> groupChildren(NotificationManager manager) {
-        List<android.service.notification.StatusBarNotification> children = new ArrayList<>();
-        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
-            if (isGroupChild(active)) children.add(active);
+    private static void cancel(NotificationManager manager, int id) {
+        queued.remove(id);
+        manager.cancel(id);
+    }
+
+    /** A notice was swiped away, so Android has listed everything by now. */
+    static void dismissed(Context c) {
+        queued.clear();
+        updateNotificationGroup(c);
+    }
+
+    /** One notice of a place, as the summary needs it. */
+    private static final class Child {
+        final int id;
+        final Notification notice;
+        final long time;
+
+        Child(int id, Notification notice, long time) {
+            this.id = id;
+            this.notice = notice;
+            this.time = time;
         }
+    }
+
+    /**
+     * The notices of places, by id, with those Android has not listed yet: a summary cancelled for
+     * the lack of children takes along one that is still on its way.
+     */
+    private static Map<Integer, Child> groupChildren(NotificationManager manager) {
+        Map<Integer, Child> children = new java.util.TreeMap<>();
+        for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
+            if (!isGroupChild(active.getId(), active.getNotification())) continue;
+            children.put(active.getId(), new Child(active.getId(), active.getNotification(), active.getPostTime()));
+            queued.remove(active.getId());
+        }
+        long now = System.currentTimeMillis();
+        queued.values().removeIf(child -> child.time < now - QUEUED_MS || child.time > now);  // later than now: the clock was moved
+        children.putAll(queued);
         return children;
     }
 
     /** A silent native group when several places have messages; tests and expired children do not count. */
     static synchronized void updateNotificationGroup(Context c) {
         NotificationManager manager = c.getSystemService(NotificationManager.class);
-        List<android.service.notification.StatusBarNotification> children = groupChildren(manager);
+        Map<Integer, Child> children = groupChildren(manager);
         if (Prefs.places(c).size() < 2 || children.isEmpty()) {
             manager.cancel(SUMMARY_ID);
             lastGroupContent = "";
             return;
         }
         ensureChannels(c);
-        children.sort(java.util.Comparator.comparingInt(android.service.notification.StatusBarNotification::getId));
         StringBuilder signature = new StringBuilder();
         long until = 0;
         boolean persistent = false;
         Notification.InboxStyle style = new Notification.InboxStyle();
         List<String> summaries = new ArrayList<>();
         List<Logic.Place> places = Prefs.places(c);
-        for (android.service.notification.StatusBarNotification child : children) {
-            Bundle extras = child.getNotification().extras;
+        for (Child child : children.values()) {
+            Bundle extras = child.notice.extras;
             String brief = extras.getCharSequence(Notification.EXTRA_TEXT, "").toString();
             Logic.Place location = Prefs.place(c, extras.getString(NOTICE_PLACE, ""));
             if (location != null) summaries.add(Logic.placeLabel(location, places) + " · " + extras.getCharSequence(Notification.EXTRA_TITLE, ""));
             String groupLine = extras.getString("group_line", "");
             style.addLine(groupLine.isEmpty() ? brief.replace("\n", " · ") : groupLine);
-            signature.append(child.getId()).append(extras.getCharSequence(Notification.EXTRA_TITLE, ""))
+            signature.append(child.id).append(extras.getCharSequence(Notification.EXTRA_TITLE, ""))
                     .append(extras.getCharSequence(Notification.EXTRA_TEXT, "")).append('\n');
-            long timeout = child.getNotification().getTimeoutAfter();
+            long timeout = child.notice.getTimeoutAfter();
             if (timeout == 0) persistent = true;
-            else until = Math.max(until, child.getPostTime() + timeout);
+            else until = Math.max(until, child.time + timeout);
         }
         String current = signature.toString();
         if (current.equals(lastGroupContent) || sameGroup(manager, current)) return;
@@ -365,10 +403,9 @@ final class Sync {
         }
     }
 
-    private static boolean isGroupChild(android.service.notification.StatusBarNotification active) {
-        int id = active.getId();
+    private static boolean isGroupChild(int id, Notification notice) {
         return id != SUMMARY_ID && id != 998 && id != 999
-                && !active.getNotification().extras.getString(NOTICE_PLACE, "").isEmpty();
+                && !notice.extras.getString(NOTICE_PLACE, "").isEmpty();
     }
 
     private static boolean sameGroup(NotificationManager manager, String signature) {
@@ -399,7 +436,7 @@ final class Sync {
             LocalDate date = publicationDate(shown);
             if (date == null || date.isAfter(today)) continue;
             if (date.isBefore(today)) {
-                manager.cancel(active.getId());
+                cancel(manager, active.getId());
             } else if (Logic.SCHEDULE_TOMORROW.contentEquals(shown.extras.getCharSequence(Notification.EXTRA_TITLE, ""))
                     && stillActive(manager, active.getId())) {
                 String title = Logic.datedPublication(date);
@@ -457,12 +494,12 @@ final class Sync {
         Logic.Event match = Logic.shownEvent(Logic.inNotices(p, Prefs.places(c)),tl,base,Prefs.alerts(c,p.id),
                 extras.getLong(REMINDER_CHANGE),extras.getInt(REMINDER_KIND),extras.getLong(REMINDER_PLANNED));
         if (match == null) {
-            nm.cancel(posted.getId());
+            cancel(nm, posted.getId());
             if (extras.getLong(REMINDER_CHANGE) > now()) Prefs.forgetFired(c, shownKey(extras));
             return;
         }
         Logic.Notice note = Logic.eventText(match,tl,base,now());
-        if (note.until <= now()) { nm.cancel(posted.getId()); return; }
+        if (note.until <= now()) { cancel(nm, posted.getId()); return; }
         CharSequence previous = extras.getCharSequence(Notification.EXTRA_TITLE, "");
         CharSequence previousText = extras.getCharSequence(Notification.EXTRA_TEXT, "");
         boolean changed = !note.title.contentEquals(previous) || !note.brief.contentEquals(previousText)
@@ -538,7 +575,7 @@ final class Sync {
         if (told.isEmpty()) return;
         if (!Prefs.alerts(c, p.id).schedule()) {
             // no new notice is wanted, but one still in the shade now says something untrue
-            c.getSystemService(NotificationManager.class).cancel(Logic.noticeSlot(p.id, false));
+            cancel(c.getSystemService(NotificationManager.class), Logic.noticeSlot(p.id, false));
             updateNotificationGroup(c);
             return;
         }

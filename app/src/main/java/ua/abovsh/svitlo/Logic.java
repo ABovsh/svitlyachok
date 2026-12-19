@@ -91,6 +91,8 @@ public final class Logic {
         /** The oblenergo's call centre as its own site shows it, or null where that was not confirmed. */
         public final String phone;
         final String[] urls;
+        /** How long the first source may stand still before the reserve is asked too; 0: it cannot be told. */
+        final long quietLimit;
 
         Region(String id, String name, String dso, String... urls) {
             this.id = id;
@@ -98,6 +100,18 @@ public final class Logic {
             this.dso = dso;
             this.phone = PHONES.get(id);
             this.urls = urls;
+            this.quietLimit = limit(id, urls[0]);
+        }
+
+        private static long limit(String id, String first) {
+            if (RegionalFeed.CV.equals(id)) return RegionalFeed.CV_DOWN_S;
+            if (ZAPORIZHZHIA.equals(id)) return 24 * 3600L;  // rewritten only with a change: 20 hours apart is usual
+            return steady(first) ? STEADY_S : 0;
+        }
+
+        /** Collectors that rewrite their file all the time, changed or not: silence there is a fault. */
+        private static boolean steady(String url) {
+            return url.startsWith(EOS) || url.startsWith(B42);
         }
 
         /** The source carries the oblenergo's notice above its schedule: emergencies can be told. */
@@ -105,6 +119,10 @@ public final class Logic {
             return urls[0].startsWith(B42);
         }
     }
+
+    private static final String ZAPORIZHZHIA = "zaporizhzhia";
+    /** Twice the longest pause seen in three weeks of such files. */
+    private static final long STEADY_S = 2 * 3600L;
 
     /** The second operator of Dnipropetrovsk region, with queues of its own. */
     static final String CEK = "dnipro_cek";
@@ -120,7 +138,7 @@ public final class Logic {
             java.util.Map.entry("mykolaiv", "0 800 306 001"),
             java.util.Map.entry("zhytomyr", "0 800 309 282"),
             java.util.Map.entry("uzhhorod", "0 800 50 16 20"),
-            java.util.Map.entry("zaporizhzhia", "0 800 304 502"),
+            java.util.Map.entry(ZAPORIZHZHIA, "0 800 304 502"),
             java.util.Map.entry(RegionalFeed.IF, "0 800 50 40 20"),
             java.util.Map.entry("odesa", "0 800 409 090"),
             java.util.Map.entry("poltava", "0 800 205 035"),
@@ -138,9 +156,9 @@ public final class Logic {
 
     /**
      * The facts of the help on a power cut, before any advice: {kind, title, detail}. The schedule now,
-     * how fresh it is, and the emergencies only where the source tells them.
+     * how fresh it is, and the emergencies only where the source tells them. `silent`: see silentSince.
      */
-    public static List<String[]> helpFacts(Now n, Place p, boolean notices, int noticeLevel, long checked, long updated, long now) {
+    public static List<String[]> helpFacts(Now n, Place p, boolean notices, int noticeLevel, long checked, long updated, long silent, long now) {
         List<String[]> out = new ArrayList<>();
         String q = QUEUE_WORD.toLowerCase(Locale.ROOT) + queue(p.group);
         String until = n.big.startsWith("до ") || n.big.startsWith("понад") ? " " + n.big : "";
@@ -154,6 +172,10 @@ public final class Logic {
         if (checked > 0 && now - checked > STALE_S) {
             out.add(new String[] {"stale", "Графік не оновлювався " + (now - checked) / 3600 + " год",
                     "перевірено о " + hm(checked) + " · він міг змінитися"});
+        } else if (checked > 0 && silent > 0) {
+            String day = dayDiff(silent, now) == 0 ? "" : " " + dayWord(silent, now);
+            out.add(new String[] {"stale", "Джерело графіка мовчить з " + hm(silent) + day,
+                    "перевірено о " + hm(checked) + " · графік міг змінитися"});
         } else if (checked > 0) {
             out.add(new String[] {"fresh", "Графік свіжий", checkedLine(checked, updated, now)});
         }
@@ -188,7 +210,7 @@ public final class Logic {
                 "https://raw.githubusercontent.com/szheliab/DNIPRO_CEK_PARSER/main/out/cek.json"),
         new Region("zhytomyr", "Житомирська область", "https://www.ztoe.com.ua/", Y29 + "Zhytomyroblenergo.json"),
         new Region("uzhhorod", "Закарпатська область", "https://zakarpat.energy/", Y29 + "Zakarpattiaoblenerho.json"),
-        new Region("zaporizhzhia", "Запорізька область", "https://www.zoe.com.ua/",
+        new Region(ZAPORIZHZHIA, "Запорізька область", "https://www.zoe.com.ua/",
                 "https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/main/data/Zaporizhzhiaoblenergo.json",
                 Y29 + "Zaporizhzhiaoblenergo.json"),
         new Region(RegionalFeed.IF, "Івано-Франківська область", "https://www.oe.if.ua/", RegionalFeed.API, Y29 + "Prykarpattiaoblenerho.json"),
@@ -438,7 +460,7 @@ public final class Logic {
     }
 
     private static final long WHOLE_FILE_S = 6 * 3600L;
-    private static final java.util.Set<String> CACHE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("json", "checked", "etag", "url", "full", "source", "down"));
+    private static final java.util.Set<String> CACHE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("json", "checked", "etag", "url", "full", "source", "down", "notice"));
 
     /** The stored keys of regions no place uses ("json_kyiv"); a region id may itself contain "_". */
     static List<String> cacheKeysOutside(java.util.Set<String> keys, java.util.Set<String> regions) {
@@ -530,6 +552,39 @@ public final class Logic {
             if (groups != null) for (String slots : groups.values()) if (count(slots, '2') < 48) return true;
         }
         return false;
+    }
+
+    /** The stored file of this region has not been renewed for longer than its source ever pauses. */
+    static boolean quietSource(Data d, Region r, long now) {
+        return d != null && r != null && r.quietLimit > 0 && d.sourceTime > 0 && now - d.sourceTime >= r.quietLimit;
+    }
+
+    /** Since when a source that is renewed all the time stands still; 0 while it works, or when a pause there is usual. */
+    static long silentSince(Data d, Region r, long now) {
+        return r != null && Region.steady(r.urls[0]) && quietSource(d, r, now) ? d.sourceTime : 0;
+    }
+
+    /** Nothing more to ask: a current schedule from a source that is still working. */
+    static boolean settled(Data d, Region r, long now) {
+        return currentData(d, now) && !quietSource(d, r, now);
+    }
+
+    /**
+     * Two sources of one region, both with a current schedule. The first one wins while it works; otherwise
+     * the later change of the oblenergo does, and of equal schedules the file renewed later. Files of the
+     * same source are never compared: an earlier time there is a genuine correction.
+     */
+    static boolean preferSource(Data candidate, Data cached, Region r, String url, long now) {
+        if (r == null || r.quietLimit <= 0 || !currentData(cached, now)) return true;
+        if (url.equals(r.urls[0]) && !quietSource(candidate, r, now)) return true;
+        boolean timed = candidate.updated > 0 && cached.updated > 0 && candidate.updated != cached.updated;
+        if (timed && !candidate.days.equals(cached.days)) return candidate.updated > cached.updated;
+        return candidate.sourceTime > cached.sourceTime;
+    }
+
+    /** The notice of a later file that had no schedule of its own. */
+    static void laterNotice(Data d, String notice) {
+        if (!notice.isEmpty()) d.notice = notice;
     }
 
     static boolean preferData(Data candidate, Data cached, long now) {

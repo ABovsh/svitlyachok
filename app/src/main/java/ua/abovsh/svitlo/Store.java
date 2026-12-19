@@ -30,6 +30,8 @@ final class Store {
     static final int FAILED = 0;
     static final int SAME = 1;
     static final int NEW = 2;
+    /** The source answered with less than the app already has: the next source gets its turn. */
+    private static final int OLDER = 3;
     private static final String JSON = "json_";
     private static final String CHECKED = "checked_";
     private static final String ETAG = "etag_";
@@ -37,6 +39,7 @@ final class Store {
     private static final String WHOLE = "full_";
     private static final String SOURCE = "source_";
     private static final String DOWN = "down_";
+    private static final String NOTICE = "notice_";
     private static final int MAX_BYTES = 2_000_000;
     private static final int TAIL_BYTES = 600;
     private static final Map<String, Logic.Data> parsed = new HashMap<>();
@@ -71,7 +74,7 @@ final class Store {
         if (raw == null) return null;
         Logic.Data d = parsed.get(region);
         if (!raw.equals(parsedRaw.get(region))) {
-            try { d = Logic.parse(raw); parsed.put(region, d); parsedRaw.put(region, raw); }
+            try { d = Logic.parse(raw); Logic.laterNotice(d, state(c).getString(NOTICE + region, "")); parsed.put(region, d); parsedRaw.put(region, raw); }
             catch (Logic.BadFile e) { return null; }
         }
         Logic.touch(d, state(c).getLong(SOURCE + region, 0));
@@ -121,15 +124,19 @@ final class Store {
         Logic.Region source = Logic.region(region);
         if (source == null) return FAILED;
         int best = FAILED;
+        boolean answered = false;
         for (String url : source.urls) {
             if (expired(request, end)) break;
             int result = fetchFrom(c, region, url, end, request);
-            if (result != FAILED) {
+            answered |= result == OLDER;
+            if (result == SAME || result == NEW) {
                 best = best == NEW || result == NEW ? NEW : SAME;
-                if (Logic.currentData(data(c, region), Sync.now())) return best;
+                if (Logic.settled(data(c, region), source, Sync.now())) return best;
             }
         }
-        return best;
+        if (best != FAILED || !answered) return best;
+        state(c).edit().putLong(CHECKED + region, Sync.now()).apply();
+        return SAME;
     }
     private static boolean expired(Request request, long end) {
         return request.stopped || SystemClock.elapsedRealtime() >= end;
@@ -144,7 +151,7 @@ final class Store {
     private static boolean unchanged(Context c, String region, String url, long end, Request request) {
         Logic.Data cached = data(c, region);
         long now = Sync.now();
-        if (cached == null || !url.equals(saved(c, URL_OF + region))
+        if (cached == null || !url.equals(saved(c, URL_OF + region)) || state(c).contains(NOTICE + region)
                 || Logic.needsWholeFile(cached.hash, state(c).getLong(WHOLE + region, 0), now)) return false;
         try (Call call = new Call(url, end, request)) {
             call.conn.setRequestProperty("Accept-Encoding", "identity");
@@ -237,16 +244,33 @@ final class Store {
             state(c).edit().putLong(CHECKED + region, Sync.now()).putLong(SOURCE + region, Sync.now()).apply();
             return SAME;
         }
-        if (!Logic.preferData(candidate, data(c, region), Sync.now())) {
-            state(c).edit().putLong(CHECKED + region, Sync.now()).apply();
-            return SAME;
+        if (!Logic.preferData(candidate, previous, Sync.now())) {
+            keepNotice(c, region, candidate, previous);
+            return OLDER;
         }
+        String from = saved(c, URL_OF + region);
+        if (from != null && !from.equals(url)
+                && !Logic.preferSource(candidate, previous, Logic.region(region), url, Sync.now())) return OLDER;
         String kept = Logic.compactFile(raw);
         boolean same = kept.equals(prefs(c).getString(JSON + region, null));
         if (!same) prefs(c).edit().putString(JSON + region, kept).remove(CHECKED + region).remove(ETAG + region).remove(URL_OF + region).apply();
-        state(c).edit().putString(ETAG + region, etag).putString(URL_OF + region, url)
+        if (state(c).contains(NOTICE + region)) forgetParsed(region);
+        state(c).edit().remove(NOTICE + region).putString(ETAG + region, etag).putString(URL_OF + region, url)
                 .putLong(CHECKED + region, Sync.now()).putLong(WHOLE + region, Sync.now()).remove(SOURCE + region).remove(DOWN + region).apply();
         return same ? SAME : NEW;
+    }
+
+    /** A file without a usable schedule may still carry a newer notice of the oblenergo: the schedule stays, the notice is told. */
+    private static void keepNotice(Context c, String region, Logic.Data candidate, Logic.Data previous) {
+        if (candidate.notice.isEmpty() || candidate.sourceTime <= previous.sourceTime
+                || candidate.notice.equals(previous.notice)) return;
+        state(c).edit().putString(NOTICE + region, candidate.notice).apply();
+        forgetParsed(region);
+    }
+
+    private static synchronized void forgetParsed(String region) {
+        parsed.remove(region);
+        parsedRaw.remove(region);
     }
 
     /** One request within its deadline. A connection read to its end stays open for the next region. */

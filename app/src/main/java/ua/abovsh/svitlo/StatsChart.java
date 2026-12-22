@@ -14,7 +14,6 @@ import java.util.Locale;
 /** Positive charts: green power hours rise from zero; missing data is never a zero bar. */
 final class StatsChart extends View {
     private static final float LEAST_GAP = 3;
-    private static final String[] WEEKDAYS = {"пн", "вт", "ср", "чт", "пт", "сб", "нд"};
     private final Ui.Pal pal;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -167,7 +166,7 @@ final class StatsChart extends View {
                 number(cv, Logic.statLabel(d, Logic.ON), x, bar.bottom - Ui.px(getContext(), 5));
             }
         }
-        String day = WEEKDAYS[date.getDayOfWeek().getValue()-1];
+        String day = Ui.WEEK[date.getDayOfWeek().getValue()-1];
         float y=bar.bottom-label.ascent()+Ui.px(getContext(),5);
         if (date.equals(Logic.today(Sync.now()))) {
             float w = label.measureText(day) / 2 + Ui.px(getContext(), 7);

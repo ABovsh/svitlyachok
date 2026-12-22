@@ -196,7 +196,7 @@ public class DaySharingGeometryTest {
             }
             assertEquals(profile + " measure and bitmap passes", 2, frames.size());
             CanvasGeometry.Frame frame = frames.get(1);
-            Bitmap png = BitmapFactory.decodeFile(Share.picture(host.get()).getPath());
+            Bitmap png = BitmapFactory.decodeFile(newest(Share.folder(host.get())).getPath());
             assertNotNull(profile, png);
             try {
                 assertEquals(profile, 1080, png.getWidth());
@@ -236,5 +236,9 @@ public class DaySharingGeometryTest {
         }
         assertTrue(profile + " PNG does not contain the expected ink for " + value, ink > 10);
         return text;
+    }
+
+    private static java.io.File newest(java.io.File folder) {
+        return java.util.Arrays.stream(folder.listFiles()).max(java.util.Comparator.comparingLong(java.io.File::lastModified)).orElseThrow();
     }
 }

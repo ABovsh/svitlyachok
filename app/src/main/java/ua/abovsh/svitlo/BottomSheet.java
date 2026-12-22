@@ -10,6 +10,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 
 /** Common layout for scrollable panels at the bottom of the screen. */
 final class BottomSheet {
@@ -22,6 +23,56 @@ final class BottomSheet {
         gl.gravity = Gravity.CENTER_HORIZONTAL;
         gl.bottomMargin = Ui.dp(a, 12);
         col.addView(grip, gl);
+    }
+
+    /** A button of a question: its words and what it does after the panel closed. */
+    record Choice(String words, Runnable run) {}
+
+    static final Choice CANCEL = new Choice("Скасувати", () -> { });
+
+    /** The heading of a panel, read as a heading aloud. */
+    static void title(Base a, LinearLayout col, String words) {
+        TextView t = Ui.text(a, 17, Ui.display(a), a.pal.text);
+        t.setText(words);
+        t.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
+        if (Build.VERSION.SDK_INT >= 28) t.setAccessibilityHeading(true);
+        col.addView(t, Base.fill());
+    }
+
+    /** The second, quiet button under the main one. */
+    static TextView quiet(Base a, String words) {
+        TextView t = Ui.text(a, 15, Ui.heavy(a), a.pal.accentText);
+        t.setText(words);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(Ui.dp(a, 48));
+        Ui.button(t);
+        return t;
+    }
+
+    /** A question in a panel of the app instead of a system window; `no` may be null: only one answer. */
+    static Dialog ask(Base a, String title, String message, Choice yes, Choice no) {
+        LinearLayout col = Ui.column(a);
+        grip(a, col);
+        title(a, col, title);
+        TextView text = Ui.text(a, 15, Ui.body(a), a.pal.muted);
+        text.setLineSpacing(0, 1.15f);
+        text.setText(message);
+        text.setPadding(Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 6), 0);
+        col.addView(text, Base.fill());
+        Dialog[] shown = new Dialog[1];
+        col.addView(a.primary(yes.words, v -> answer(shown[0], yes)), a.gapTop(16));
+        if (no != null) {
+            TextView second = quiet(a, no.words);
+            second.setOnClickListener(v -> answer(shown[0], no));
+            col.addView(second, a.gapTop(4));
+        }
+        shown[0] = show(a, col, () -> { });
+        return shown[0];
+    }
+
+    private static void answer(Dialog d, Choice c) {
+        d.dismiss();
+        c.run.run();
     }
 
     static Dialog show(Base a, LinearLayout col, Runnable closed) {

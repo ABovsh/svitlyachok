@@ -305,19 +305,39 @@ final class BarView extends View {
         }
     }
 
+    private static void half(Canvas cv, RectF cell, boolean first, Runnable draw) {
+        cv.save();
+        cv.clipRect(first ? cell.left : cell.centerX(), cell.top, first ? cell.centerX() : cell.right, cell.bottom);
+        draw.run();
+        cv.restore();
+    }
+
+    /** The colour of an hour's number over a half hour of this state. */
+    static int digit(Brush b, char state, Range range, boolean inRun, boolean past) {
+        boolean pale = state == '3' && !b.pal.dark;  // the light theme's amber is the one pale fill of a known hour
+        int ink = 0xFFFFFFFF;
+        if (state == '2') ink = b.pal.muted;
+        else if (pale) ink = b.pal.accentInk;
+        if (range.focus != null) return inRun || pale ? ink : PAST_INK;  // as the veil: moved or not, not past
+        if (past) ink = pale ? 0xFFFFFFFF : PAST_INK;  // the veil of the past darkens the amber too
+        return range.singled() && !inRun ? Ui.blend(ink, Ui.fade(b.pal.card, ASIDE_VEIL)) : ink;
+    }
+
     private static void drawHour(Brush b, String slots, float nowRel, Paint text, Range range, int hour, float radius) {
         RectF cell = b.r;
         boolean past = nowRel >= (hour + 1) * 2;
         boolean chosen = range.singled();
-        int ink = at(slots, hour * 2) == '2' && at(slots, hour * 2 + 1) == '2' ? b.pal.muted : 0xFFFFFFFF;
         boolean inRun = chosen && (range.in(hour * 2) || range.in(hour * 2 + 1));
-        if (range.focus != null) text.setColor(inRun ? ink : PAST_INK);  // as the veil: moved or not, not past
-        else {
-            ink = past ? PAST_INK : ink;
-            text.setColor(chosen && !inRun ? Ui.blend(ink, Ui.fade(b.pal.card, ASIDE_VEIL)) : ink);
-        }
+        int left = digit(b, at(slots, hour * 2), range, inRun, past);
+        int right = digit(b, at(slots, hour * 2 + 1), range, inRun, past);
         float baseline = cell.centerY() - (text.ascent() + text.descent()) / 2;
-        b.cv.drawText(HOURS[hour], cell.centerX(), baseline, text);
+        text.setColor(left);
+        if (left == right) b.cv.drawText(HOURS[hour], cell.centerX(), baseline, text);
+        else {  // a digit over each half, each readable on its own fill
+            half(b.cv, cell, true, () -> b.cv.drawText(HOURS[hour], cell.centerX(), baseline, text));
+            text.setColor(right);
+            half(b.cv, cell, false, () -> b.cv.drawText(HOURS[hour], cell.centerX(), baseline, text));
+        }
         if (nowRel >= hour * 2 && nowRel < hour * 2 + 2) {
             b.p.setStyle(Paint.Style.STROKE); b.p.setStrokeWidth(Math.max(1, text.getTextSize() * .17f));
             b.p.setColor(Ui.Pal.MARKER);

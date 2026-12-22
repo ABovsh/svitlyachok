@@ -20,6 +20,7 @@ public class SettingsActivity extends Base {
     private int built = -1;
     private ArrayList<String> placeOrder;
     private String selectedPlace;
+    private final ArrayList<Runnable> bulbs = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -37,7 +38,11 @@ public class SettingsActivity extends Base {
         state.putString("selected_place", selectedPlace);
     }
 
-    @Override boolean hasClock() { return false; }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Sync.deliverDue(getApplicationContext());  // back from the phone's settings, where notifications were allowed
+    }
 
     @Override
     void render() {
@@ -47,7 +52,10 @@ public class SettingsActivity extends Base {
             b.append('|').append(p.id).append(p.name).append(p.region).append(p.group).append(Logic.alertsJson(Prefs.alerts(this, p.id)));
         }
         int sig = b.toString().hashCode();
-        if (sig == built) return;
+        if (sig == built) {
+            for (Runnable bulb : bulbs) bulb.run();  // the hour goes on while the list stays
+            return;
+        }
         built = sig;
         build();
     }
@@ -64,6 +72,7 @@ public class SettingsActivity extends Base {
     private void build() {
         int y = scroll.getScrollY();
         page.removeAllViews();
+        bulbs.clear();
         page.addView(topBar("Налаштування"), fill());
 
         placesSection();
@@ -214,7 +223,7 @@ public class SettingsActivity extends Base {
         LinearLayout.LayoutParams nl = fill();
         nl.topMargin = Ui.dp(this, 10);
         page.addView(n, nl);
-        page.addView(note("Для кожного місця графік і нагадування показуються окремо; нове сповіщення того самого виду замінює попереднє. Поки є віджет або сповіщення, графік перевіряється приблизно раз на 15 хвилин."));
+        page.addView(note("Для кожного місця графік і нагадування показуються окремо; нове сповіщення того самого виду замінює попереднє. Поки є віджет або сповіщення, графік перевіряється приблизно кожні 10 хвилин через Wi-Fi і кожні 15 через мобільний інтернет."));
     }
 
     private void lookSection() {
@@ -370,12 +379,16 @@ public class SettingsActivity extends Base {
         r.setBaselineAligned(false);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-        long now = Sync.now();
-        java.time.LocalDate base = Logic.today(now);
-        Logic.Data data = Store.data(this, p.region);
         BulbView bulb = new BulbView(this, pal);
         bulb.still();
-        bulb.set(Logic.now(Logic.timeline(data, p.group, base), base, now, data != null && data.none).state);
+        Runnable light = () -> {
+            long now = Sync.now();
+            java.time.LocalDate base = Logic.today(now);
+            Logic.Data data = Store.data(this, p.region);
+            bulb.set(Logic.now(Logic.timeline(data, p.group, base), base, now, data != null && data.none).state);
+        };
+        light.run();
+        bulbs.add(light);
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30));
         bl.rightMargin = Ui.dp(this, 11);
         r.addView(bulb, bl);
@@ -438,9 +451,9 @@ public class SettingsActivity extends Base {
         b.setText(Logic.alertsShort(a));
         b.setMinHeight(Ui.dp(this, 48));
         b.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        b.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 13), 0);
         int inset = Ui.dp(this, 6);
         b.setBackground(new android.graphics.drawable.InsetDrawable(Ui.round(pal.raised, Ui.px(this, 18)), 0, inset, 0, inset));
+        b.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 13), 0);  // after the background, which brings its own
         android.graphics.drawable.Drawable icon = getDrawable(a.any() ? R.drawable.ic_bell : R.drawable.ic_bell_off);
         if (icon != null) {
             icon = icon.mutate(); icon.setTint(ink); icon.setBounds(0, 0, Ui.dp(this, 16), Ui.dp(this, 16));

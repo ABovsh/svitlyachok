@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Matrix;
 import android.graphics.drawable.Drawable;
 import android.view.View;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -69,12 +68,7 @@ final class DayHeader extends ViewGroup {
         title.setContentDescription(title.getText() + ". Показати інтервали");
         title.setOnClickListener(click);
         title.setFocusable(true);
-        title.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(view, info);
-                info.setClassName(android.widget.Button.class.getName());
-            }
-        });
+        Ui.button(title);
     }
 
     void restoreKeyboardFocus() {

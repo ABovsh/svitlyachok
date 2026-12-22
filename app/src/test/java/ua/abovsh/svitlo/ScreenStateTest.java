@@ -1,0 +1,439 @@
+package ua.abovsh.svitlo;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobScheduler;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Uri;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.TextView;
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import org.json.JSONObject;
+import org.junit.Before;
+import org.junit.Test;
+import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowNetworkCapabilities;
+import org.robolectric.util.ReflectionHelpers;
+
+/** Screens and widgets left open while the hour, the day, the schedule or the settings change; what was chosen survives. */
+@Config(sdk = 35, instrumentedPackages = "ua.abovsh.svitlo")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class ScreenStateTest extends AndroidRegressionFixture {
+    private static final String HOME = "p1";
+    private static final String WORK = "p2";
+    private static final String SECOND_QUEUE = "GPV1.2";
+    private static final int WIDGET = 101;
+    private Logic.Place home;
+
+    @Before
+    @Override
+    public void fixClock() {
+        context = RuntimeEnvironment.getApplication();
+        clock(0, 0);
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        ConnectivityManager network = context.getSystemService(ConnectivityManager.class);
+        shadowOf(network).setNetworkCapabilities(network.getActiveNetwork(), ShadowNetworkCapabilities.newInstance());
+        assertFalse(Store.online(context));
+        home = place(HOME, "Дім");
+        Prefs.savePlaces(context, List.of(home));
+        Prefs.setCurrent(context, HOME);
+        Sync.forgetWidgets();
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("upd_checked", at(12, 0)).commit();
+    }
+
+    private static long at(int hour, int minute) {
+        return DAY.atTime(hour, minute).atZone(Logic.KYIV).toEpochSecond();
+    }
+
+    private static void clock(int hour, int minute) {
+        clock(at(hour, minute));
+    }
+
+    private static void clock(long time) {
+        SystemClock.setCurrentTimeMillis(time * 1000);
+        assertEquals(time, Sync.now());
+    }
+
+    private static String cut(int from, int to) {
+        return "1".repeat(from) + "0".repeat(to - from) + "1".repeat(48 - to);
+    }
+
+    private void publish(String today, String tomorrow) throws Exception {
+        JSONObject days = new JSONObject().put(DAY.toString(), new JSONObject().put("1.1", today).put("1.2", ALL_LIGHT));
+        if (tomorrow != null) days.put(DAY.plusDays(1).toString(), new JSONObject().put("1.1", tomorrow).put("1.2", ALL_LIGHT));
+        keep(REGION, new JSONObject().put("region", REGION).put("updated", Long.toString(Sync.now())).put("days", days));
+    }
+
+    private void keep(String region, JSONObject file) {
+        context.getSharedPreferences(FEED, Context.MODE_PRIVATE).edit().putString("json_" + region, file.toString()).commit();
+        context.getSharedPreferences("feed_state", Context.MODE_PRIVATE).edit().putLong("checked_" + region, Sync.now()).commit();
+    }
+
+    private static <V extends View> V find(View v, Class<V> type, Predicate<V> wanted) {
+        if (type.isInstance(v) && wanted.test(type.cast(v))) return type.cast(v);
+        if (v instanceof ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) {
+            V match = find(g.getChildAt(i), type, wanted);
+            if (match != null) return match;
+        }
+        return null;
+    }
+
+    private static TextView words(View root, String part) {
+        return find(root, TextView.class, t -> t.getText().toString().contains(part));
+    }
+
+    private static View root(Activity a) {
+        return a.findViewById(android.R.id.content);
+    }
+
+    private static View sheet() {
+        return ShadowDialog.getLatestDialog().findViewById(android.R.id.content);
+    }
+
+    private static void settle(Activity a) throws Exception {
+        for (int i = 0; i < 500 && (boolean) ReflectionHelpers.getField(a, "loading"); i++) {
+            java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);  // the request runs on its own thread
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertFalse(ReflectionHelpers.<Boolean>getField(a, "loading"));
+    }
+
+    private Intent editor() {
+        return new Intent(context, SetupActivity.class).putExtra("id", HOME);
+    }
+
+    // ---- what is open follows the clock and the settings ---------------------------------
+
+    @Test
+    public void theBulbOfAPlaceInSettingsFollowsTheClock() throws Exception {
+        clock(10, 0);
+        publish(cut(21, 23), null);
+        try (var host = Robolectric.buildActivity(SettingsActivity.class).setup()) {
+            BulbView bulb = find(root(host.get()), BulbView.class, b -> true);
+            assertEquals(Logic.ON, (int) ReflectionHelpers.getField(bulb, "state"));
+            host.pause().stop();
+            clock(10, 31);
+            host.restart().start().resume();
+            bulb = find(root(host.get()), BulbView.class, b -> true);
+            assertEquals(Logic.OFF, (int) ReflectionHelpers.getField(bulb, "state"));
+        }
+    }
+
+    @Test
+    public void thePreviewOfAQueueMovesToTheNewDay() throws Exception {
+        clock(23, 58);
+        publish(cut(24, 26), ALL_LIGHT);
+        try (var host = Robolectric.buildActivity(SetupActivity.class, editor()).setup()) {
+            settle(host.get());
+            assertTrue(find(root(host.get()), DayHeader.class, h -> true).getContentDescription().toString().contains("12:00"));
+            host.pause().stop();
+            clock(at(23, 59) + 120);
+            host.restart().start().resume();
+            assertEquals("Сьогодні: без вимкнень", find(root(host.get()), DayHeader.class, h -> true).getContentDescription().toString());
+        }
+    }
+
+    @Test
+    public void anOpenDayFollowsTheEveningBeforeIt() throws Exception {
+        clock(21, 0);
+        publish(ALL_LIGHT, "33" + "1".repeat(46));
+        try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
+            Function<LocalDate, String> source = d -> Logic.day(Store.data(context, REGION), QUEUE, d);
+            Runnable follow = DayIntervals.show(host.get(), home, DAY.plusDays(1), source, () -> { });
+            assertNotNull(words(sheet(), "Можливе вимкнення"));
+            clock(21, 1);
+            publish(cut(46, 48), "33" + "1".repeat(46));
+            follow.run();
+            assertNotNull(words(sheet(), "Можливе увімкнення"));
+            ShadowDialog.getLatestDialog().dismiss();
+        }
+    }
+
+    @Test
+    public void theMainScreenSaysAtOnceThatNotificationsWillNotCome() throws Exception {
+        clock(10, 0);
+        publish(ALL_LIGHT, null);
+        Prefs.setAlerts(context, HOME, Logic.newPlaceAlerts());
+        context.getSystemService(NotificationManager.class)
+                .createNotificationChannel(new NotificationChannel(Sync.CH_QUIET, "Quiet", NotificationManager.IMPORTANCE_NONE));
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            assertNull(words(root(host.get()), "Сповіщення не прийдуть"));
+            host.pause();
+            clock(10, 1);
+            Prefs.setFlag(context, "quiet", true);
+            host.resume();
+            assertNotNull(words(root(host.get()), "Сповіщення не прийдуть"));
+        }
+    }
+
+    @Test
+    public void theNextReminderOnTheButtonMovesOn() throws Exception {
+        clock(10, 14);
+        publish(cut(21, 23), null);
+        Prefs.setAlerts(context, HOME, Logic.newPlaceAlerts());
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            clock(10, 15);
+            host.get().onTick();
+            assertNotNull(words(root(host.get()), "наступне о 10:15"));
+            Sync.fireDue(context);
+            Sync.apply(context);
+            clock(10, 16);
+            host.get().onTick();
+            assertNotNull(words(root(host.get()), "наступне о 11:15"));
+        }
+    }
+
+    // ---- what was chosen survives the app being closed by the phone -----------------------
+
+    @Test
+    public void anUnsavedPlaceSurvivesRecreation() throws Exception {
+        clock(10, 0);
+        publish(ALL_LIGHT, null);
+        try (var host = Robolectric.buildActivity(SetupActivity.class, editor()).setup()) {
+            words(root(host.get()), "1.2").performClick();
+            find(root(host.get()), EditText.class, e -> true).setText("Майстерня");
+            host.recreate();
+            assertEquals("Майстерня", find(root(host.get()), EditText.class, e -> true).getText().toString());
+            assertNotNull(words(root(host.get()), "Майстерня"));
+            words(root(host.get()), "Зберегти").performClick();
+            // the history of the old queue still goes only after a confirmation
+            assertEquals(QUEUE, Prefs.place(context, HOME).group);
+            PanelsAndWordsTest.press(ShadowDialog.getLatestDialog(), "Змінити");
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(SECOND_QUEUE, Prefs.place(context, HOME).group);
+            assertEquals("Майстерня", Prefs.place(context, HOME).name);
+        }
+    }
+
+    @Test
+    public void theChosenRegionOfANewPlaceSurvivesRecreation() throws Exception {
+        clock(10, 0);
+        try (var host = Robolectric.buildActivity(SetupActivity.class).setup()) {
+            View lviv = find(root(host.get()), TextView.class, t -> "Львівська область".contentEquals(t.getContentDescription() == null ? "" : t.getContentDescription()));
+            lviv.performClick();
+            words(root(host.get()), "3.1").performClick();
+            host.recreate();
+            assertEquals("lviv", ReflectionHelpers.getField(host.get(), "region"));
+            assertEquals("GPV3.1", ReflectionHelpers.getField(host.get(), "group"));
+        }
+    }
+
+    @Test
+    public void theComparedPlaceAndPeriodOfStatisticsSurviveRecreation() {
+        clock(10, 0);
+        Logic.Place work = place(WORK, "Майстерня");
+        work.group = SECOND_QUEUE;
+        Prefs.savePlaces(context, List.of(home, work));
+        Map<LocalDate, String> light = new HashMap<>();
+        Map<LocalDate, String> dark = new HashMap<>();
+        for (int i = 0; i <= 28; i++) {
+            light.put(DAY.minusDays(i), ALL_LIGHT);
+            dark.put(DAY.minusDays(i), cut(36, 48));
+        }
+        Prefs.saveHistory(context, HOME, light);
+        Prefs.saveHistory(context, WORK, dark);
+        try (var host = Robolectric.buildActivity(StatsActivity.class).setup()) {
+            spoken(root(host.get()), "Майстерня").performClick();
+            spoken(root(host.get()), "Графік за 4 тижні").performClick();
+            String before = find(root(host.get()), StatsChart.class, c -> true).getContentDescription().toString();
+            assertTrue(before, before.contains("18 год"));
+            host.recreate();
+            assertEquals(before, find(root(host.get()), StatsChart.class, c -> true).getContentDescription().toString());
+        }
+    }
+
+    private static View spoken(View root, String start) {
+        return find(root, View.class, v -> v.getContentDescription() != null && v.getContentDescription().toString().startsWith(start));
+    }
+
+    @Test
+    public void aPlaceAddedBeforeMidnightKeepsItsFirstDay() throws Exception {
+        clock(23, 58);
+        publish(cut(24, 26), null);
+        Prefs.savePlaces(context, List.of());
+        try (var host = Robolectric.buildActivity(SetupActivity.class).setup()) {
+            find(root(host.get()), TextView.class, t -> "Івано-Франківська область".contentEquals(t.getContentDescription() == null ? "" : t.getContentDescription())).performClick();
+            words(root(host.get()), "1.1").performClick();
+            words(root(host.get()), "Почати").performClick();
+        }
+        Logic.Place added = Prefs.places(context).get(0);
+        assertEquals(cut(24, 26), Prefs.history(context, added.id).get(DAY));
+    }
+
+    // ---- widgets ------------------------------------------------------------------------
+
+    private void widget(String place) {
+        AppWidgetProviderInfo info = new AppWidgetProviderInfo();
+        info.provider = new ComponentName(context, LightWidget.class);
+        shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(WIDGET, info);
+        Prefs.setWidgetChoice(context, WIDGET, place);
+    }
+
+    @Test
+    public void theLineOfTheSmallWidgetMovesWithEveryCheck() throws Exception {
+        clock(10, 0);
+        publish(cut(20, 24), null);
+        String start = widgetKey(180, 70);
+        clock(10, 10);
+        assertEquals("nothing to redraw between the checks", start, widgetKey(180, 70));
+        clock(10, 15);
+        String later = widgetKey(180, 70);
+        assertNotEquals(start, later);
+        clock(11, 15);
+        assertNotEquals(later, widgetKey(180, 70));
+    }
+
+    @Test
+    public void aWidgetWithoutALineIsNotRedrawnForTheTimeAlone() throws Exception {
+        clock(10, 1);
+        publish(ALL_LIGHT, ALL_LIGHT);
+        assertEquals(-1f, Logic.progress(WidgetArt.model(context, Sync.now(), HOME).now, Sync.now()), 0f);
+        String start = widgetKey(180, 70);
+        clock(10, 46);
+        assertEquals(start, widgetKey(180, 70));
+    }
+
+    private String widgetKey(int width, int height) {
+        return WidgetArt.key(context, WidgetArt.model(context, Sync.now(), HOME), Sync.now(), width, height);
+    }
+
+    @Test
+    public void theSignOnTheWidgetOpensTheNoticeOfTheNewRegion() throws Exception {
+        clock(10, 0);
+        Logic.Place work = place(WORK, "Майстерня");
+        work.region = "kyiv_region";
+        home.region = "kyiv_region";
+        Prefs.savePlaces(context, List.of(home, work));
+        emergency("kyiv_region");
+        widget(HOME);
+        Sync.apply(context);
+        assertEquals("kyiv_region", noticeOfWidget());
+        home.region = "dnipro";
+        emergency("dnipro");
+        Prefs.putPlace(context, home);
+        Sync.apply(context);
+        assertEquals("dnipro", noticeOfWidget());
+    }
+
+    private void emergency(String region) throws Exception {
+        JSONObject hours = new JSONObject();
+        for (int h = 1; h <= 24; h++) hours.put(Integer.toString(h), "yes");
+        keep(region, new JSONObject().put("lastUpdated", Sync.now())
+                .put("attention", new JSONObject().put("text", "Діють екстрені відключення."))
+                .put("fact", new JSONObject().put("data", new JSONObject().put(Long.toString(at(0, 0)), new JSONObject().put(QUEUE, hours)))));
+    }
+
+    private String noticeOfWidget() {
+        PendingIntent touch = PendingIntent.getActivity(context, 20_000 + WIDGET,
+                new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_NO_CREATE);
+        return shadowOf(touch).getSavedIntent().getStringExtra(MainActivity.EXTRA_NOTICE);
+    }
+
+    @Test
+    public void theWidgetOfARemovedPlaceAsksForNoChecks() throws Exception {
+        clock(10, 0);
+        Prefs.savePlaces(context, List.of(home, place(WORK, "Майстерня")));
+        Logic.Alerts none = new Logic.Alerts();
+        none.off = false;
+        none.on = false;
+        Prefs.setAlerts(context, HOME, none);
+        publish(ALL_LIGHT, null);
+        widget(WORK);
+        Prefs.removePlace(context, WORK);
+        Sync.apply(context);
+        assertEquals(6 * 3600_000L, context.getSystemService(JobScheduler.class).getPendingJob(Sync.JOB_PERIODIC).getIntervalMillis());
+        assertEquals(at(16, 0) * 1000, shadowOf(context.getSystemService(AlarmManager.class)).peekNextScheduledAlarm().triggerAtTime);
+        // a widget of a place that is still there brings the usual checks back
+        Prefs.setWidgetChoice(context, WIDGET, HOME);
+        Sync.apply(context);
+        assertEquals(15 * 60_000L, context.getSystemService(JobScheduler.class).getPendingJob(Sync.JOB_PERIODIC).getIntervalMillis());
+    }
+
+    @Test
+    public void theWidgetSaysThatThePossibleOutageIsTomorrow() throws Exception {
+        clock(20, 0);
+        publish(ALL_LIGHT, "1".repeat(44) + "33" + "11");
+        String spoken = WidgetArt.describe(WidgetArt.model(context, Sync.now(), HOME));
+        assertTrue(spoken, spoken.contains("до 22:00 завтра"));
+        assertTrue(spoken, spoken.contains("Завтра можливе вимкнення 22:00–23:00"));
+    }
+
+    // ---- sharing ------------------------------------------------------------------------
+
+    private Uri shared(Activity host, Logic.Place place) {
+        Share.send(host, place, DAY);
+        Intent send = shadowOf(host).getNextStartedActivity().getParcelableExtra(Intent.EXTRA_INTENT);
+        return send.getParcelableExtra(Intent.EXTRA_STREAM);
+    }
+
+    private static byte[] read(ShareProvider provider, Uri uri) throws Exception {
+        try (var in = new ParcelFileDescriptor.AutoCloseInputStream(provider.openFile(uri, "r"))) {
+            return in.readAllBytes();
+        }
+    }
+
+    @Test
+    public void everySharedPictureKeepsItsOwnAddress() throws Exception {
+        clock(10, 0);
+        publish(cut(24, 26), null);
+        Logic.Place work = place(WORK, "Майстерня");
+        work.group = SECOND_QUEUE;
+        Prefs.savePlaces(context, List.of(home, work));
+        Activity host = Robolectric.buildActivity(Activity.class).setup().get();
+        ShareProvider provider = Robolectric.buildContentProvider(ShareProvider.class).create().get();
+        Uri first = shared(host, home);
+        byte[] picture = read(provider, first);
+        Uri second = shared(host, work);
+        assertNotEquals(first, second);
+        assertArrayEquals(picture, read(provider, first));
+        assertEquals("image/png", provider.getType(first));
+        for (String other : List.of("schedule.part", "..%2Fsecret.png", "0".repeat(32) + ".png")) {
+            Uri wrong = Uri.parse("content://" + ShareProvider.AUTHORITY + "/" + other);
+            assertNull(provider.getType(wrong));
+            assertNull(provider.query(wrong, null, null, null, null));
+            org.junit.Assert.assertThrows(FileNotFoundException.class, () -> provider.openFile(wrong, "r"));
+        }
+        // a picture of the day before is not kept for ever
+        File dir = new File(context.getCacheDir(), "share");
+        for (File f : dir.listFiles()) assertTrue(f.setLastModified((at(10, 0) - 2 * 86_400) * 1000));
+        Uri third = shared(host, home);
+        assertEquals(1, dir.listFiles().length);
+        assertArrayEquals(picture, read(provider, third));
+    }
+}

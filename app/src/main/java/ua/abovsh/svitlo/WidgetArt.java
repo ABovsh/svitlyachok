@@ -99,7 +99,7 @@ final class WidgetArt {
         if (m == null) return b.append("|empty").toString();
         if (m.gone) return b.append("|gone").toString();
         Logic.Now n = m.now;
-        b.append('|').append(m.stale).append('|').append(m.many).append('|').append(label(m)).append('|').append(m.place.group).append('|').append(n.state).append('|')
+        b.append('|').append(m.stale).append('|').append(m.many).append('|').append(m.place.id).append('|').append(m.place.region).append('|').append(label(m)).append('|').append(m.place.group).append('|').append(n.state).append('|')
                 .append(n.title).append('|').append(n.big).append('|').append(n.then).append('|').append(n.soon).append('|').append(m.lit).append('|').append(m.lastDay).append('|').append(m.ahead).append('|').append(m.notice)
                 .append('|').append(m.waiting).append('|').append(m.checked > 0 ? Logic.hm(m.checked) : "");
         b.append('|').append(n.hint).append('|').append(Logic.dayPercent(dayOf(m.tl, 0), m.base)).append('|').append(n.next).append('|').append(n.change)
@@ -107,7 +107,12 @@ final class WidgetArt {
         if (Logic.widgetForm(wDp, hDp) != Logic.W_ROW) {  // the bar moves every half hour
             b.append('|').append(m.tl).append('|').append(Logic.index(m.base, now)).append('|').append(n.since);
         }
-        return b.append('|').append(describe(m)).toString();
+        return b.append(line(n, now)).append('|').append(describe(m)).toString();
+    }
+
+    /** The line of the interval going on moves with the checks, never by a wake of its own. */
+    private static String line(Logic.Now n, long now) {
+        return Logic.progress(n, now) >= 0 ? "|" + now / Logic.POLL_S : "";
     }
 
     static String describe(Model m) {
@@ -123,11 +128,15 @@ final class WidgetArt {
         if (m.stale) text.append("Дані можуть бути застарілі. ");
         text.append(label(m)).append(", зараз за графіком: ").append(n.title);
         if (!n.since.isEmpty()) text.append(", ").append(n.since);
-        if (!n.big.isEmpty() && !n.big.equals(Logic.NO_OUTAGES)) text.append(", ").append(n.big);
+        if (!n.big.isEmpty() && !n.big.equals(Logic.NO_OUTAGES)) text.append(", ").append(n.big).append(n.tomorrow ? " завтра" : "");
         if (!n.then.isEmpty()) text.append(", ").append(n.then);
         if (n.currentGap || n.knownUntil > 0 || n.big.equals(Logic.NO_OUTAGES)) text.append(". ").append(n.hint);
+        return text.append(". ").append(describeTomorrow(m)).toString();
+    }
+
+    private static String describeTomorrow(Model m) {
         LocalDate tomorrow = m.base == null ? null : m.base.plusDays(1);
-        return text.append(". ").append(Logic.describeWidgetTomorrow(dayOf(m.tl, 48), tomorrow, dayOf(m.tl, 0))).toString();
+        return Logic.describeWidgetTomorrow(dayOf(m.tl, 48), tomorrow, dayOf(m.tl, 0));
     }
 
     /** No schedule of today: the firefly in a warm glow says so, calmly, with what there is instead. */
@@ -551,8 +560,10 @@ final class WidgetArt {
         boolean split = Logic.widgetSplitTomorrow(Math.round(f.h / s), dayOf(m.tl, 48), hourSlot);
         boolean oneRow = Logic.widgetOneRow(Math.round(f.h / s), split);  // two rows would not read: now's half
         float[] layout = Logic.widgetGridLayout(Math.round(f.h / s), split, oneRow);
-        header(c, b, m, new float[] {pad, pad, width - signRoom(m, s), 13 * s * fontScale(c)});
-        new Panes(c, b, m, future(m), new float[] {pad, layout[0] * s, (width - 8 * s) / 2, layout[1] * s, s}).at(now).draw();
+        float name = header(c, b, m, new float[] {pad, pad, width - signRoom(m, s), 13 * s * fontScale(c)});
+        // a name in a larger font reaches lower: the state gives up a little height rather than touch it
+        float lower = Math.min(Math.max(0, name - 13 * s) * 1.8f, layout[1] * s * .12f);
+        new Panes(c, b, m, future(m), new float[] {pad, layout[0] * s + lower, (width - 8 * s) / 2, layout[1] * s - lower, s}).at(now).draw();
         float first = (layout[0] + layout[1]) * s;
         int half = split || (oneRow && hourSlot >= 24) ? 12 : 0;
         dayGrid(c, b, new GridDay(dayOf(m.tl, 0), m.base, false, split || oneRow, (float) hourSlot, half),
@@ -620,11 +631,12 @@ final class WidgetArt {
         return day.replace("2", "").isEmpty() ? null : day;
     }
 
-    /** The place and queue; the daily summary appears only beside its day. */
-    private static void header(Context c, Brush b, Model m, float[] box) {
+    /** The place and queue; the daily summary appears only beside its day. Returns the size of the text. */
+    private static float header(Context c, Brush b, Model m, float[] box) {
         String title = Logic.withQueue(m.place, widgetName(m));
         Paint name = fit(text(Ui.heavy(c), box[3], b.pal.text, Paint.Align.LEFT), title, box[2]);
         b.cv.drawText(title, box[0], box[1] - name.ascent(), name);
+        return name.getTextSize();
     }
 
     /** The largest size at which `words` fit `width`. */

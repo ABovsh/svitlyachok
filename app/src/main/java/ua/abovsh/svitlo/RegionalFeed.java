@@ -37,8 +37,6 @@ final class RegionalFeed {
             // our collector: "updated" is the last change, "checked" its last successful look at the site
             data.updated = time(file.getString("updated"));
             data.sourceTime = time(file.getString("checked"));
-            data.sourceOk = false;
-            data.downAfter = CV_DOWN_S;
         } else {
             data.updated = Logic.sourceTime(file.getString("updated"));
             data.sourceTime = data.updated;

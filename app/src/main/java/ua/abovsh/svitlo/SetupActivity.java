@@ -16,10 +16,15 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** A place: its region, its queue, a name. Also the first screen of the app. */
 public class SetupActivity extends Base {
-    private static final String CANCEL = "Скасувати";
+    private static final String STATE_REGION = "region";
+    private static final String STATE_GROUP = "group";
+    private static final String STATE_NAME = "name";
+    private static final String REGIONS_OPEN = "regions_open";
+    private static final String NAME_OPEN = "name_open";
 
     private static final String[] NAMES = {"Дім", "Дача", "Робота", "Батьки"};
     private static final int MAX_NAME = 24;
@@ -32,6 +37,7 @@ public class SetupActivity extends Base {
     private LinearLayout regions;
     private LinearLayout queues;
     private LinearLayout preview;
+    private long previewed;  // the half hour the days under the queues were drawn for
     private boolean loading;
     private boolean loadFailed;
     private Logic.Place editing;
@@ -46,8 +52,6 @@ public class SetupActivity extends Base {
     private TextView nameLabel;
     private TextView nameValue;
 
-    @Override boolean hasClock() { return false; }
-
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -59,13 +63,38 @@ public class SetupActivity extends Base {
             region = edit.region;
             group = edit.group;
         }
+        if (state != null) {  // chosen but not saved yet, before the phone closed the app
+            region = state.getString(STATE_REGION, region);
+            group = state.getString(STATE_GROUP, group);
+        }
         build(edit);
+        if (state != null) {
+            name.setText(state.getString(STATE_NAME, ""));
+            showName();
+            showRegions(state.getBoolean(REGIONS_OPEN, edit == null));
+            if (state.getBoolean(NAME_OPEN)) openName();
+        }
         load();
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString(STATE_REGION, region);
+        state.putString(STATE_GROUP, group);
+        state.putString(STATE_NAME, name.getText().toString());
+        state.putBoolean(REGIONS_OPEN, regions.getVisibility() == View.VISIBLE);
+        state.putBoolean(NAME_OPEN, nameBox.getVisibility() == View.VISIBLE);
+    }
+
+    /** Only the days of the chosen queue change with the clock. */
+    @Override
     void render() {
-        // nothing here changes with the clock
+        if (preview != null && halfHour() != previewed) fillPreview(Store.data(this, region));
+    }
+
+    private static long halfHour() {
+        return Sync.now() / Logic.HALF_HOUR_S;
     }
 
     private void build(Logic.Place edit) {
@@ -143,12 +172,12 @@ public class SetupActivity extends Base {
             del.setGravity(Gravity.CENTER);
             del.setMinHeight(Ui.dp(this, 52));
             del.setOnClickListener(v -> {
-                Ui.dialog(this).setTitle("Видалити «" + edit.name + "»?")
-                        .setMessage("Разом із місцем буде видалено його збережену статистику.")
-                        .setPositiveButton("Видалити",(dialog,which) -> {
-                            Prefs.removePlace(this,edit.id); Sync.forget(getApplicationContext(),edit.id);
+                BottomSheet.ask(this, "Видалити «" + edit.name + "»?",
+                        "Разом із місцем буде видалено його збережену статистику.",
+                        new BottomSheet.Choice("Видалити", () -> {
+                            Prefs.removePlace(this, edit.id); Sync.forget(getApplicationContext(), edit.id);
                             Sync.apply(getApplicationContext()); finish();
-                        }).setNegativeButton(CANCEL,null).show();
+                        }), BottomSheet.CANCEL);
             });
             LinearLayout.LayoutParams dl = fill();
             dl.topMargin = Ui.dp(this, 8);
@@ -329,27 +358,21 @@ public class SetupActivity extends Base {
         pill.addView(owner, fill());
         for (int k = 0; k < pill.getChildCount(); k++) pill.getChildAt(k).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         pill.setContentDescription(Logic.duplicateMessage(twin) + " Відкрити");
-        pill.setOnClickListener(v -> Ui.dialog(this).setTitle("Таке місце вже додано")
-                .setMessage(Logic.duplicateMessage(twin))
-                .setPositiveButton("Відкрити «" + twin.name + "»", (dialog, which) -> {
+        pill.setOnClickListener(v -> BottomSheet.ask(this, "Таке місце вже додано", Logic.duplicateMessage(twin),
+                new BottomSheet.Choice("Відкрити «" + twin.name + "»", () -> {
                     startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_PLACE, twin.id)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
                     finish();
-                }).setNegativeButton(CANCEL, null).show());
+                }), BottomSheet.CANCEL));
         return pill;
     }
 
     private void fillPreview(Logic.Data d) {
         preview.removeAllViews();
+        previewed = halfHour();
         Logic.Region r = Logic.region(region);
         if (!group.isEmpty() && d != null) {
-            // the queue's own days, as the main screen shows them: what this choice means at a glance
-            long now = Sync.now();
-            LocalDate base = Logic.today(now);
-            int cur = Logic.index(base, now);
-            previewDay("Сьогодні", Logic.day(d, group, base), base, cur + (Logic.z(now).getMinute() % 30) / 30f);
-            LocalDate tomorrow = base.plusDays(1);
-            previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, -1);
+            previewDays(d);
         } else if (loading) {
             TextView t = Ui.text(this, 14, Ui.body(this), pal.muted);
             t.setText("Завантажую список черг…");
@@ -376,6 +399,19 @@ public class SetupActivity extends Base {
         preview.addView(help, fill());
     }
 
+    /** The queue's own days, as the main screen shows them: what this choice means at a glance. */
+    private void previewDays(Logic.Data d) {
+        long now = Sync.now();
+        LocalDate base = Logic.today(now);
+        int cur = Logic.index(base, now);
+        String today = Logic.day(d, group, base);
+        String yesterday = Logic.day(d, group, base.minusDays(1));
+        previewDay("Сьогодні", today, base, yesterday == null ? Map.of() : Map.of(base.minusDays(1), yesterday), cur + (Logic.z(now).getMinute() % 30) / 30f);
+        LocalDate tomorrow = base.plusDays(1);
+        Map<LocalDate, String> before = today == null ? Map.of() : Map.of(base, today);
+        previewDay("Завтра, " + Logic.shortDate(tomorrow), Logic.day(d, group, tomorrow), tomorrow, before, -1);
+    }
+
     /** The list above is only the usual one: the region's own did not arrive. */
     private View loadError() {
         TextView t = Ui.text(this, 14, Ui.bold(this), pal.offText);
@@ -388,11 +424,11 @@ public class SetupActivity extends Base {
     }
 
     /** One day of the chosen queue: its title and light, and the bar; a day not published says so. */
-    private void previewDay(String title, String slots, LocalDate date, float nowRel) {
+    private void previewDay(String title, String slots, LocalDate date, Map<LocalDate, String> before, float nowRel) {
         String none = nowRel < 0 ? "графік ще не опубліковано" : "графіка немає";
         DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
                 : java.util.Collections.singletonList(none), slots != null ? pal.onText : pal.muted, null);
-        head.setContentDescription(Logic.describe(title, slots));
+        head.setContentDescription(Logic.describe(title, slots, date, before));
         LinearLayout.LayoutParams hl = fill();
         hl.topMargin = Ui.dp(this, 10);
         preview.addView(head, hl);
@@ -458,8 +494,8 @@ public class SetupActivity extends Base {
         candidate.group = group;
         Logic.Place twin = Logic.duplicateOf(places, candidate, editId == null ? null : Prefs.place(this, editId));
         if (twin != null) {
-            Ui.dialog(this).setTitle("Таке місце вже додано")
-                    .setMessage(Logic.duplicateMessage(twin)).setPositiveButton("Зрозуміло", null).show();
+            BottomSheet.ask(this, "Таке місце вже додано", Logic.duplicateMessage(twin),
+                    new BottomSheet.Choice("Зрозуміло", () -> { }), null);
             return;
         }
         if (editId == null && places.size() >= Prefs.MAX_PLACES) {
@@ -473,10 +509,9 @@ public class SetupActivity extends Base {
         p.group = group;
         Logic.Place before = editId == null ? null : Prefs.place(this, editId);
         if (before != null && !Logic.sameQueue(before,p) && !confirmedQueueChange) {
-            Ui.dialog(this).setTitle("Змінити чергу?")
-                    .setMessage("Збережену статистику цього місця буде видалено: вона стосується попередньої черги.")
-                    .setPositiveButton("Змінити",(dialog,which) -> {confirmedQueueChange=true;save();})
-                    .setNegativeButton(CANCEL,null).show();
+            BottomSheet.ask(this, "Змінити чергу?",
+                    "Збережену статистику цього місця буде видалено: вона стосується попередньої черги.",
+                    new BottomSheet.Choice("Змінити", () -> { confirmedQueueChange = true; save(); }), BottomSheet.CANCEL);
             return;
         }
         if (before == null) Prefs.setAlerts(this, p.id, Logic.newPlaceAlerts());
@@ -486,11 +521,19 @@ public class SetupActivity extends Base {
             Prefs.forgetHistory(this, p.id);
             Prefs.forgetNotices(this, p.id);
             Sync.forget(getApplicationContext(), p.id);
-            Sync.rememberDays(getApplicationContext(), Sync.now());
         }
+        Sync.rememberDays(getApplicationContext(), Sync.now());
         Sync.schedulePeriodic(this);
         Sync.apply(getApplicationContext());
+        askForNewQueue(p);
         leave(first, p);
+    }
+
+    /** The operator of this region answers queue by queue, and the last check did not ask for this one. */
+    private void askForNewQueue(Logic.Place p) {
+        if (!RegionalFeed.IF.equals(region) || Store.knows(this, p)) return;
+        Store.expire(this, region);
+        Sync.fetchSoon(getApplicationContext());
     }
 
     private void leave(boolean first, Logic.Place p) {

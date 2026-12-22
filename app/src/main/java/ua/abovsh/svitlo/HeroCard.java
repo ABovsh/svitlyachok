@@ -52,6 +52,7 @@ final class HeroCard extends ViewGroup {
     private final int[] narrowGaps = new int[8];
     private final String currentEnd;
     private boolean currentMoved;
+    private int air;  // more room above the name, on a screen that has it to spare
     private Logic.Now last;
     private final String note;  // under the right clock when no countdown stands there
 
@@ -91,6 +92,13 @@ final class HeroCard extends ViewGroup {
         wideRows = new TextView[][] {{label}, {currentTitle, futureTitle}, {currentClock, currentSide, futureClock, futureSide}, {elapsed, remaining}};
         narrowRows = new TextView[][] {{label}, {currentTitle}, {currentClock, currentSide}, {elapsed}, {futureTitle}, {futureClock, futureSide}, {remaining}};
         update(now);
+    }
+
+    /** Room above the name beyond the compact card; the page gives it only from height left free. */
+    boolean air(int pixels) {
+        if (air == pixels) return false;
+        air = pixels;
+        return true;
     }
 
     /** A clock in the display face, a word in bold. */
@@ -239,6 +247,7 @@ final class HeroCard extends ViewGroup {
         }
         if (!horizontal) before[4] = Ui.dp(getContext(), 8);  // the second panel of a narrow card stands apart
         clear(rows, caps, gaps);
+        gaps[0] += air;
         for (int i = 0; i < rows.length; i++) if (caps[i] == 0) before[i] = -gaps[i];
     }
 
@@ -318,10 +327,25 @@ final class HeroCard extends ViewGroup {
         Paint titlePaint = measuring; titlePaint.set(currentTitle.getPaint()); titlePaint.setTextSize(titleMax);
         String title = Logic.fittedState(initial.title, titlePaint.measureText(initial.title), (float) titleRoom);
         if (!android.text.TextUtils.equals(currentTitle.getText(), title)) currentTitle.setText(title);
-        float titleSize = fitPair(currentTitle, futureTitle, titleMax, Ui.compactSp(c, 14, 1), titleRoom, rightRoom);
+        float titleMin = Ui.compactSp(c, 14, 1);
+        if (wordSize(currentTitle, titleMin, titleRoom) < titleMin) {  // wrapped, a word would break inside
+            title = Logic.shortState(title);
+            if (!android.text.TextUtils.equals(currentTitle.getText(), title)) currentTitle.setText(title);
+        }
+        titleMin = Math.min(wordSize(currentTitle, titleMin, titleRoom), wordSize(futureTitle, titleMin, rightRoom));
+        float titleSize = fitPair(currentTitle, futureTitle, titleMax, titleMin, titleRoom, rightRoom);
         size(currentTitle, titleSize); size(futureTitle, titleSize);
         float detail = fitPair(elapsed, remaining, Ui.sp(c, 13.5f), Ui.compactSp(c, 12.5f, 1), leftRoom, rightRoom);
         size(elapsed, detail); size(remaining, detail);
+    }
+
+    /** This size, or the smaller one at which the longest word of the text fits the room whole. */
+    private float wordSize(TextView t, float pixels, int room) {
+        Paint p = measuring; p.set(t.getPaint()); p.setTextSize(pixels);
+        float widest = 0;
+        for (String word : t.getText().toString().split("\\s")) widest = Math.max(widest, p.measureText(word));
+        float inside = room - 2f;  // the view is a pixel wider than its words
+        return widest <= inside ? pixels : pixels * inside / widest;
     }
 
     /** Side by side, each state stands in the middle of its half; stacked, everything starts at the left. */

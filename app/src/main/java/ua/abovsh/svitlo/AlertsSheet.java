@@ -43,36 +43,26 @@ final class AlertsSheet {
     }
 
     /**
-     * Why there may be no power although the schedule says there is: the facts first (the schedule now,
+     * Why the lamp may differ from the schedule, by what the schedule says now: the facts first (the schedule now,
      * how fresh it is, emergencies where the source tells them), then the call centre and the site.
      */
     static void help(Base a, Logic.Place place) {
         LinearLayout col = Ui.column(a);
         BottomSheet.grip(a, col);
-        TextView title = Ui.text(a, 17, Ui.display(a), a.pal.text);
-        title.setText("Світла немає, хоча за графіком є");
-        title.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
-        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
-        col.addView(title, Base.fill());
         Logic.Region r = Logic.region(place.region);
         Logic.Data d = Store.data(a, place.region);
         long now = Sync.now();
         java.time.LocalDate base = Logic.today(now);
         Logic.Now state = Logic.nowWithHistory(Logic.timeline(d, place.group, base), base, now,
                 d != null && d.none, Prefs.knownHistory(a, place, d));
-        List<String[]> facts = Logic.helpFacts(state, place, d != null && r != null && r.notices(),
-                d == null ? Logic.NOTICE_NONE : Logic.noticeLevel(d.notice), Store.checkedAt(a, place.region),
-                d == null ? 0 : d.updated, now);
-        LinearLayout card = Ui.column(a);
-        android.graphics.drawable.GradientDrawable bg = Ui.round(a.pal.card, Ui.px(a, 16));
-        bg.setStroke(Ui.dp(a, 1), a.pal.line);
-        card.setBackground(bg);
-        card.setPadding(Ui.dp(a, 12), Ui.dp(a, 4), Ui.dp(a, 12), Ui.dp(a, 4));
-        for (String[] fact : facts) card.addView(fact(a, fact), Base.fill());
-        col.addView(card, a.gapTop(12));
+        BottomSheet.title(a, col, Logic.helpTitle(state.state));
+        int notice = d != null && r != null && r.notices() ? Logic.noticeLevel(d.notice) : Logic.NOTICE_UNTOLD;
+        Sources.Stale stale = Store.stale(a, place.region, now);
+        facts(a, col, Logic.helpFacts(state, place, notice, Store.checkedAt(a, place.region),
+                d == null ? 0 : d.updated, stale == null ? null : Sources.helpFact(stale, d, now), now));
         TextView why = Ui.text(a, 14, Ui.body(a), a.pal.muted);
         why.setLineSpacing(0, 1.1f);
-        why.setText("Графік не вимірює стан мережі: можливі аварія, ремонт або несправність вводу чи автомата.");
+        why.setText(Logic.helpWhy(state.state));
         why.setPadding(Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6), Ui.dp(a, 12));
         col.addView(why, Base.fill());
         if (r != null && r.phone != null) {
@@ -85,23 +75,39 @@ final class AlertsSheet {
         }
         if (r != null && !r.dso.isEmpty()) {
             if (r.phone == null) {
-                col.addView(a.primary(Logic.helpSite(r), v -> open(a, r.dso, Intent.ACTION_VIEW)), Base.fill());
+                col.addView(a.primary(Logic.helpSite(r), v -> site(a, r)), Base.fill());
             } else {
                 TextView site = Ui.text(a, 15, Ui.heavy(a), a.pal.accentText);
                 site.setText(Logic.helpSite(r));
                 site.setGravity(Gravity.CENTER);
                 site.setMinHeight(Ui.dp(a, 48));
-                site.setOnClickListener(v -> open(a, r.dso, Intent.ACTION_VIEW));
+                site.setOnClickListener(v -> site(a, r));
                 col.addView(site, a.gapTop(4));
             }
         }
         TextView note = Ui.text(a, 13, Ui.body(a), a.pal.muted);
         note.setLineSpacing(0, 1.1f);
-        note.setText("Якщо світла немає лише у вас — зверніться до електрика.");
+        note.setText(Logic.helpNote(state));
         note.setGravity(Gravity.CENTER);
         note.setPadding(Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 6), 0);
         col.addView(note, Base.fill());
         BottomSheet.show(a, col, () -> { });
+    }
+
+    /** The facts of a panel, one card of them. */
+    static void facts(Base a, LinearLayout col, List<String[]> facts) {
+        LinearLayout card = Ui.column(a);
+        android.graphics.drawable.GradientDrawable bg = Ui.round(a.pal.card, Ui.px(a, 16));
+        bg.setStroke(Ui.dp(a, 1), a.pal.line);
+        card.setBackground(bg);
+        card.setPadding(Ui.dp(a, 12), Ui.dp(a, 4), Ui.dp(a, 12), Ui.dp(a, 4));
+        for (String[] fact : facts) card.addView(fact(a, fact), Base.fill());
+        col.addView(card, a.gapTop(12));
+    }
+
+    /** The page where the schedule of this region can be looked at. */
+    static void site(Base a, Logic.Region r) {
+        open(a, r.dso, Intent.ACTION_VIEW);
     }
 
     private static void open(Base a, String uri, String action) {
@@ -272,14 +278,14 @@ final class AlertsSheet {
     }
 
     private void confirmAll() {
-        Ui.dialog(a).setTitle("Застосувати до всіх місць?")
-                .setMessage("Сповіщення інших місць стануть такими самими, як у місця «" + place.name + "».")
-                .setPositiveButton("Застосувати", (dialog, which) -> {
+        BottomSheet.ask(a, "Застосувати до всіх місць?",
+                "Сповіщення інших місць стануть такими самими, як у місця «" + place.name + "».",
+                new BottomSheet.Choice("Застосувати", () -> {
                     Logic.Alerts al = Prefs.alerts(a, place.id);
                     for (Logic.Place p : Prefs.places(a)) Prefs.setAlerts(a, p.id, al);
                     Sync.apply(a.getApplicationContext());
                     close();
-                }).setNegativeButton("Скасувати", null).show();
+                }), BottomSheet.CANCEL);
     }
 
     private void save(java.util.function.Consumer<Logic.Alerts> change) {

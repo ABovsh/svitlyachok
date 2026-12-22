@@ -234,6 +234,7 @@ abstract class Base extends Activity {
         b.setMinHeight(Ui.dp(this, 54));
         b.setBackground(Ui.round(pal.accent, Ui.px(this, 100)));
         b.setOnClickListener(l);
+        Ui.button(b);
         return b;
     }
 

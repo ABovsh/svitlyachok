@@ -90,9 +90,11 @@ public class RegionalFeedTest {
         Logic.Data data = Logic.parse(chernivtsi(rows).toString());
         long checked = java.time.OffsetDateTime.parse("2026-11-20T21:00:00+02:00").toEpochSecond();
         assertEquals(java.time.OffsetDateTime.parse("2026-11-20T08:00:00+02:00").toEpochSecond(), data.updated);
-        // the collector refreshes its check time hourly: a quiet day is not a site that is down
-        assertFalse(Logic.siteDown(data, checked + 89 * 60));
-        assertTrue(Logic.siteDown(data, checked + 90 * 60));
+        // the collector refreshes its check time hourly: a quiet day is no silence, three hours without it are
+        Logic.Region cv = Logic.region(RegionalFeed.CV);
+        long late = checked + 3 * 3600;
+        assertNull(Sources.stale(data, cv, late - 1, 0, Sources.Answer.NONE, late - 1));
+        assertEquals(new Sources.Stale(false, checked), Sources.stale(data, cv, late, 0, Sources.Answer.NONE, late));
     }
 
     @Test public void chernivtsiOffersItsTwelveGroupsBeforeTheFileArrives() {

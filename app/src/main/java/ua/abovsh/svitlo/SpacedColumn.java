@@ -16,8 +16,13 @@ import java.util.List;
  * what is left under the header: that is the height this column may fill.
  */
 final class SpacedColumn extends LinearLayout {
-    /** One gap: a margin of a view anywhere inside this column, from its compact size to its full one. */
-    private record Spring(View owner, MarginLayoutParams params, boolean top, int min, int max) {}
+    /** One gap of a view anywhere inside this column, from its compact size to its full one. */
+    private record Spring(View owner, Gap gap, int min, int max) {}
+
+    /** Takes a new size; true when it differs from the one before. */
+    private interface Gap {
+        boolean set(int pixels);
+    }
 
     private final List<Spring> springs = new ArrayList<>();
 
@@ -29,8 +34,21 @@ final class SpacedColumn extends LinearLayout {
     /** The margin above {@code view} (when {@code top}) or under it grows from minDp to maxDp. */
     void spring(View view, boolean top, float minDp, float maxDp) {
         if (!(view.getLayoutParams() instanceof MarginLayoutParams lp)) return;
-        springs.add(new Spring(view, lp, top, Ui.dp(getContext(), minDp), Ui.dp(getContext(), maxDp)));
-        set(springs.get(springs.size() - 1), 0);
+        add(new Spring(view, margin -> {
+            if ((top ? lp.topMargin : lp.bottomMargin) == margin) return false;
+            if (top) lp.topMargin = margin; else lp.bottomMargin = margin;
+            return true;
+        }, Ui.dp(getContext(), minDp), Ui.dp(getContext(), maxDp)));
+    }
+
+    /** The room above the name inside the card of the state grows from nothing to maxDp. */
+    void air(HeroCard card, float maxDp) {
+        add(new Spring(card, card::air, 0, Ui.dp(getContext(), maxDp)));
+    }
+
+    private void add(Spring s) {
+        springs.add(s);
+        set(s, 0);
     }
 
     @Override
@@ -54,10 +72,7 @@ final class SpacedColumn extends LinearLayout {
     }
 
     private void set(Spring s, float share) {
-        int margin = Math.round(s.min + (s.max - s.min) * share);
-        int was = s.top ? s.params.topMargin : s.params.bottomMargin;
-        if (was == margin) return;
-        if (s.top) s.params.topMargin = margin; else s.params.bottomMargin = margin;
+        if (!s.gap.set(Math.round(s.min + (s.max - s.min) * share))) return;
         // a nested margin is read only when its container measures again: mark the way up to here
         for (View v = s.owner; v != null && v != this; v = v.getParent() instanceof ViewGroup g ? g : null) {
             v.forceLayout();

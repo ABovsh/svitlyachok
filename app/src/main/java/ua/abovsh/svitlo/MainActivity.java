@@ -36,9 +36,10 @@ public class MainActivity extends Base {
     /** The version being downloaded now, and how far; the card shows it after a re-render too. */
 
     private static final int HERO_BUTTON = 48;
-    private TextView sub;
+    private FitText sub;
     private String shown = "";
     private View addWidget;
+    private boolean placeRoom;  // the head drawn now offers one more place
     private SpacedColumn body;
     private Runnable openList;  // follows a new schedule while a list of a day is open
     private boolean loading;
@@ -55,6 +56,7 @@ public class MainActivity extends Base {
             finish();
             return;
         }
+        placeRoom = Prefs.places(this).size() < Prefs.MAX_PLACES;
         page.addView(header());
         // the APK an older version downloaded: also when the update came without MY_PACKAGE_REPLACED
         // reaching the app (it was force-stopped), the first opening removes it
@@ -102,8 +104,9 @@ public class MainActivity extends Base {
         }
         // the source answered moments ago (the alarm, the job): the cache is fresh, no network
         // a refresh already running draws when it ends; this screen may have to show another place now
-        if (!loading && Logic.dueOnOpen(Sync.checkedAt(this), Sync.now())) refresh();
+        if (!loading && Logic.dueOnOpen(Sync.checkedAt(this), Sync.now())) refresh(false);
         else onTick();
+        Sync.deliverDue(getApplicationContext());
         offerWidgetOfNewPlace();
         String notice = getIntent().getStringExtra(EXTRA_NOTICE);
         if (notice != null) {
@@ -156,6 +159,49 @@ public class MainActivity extends Base {
     private View header() {
         LinearLayout r = Ui.row(this);
         r.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        ImageView logo = logo();
+        r.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 38)));
+        LinearLayout t = Ui.column(this);
+        t.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
+        FitText name = new FitText(this, 18, 16, 1, Ui.display(this), pal.text).compact(1.05f);
+        name.setText("Світлячок");
+        name.setContentDescription(getString(R.string.app_name));
+        t.addView(name);
+        sub = new FitText(this, 13, 12.5f, 1, Ui.body(this), pal.muted).compact(1.1f);
+        sub.setPadding(0, Ui.dp(this, 3), 0, 0);
+        t.addView(sub);
+        r.addView(t, weight());
+        if (placeRoom) {
+            r.addView(iconButton(R.drawable.ic_plus, "Додати місце", v -> startActivity(new Intent(this, SetupActivity.class))), headButton(8));
+        }
+        addWidget = iconButton(R.drawable.ic_widget, "Додати віджет на головний екран", v -> {
+            List<Logic.Place> places = Prefs.places(this);
+            if (!places.isEmpty()) Widgets.offer(this, current(places));
+        });
+        r.addView(addWidget, headButton(8));
+        r.addView(iconButton(R.drawable.ic_gear, "Налаштування", v -> startActivity(new Intent(this, SettingsActivity.class))), headButton(0));
+        android.graphics.Paint title = new android.graphics.Paint(name.getPaint());
+        title.setTextSize(Ui.compactSp(this, 16, 1.05f));
+        float titleWidth = title.measureText(name.getText().toString());
+        int buttons = placeRoom ? 3 : 2;
+        float titleRoom = Ui.px(this, getResources().getConfiguration().screenWidthDp - 32f - 38 - 20 + 8 - buttons * (HERO_BUTTON + 8f));
+        if (titleWidth <= titleRoom) return r;
+        if (placeRoom && titleWidth <= titleRoom + Ui.px(this, 50)) {
+            // A narrow screen: the third button takes the place of the picture, not a row of its own.
+            logo.setVisibility(View.GONE);
+            t.setPadding(0, 0, Ui.dp(this, 8), 0);
+            return r;
+        }
+        // Give large text the full width instead of trapping it between the icons.
+        r.removeView(t); t.removeView(name); t.removeView(sub);
+        View space = new View(this);
+        r.addView(space, 1, new LinearLayout.LayoutParams(0, 1, 1));
+        LinearLayout header = Ui.column(this);
+        header.addView(r, fill()); header.addView(name, fill()); header.addView(sub, fill());
+        return header;
+    }
+
+    private ImageView logo() {
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_logo);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -166,49 +212,39 @@ public class MainActivity extends Base {
         g.setCornerRadius(Ui.px(this, 12));
         logo.setBackground(g);
         logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        r.addView(logo, new LinearLayout.LayoutParams(Ui.dp(this, 38), Ui.dp(this, 38)));
-        LinearLayout t = Ui.column(this);
-        t.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
-        FitText name = new FitText(this, 18, 16, 1, Ui.display(this), pal.text).compact(1.05f);
-        name.setText("Світлячок");
-        name.setContentDescription(getString(R.string.app_name));
-        t.addView(name);
-        sub = new FitText(this, 13, 12.5f, 2, Ui.body(this), pal.muted).compact(1.1f);
-        sub.setPadding(0, Ui.dp(this, 3), 0, 0);
-        t.addView(sub);
-        r.addView(t, weight());
-        addWidget = iconButton(R.drawable.ic_widget, "Додати віджет на головний екран", v -> {
-            List<Logic.Place> places = Prefs.places(this);
-            if (!places.isEmpty()) Widgets.offer(this, current(places));
-        });
-        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(Ui.dp(this, HERO_BUTTON), Ui.dp(this, HERO_BUTTON));
-        wl.rightMargin = Ui.dp(this, 8);
-        r.addView(addWidget, wl);
-        r.addView(iconButton(R.drawable.ic_gear, "Налаштування", v -> startActivity(new Intent(this, SettingsActivity.class))),
-                new LinearLayout.LayoutParams(Ui.dp(this, HERO_BUTTON), Ui.dp(this, HERO_BUTTON)));
-        android.graphics.Paint title = new android.graphics.Paint(name.getPaint());
-        title.setTextSize(Ui.compactSp(this, 16, 1.05f));
-        float titleRoom = Ui.px(this, getResources().getConfiguration().screenWidthDp - 32f - 38 - 20 - 2 * HERO_BUTTON - 8);
-        if (title.measureText(name.getText().toString()) > titleRoom) {
-            // Give large text the full width instead of trapping it between three icons.
-            r.removeView(t); t.removeView(name); t.removeView(sub);
-            View space = new View(this);
-            r.addView(space, 1, new LinearLayout.LayoutParams(0, 1, 1));
-            LinearLayout header = Ui.column(this);
-            header.addView(r, fill()); header.addView(name, fill()); header.addView(sub, fill());
-            return header;
-        }
-        return r;
+        return logo;
+    }
+
+    private LinearLayout.LayoutParams headButton(int gapDp) {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.dp(this, HERO_BUTTON), Ui.dp(this, HERO_BUTTON));
+        l.rightMargin = Ui.dp(this, gapDp);
+        return l;
+    }
+
+    /** A place added or removed elsewhere changes whether the head offers one more. */
+    private void followPlaceRoom(int count) {
+        boolean room = count < Prefs.MAX_PLACES;
+        if (room == placeRoom) return;
+        placeRoom = room;
+        page.removeViewAt(0);
+        page.addView(header(), 0);
+    }
+
+    private void showDate(LocalDate day) {
+        String full = Ui.date(day);
+        sub.formats(loading ? new String[] {"оновлюю графік…"} : new String[] {full, Ui.shortDate(day)});
+        sub.setContentDescription(loading ? null : full);
     }
 
     // ---- data ------------------------------------------------------------------
 
-    private void refresh() {
+    /** all: pulled by hand, every source is asked; else only those not asked a moment ago. */
+    private void refresh(boolean all) {
         if (loading) return;
         loading = true;
         render();
         new Thread(() -> {
-            List<String> failed = Sync.fetchAndApply(getApplicationContext());
+            List<String> failed = all ? Sync.fetchAndApply(getApplicationContext()) : Sync.refreshOnOpen(getApplicationContext());
             runOnUiThread(() -> {
                 loading = false;
                 if (isFinishing()) return;
@@ -243,7 +279,7 @@ public class MainActivity extends Base {
                 case MotionEvent.ACTION_MOVE:
                     if (pullFrom >= 0 && e.getRawY() - pullFrom > need) {
                         pullFrom = -1;
-                        refresh();
+                        refresh(true);
                     }
                     break;
                 default:
@@ -279,7 +315,7 @@ public class MainActivity extends Base {
             Logic.Now n = Logic.now(Logic.timeline(d, p.group, Logic.today(Sync.now())), Logic.today(Sync.now()), Sync.now(), d != null && d.none);
             b.append('|').append(Logic.highlight(n, Prefs.alerts(this, p.id), Sync.now()));
             b.append('|').append(p.id).append(p.name).append(p.region).append(p.group).append(Store.checkedAt(this, p.region))
-                    .append(System.identityHashCode(d))
+                    .append(System.identityHashCode(d)).append(Store.stale(this, p.region, Sync.now()))
                     .append(Logic.alertsJson(Prefs.alerts(this, p.id)));
         }
         Logic.Now n = currentNow();
@@ -288,6 +324,9 @@ public class MainActivity extends Base {
         b.append(Logic.highlight(n,Prefs.alerts(this,selected.id),Sync.now()));
         android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
         b.append(nm.areNotificationsEnabled());
+        Logic.Blocked blocked = Sync.blocked(this, selected.id);
+        Logic.Event reminder = Sync.nextAlert(this, selected.id, Sync.now());
+        b.append(blocked == null ? "" : blocked.reason + blocked.channel).append('|').append(reminder == null ? 0 : reminder.at).append('|');
         Logic.Release r = Updates.offered(this);
         return b.append(r == null ? "" : r.version).append(Updates.known(this)).toString();
     }
@@ -309,7 +348,8 @@ public class MainActivity extends Base {
         tips.hide();  // its views go with the page
         long now = Sync.now();
         LocalDate base = Logic.today(now);
-        sub.setText(loading ? "оновлюю графік…" : Ui.date(base));
+        followPlaceRoom(places.size());
+        showDate(base);
         Logic.Place p = current(places);
         Logic.Data d = Store.data(this, p.region);
         String tl = Logic.timeline(d, p.group, base);
@@ -323,12 +363,11 @@ public class MainActivity extends Base {
         placesGroup(places, p, d, base, now);
         // no schedule of today: the card of the state would only repeat the grid below it
         if (!Logic.waitingForToday(d, p.group, base)) {
-            View hero = hero(p, d, tl, base, now);
+            HeroCard hero = hero(p, d, tl, base, now);
             body.addView(hero, gap(6));
             body.spring(hero, false, 6f, 20f);
+            body.air(hero, 6.5f);
         }
-        View stale = stale(p, d, now);
-        if (stale != null) body.addView(stale, gap(8));
         body.addView(scheduleHeading(p, d, now), gap(7));
         if (headingLink != null) fingerRoom(headingLink, body, Ui.dp(this, 44));
         else body.setTouchDelegate(null);
@@ -337,7 +376,7 @@ public class MainActivity extends Base {
         body.spring(schedule, false, 8f, 20f);
         body.addView(actions(p), gap(6));
         View blocked = blockedReminders(p); if (blocked != null) body.addView(blocked, gap(6));
-        body.addView(footer(p), fill());
+        body.addView(footer(p, placeNow(p, d, tl, base, now).state), fill());
         body.spring(body.getChildAt(0), true, 0f, 5f);  // under the header, before the first section
 
         // always offered, also beside an existing widget: this is where the other size is added
@@ -445,7 +484,7 @@ public class MainActivity extends Base {
         return grid;
     }
 
-    private View hero(Logic.Place p, Logic.Data d, String tl, LocalDate base, long now) {
+    private HeroCard hero(Logic.Place p, Logic.Data d, String tl, LocalDate base, long now) {
         Logic.Now state = placeNow(p, d, tl, base, now);
         String[] next = d == null ? new String[] {"", state.hint, ""} : Logic.heroFuture(state, Logic.lastScheduleDay(d, base), Logic.scheduleAhead(d, p.group, base));
         String label = Logic.autoNamed(p) ? where(p) : p.name + " · " + where(p);
@@ -523,28 +562,6 @@ public class MainActivity extends Base {
         b.setCompoundDrawablePadding(Ui.dp(this, 8));
         b.setOnClickListener(listener);
         return b;
-    }
-
-    /** A line when the phone has not reached the source for a while, or the source has not reached the site. */
-    private View stale(Logic.Place p, Logic.Data d, long now) {
-        if (d == null) return null;
-        long checked = Store.checkedAt(this, p.region);
-        String text;
-        if (checked <= 0 || now - checked > Logic.STALE_S) {
-            text = "Немає зв'язку з джерелом графіка. Показано дані, перевірені "
-                    + Logic.updated(checked, now).replace("графік опубліковано ", "") + ".";
-        } else if (Logic.siteDown(d, now)) {
-            boolean tomorrow = Logic.day(d, p.group, Logic.today(now).plusDays(1)) != null;
-            text = Logic.siteDownText(d, p.region, tomorrow, now);
-        } else {
-            return null;
-        }
-        TextView t = Ui.text(this, 14, Ui.bold(this), pal.text);
-        t.setText(text);
-        t.setLineSpacing(0, 1.1f);
-        t.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
-        t.setBackground(Ui.outline(pal.maybeText, Ui.px(this, 22), Ui.dp(this, 1)));
-        return t;
     }
 
     private View schedule(Logic.Place p, Logic.Data d, LocalDate base, float nowRel) {
@@ -634,15 +651,16 @@ public class MainActivity extends Base {
     /** The day's heading: its name, its light and the share button, or why there is no schedule. */
     private DayHeader dayHead(Logic.Place p, LocalDate date, String title, String slots, String share, boolean tomorrow,
                               boolean noData) {
-        String noSchedule = tomorrow && !noData ? "графік ще не опубліковано" : "";
+        String noSchedule = tomorrow && !noData ? Sources.tomorrow(Store.publications(this, p.region), Sync.now()) : "";
         ImageView button = null;
         if (slots != null && share != null) {
             button = iconButton(R.drawable.ic_share, share, v -> Share.send(this, p, date));
             button.setBackground(null);
         }
+        String aloud = noData ? title : Logic.describe(title, null);
         DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
                 : java.util.Collections.singletonList(noSchedule), slots != null ? pal.onText : pal.muted, button);
-        if (slots == null) head.setContentDescription(noData ? title : Logic.describe(title, null));
+        if (slots == null) head.setContentDescription(noSchedule.isEmpty() ? aloud : title + ": " + noSchedule);
         else intervals(head, p, date);
         return head;
     }
@@ -667,7 +685,9 @@ public class MainActivity extends Base {
         if (Build.VERSION.SDK_INT >= 28) label.setAccessibilityHeading(true);
         // a change still news takes the place of «отримано», in yellow, and opens what it moved
         Logic.Changed change = Logic.changeShown(Prefs.change(this, p.id), day -> Logic.day(d, p.group, day), now);
-        String line = Logic.checkedLine(Store.checkedAt(this, p.region), d != null ? d.updated : 0, change, now);
+        Sources.Stale stale = Store.stale(this, p.region, now);
+        long updated = d != null ? d.updated : 0;
+        String line = stale != null ? Sources.line(stale, now) : Logic.checkedLine(Store.checkedAt(this, p.region), updated, change, now);
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
@@ -676,13 +696,14 @@ public class MainActivity extends Base {
         if (line.isEmpty()) return row;
         FitText time = new FitText(this, 13, 12, 1, Ui.body(this), pal.muted).compact(1.1f);
         time.setText(line);
-        if (change != null) changeLink(time, line, p, change);
-        // no tick (2026-12-08): an old schedule has its own card, a fresh one needs no sign
+        if (stale != null) staleLink(time, line, p);
+        else if (change != null) changeLink(time, line, p, change);
+        // no tick (2026-12-08): an old schedule says so here, a fresh one needs no sign
         android.graphics.Paint words = new android.graphics.Paint(time.getPaint());
         words.setTextSize(Ui.compactSp(this, 12, 1.1f));
         float room = Ui.px(this, getResources().getConfiguration().screenWidthDp - 32f - 12 - 10)
                 - label.getPaint().measureText("ГРАФІК") * 1.09f;
-        if (words.measureText(line) * (change != null ? 1.05f : 1f) <= room) {  // the link is heavier
+        if (words.measureText(line) * (change != null || stale != null ? 1.05f : 1f) <= room) {  // the link is heavier
             // the time at the right edge; the box gives it an exact budget
             android.widget.FrameLayout right = new android.widget.FrameLayout(this);
             right.addView(time, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -697,6 +718,16 @@ public class MainActivity extends Base {
         time.setPadding(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), 0);
         column.addView(time, fill());
         return column;
+    }
+
+    /** «не оновлюється з 10:00 ›» in the heading: the line opens which source fails and what to do. */
+    private void staleLink(TextView time, String line, Logic.Place p) {
+        time.setTextColor(pal.maybeText);
+        time.setTypeface(Ui.heavy(this));
+        time.setContentDescription("Графік " + line.replace(" ›", "") + ". Докладніше");
+        time.setOnClickListener(v -> StaleSheet.show(this, p, () -> refresh(true)));
+        time.setGravity(Gravity.CENTER_VERTICAL);
+        headingLink = time;
     }
 
     /** «змінено 12:40 ›» in the heading: yellow and heavier, and the line opens what the change moved. */
@@ -771,14 +802,14 @@ public class MainActivity extends Base {
     }
 
     /**
-     * The help on a power cut the schedule does not show, and the version: a newer one, even skipped,
+     * The help on a lamp that differs from the schedule, and the version: a newer one, even skipped,
      * is a tap away; otherwise the tap opens what each version brought.
      */
-    private View footer(Logic.Place p) {
+    private View footer(Logic.Place p, int state) {
         LinearLayout box = Ui.column(this);
         box.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
         FitText help = new FitText(this, 14, 13, 1, Ui.heavy(this), pal.accentText).compact(1.1f);
-        help.setText("Світла немає, хоча за графіком є? ›");
+        help.setText(Logic.helpTitle(state) + "? ›");
         help.setGravity(Gravity.CENTER_VERTICAL);
         help.setMinHeight(Ui.dp(this, 44));
         help.setOnClickListener(v -> AlertsSheet.help(this, p));
@@ -816,10 +847,10 @@ public class MainActivity extends Base {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && Prefs.once(this, "asked_notifications")) {
-            Ui.dialog(this).setTitle("Сповіщення про світло")
-                    .setMessage("Дозвольте сповіщення, щоб знати заздалегідь про вимкнення й увімкнення світла.")
-                    .setPositiveButton("Продовжити",(dialog,which) -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS},1))
-                    .setNegativeButton("Пізніше",(dialog,which) -> askBattery()).show();
+            BottomSheet.ask(this, "Сповіщення про світло",
+                    "Дозвольте сповіщення, щоб знати заздалегідь про вимкнення й увімкнення світла.",
+                    new BottomSheet.Choice("Продовжити", () -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1)),
+                    new BottomSheet.Choice("Пізніше", this::askBattery));
         } else {
             askBattery();
         }
@@ -827,7 +858,16 @@ public class MainActivity extends Base {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        Sync.deliverDue(getApplicationContext());
         askBattery();
+    }
+
+    private void openBattery() {
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (RuntimeException ignored) {
+            // some devices hide this screen
+        }
     }
 
     private void askBattery() {
@@ -835,13 +875,10 @@ public class MainActivity extends Base {
         if (pm.isIgnoringBatteryOptimizations(getPackageName())) return;
         if (!Prefs.once(this, "asked_battery")) return;
         try {
-            Ui.dialog(this).setTitle("Вчасні сповіщення")
-                    .setMessage("Дозвольте фонову роботу без обмежень батареї, щоб сповіщення могли приходити із вимкненим екраном.")
-                    .setPositiveButton("Відкрити налаштування",(dialog,which) -> {
-                        try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                Uri.parse("package:"+getPackageName()))); }
-                        catch (RuntimeException ignored) { /* Some devices hide this screen. */ }
-                    }).setNegativeButton("Пізніше",null).show();
+            BottomSheet.ask(this, "Вчасні сповіщення",
+                    "Дозвольте фонову роботу без обмежень батареї, щоб сповіщення могли приходити із вимкненим екраном.",
+                    new BottomSheet.Choice("Відкрити налаштування", this::openBattery),
+                    new BottomSheet.Choice("Пізніше", () -> { }));
         } catch (Exception ignored) {
             // some builds hide the dialog; notifications then may come a little late
         }

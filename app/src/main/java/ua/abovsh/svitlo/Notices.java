@@ -28,18 +28,22 @@ final class Notices {
         row.setMinimumHeight(Ui.dp(a, 40));
         android.graphics.drawable.GradientDrawable bg = Ui.round(emergency ? pal.off : pal.soft(Logic.MAYBE), Ui.px(a, 100));
         if (!emergency) bg.setStroke(Ui.dp(a, 1), Ui.fade(pal.maybe, .6f));
+        String meaning = Logic.noticeMeaning(d.notice);
+        if (!meaning.isEmpty()) bg.setCornerRadius(Ui.px(a, 18));  // two lines: a pill would bend around them
         row.setBackground(bg);
         SignView sign = emergency ? new SignView(a, pal.ink, pal.off) : new SignView(a, pal.maybe, pal.accentInk);
         row.addView(sign, sign(a, 20, 10));
         // one line; a large font wraps it rather than cutting it
         TextView line = Ui.text(a, 14.5f, Ui.heavy(a), ink);
-        line.setText(title);
+        android.text.SpannableString words = new android.text.SpannableString(meaning.isEmpty() ? title : title + "\n" + meaning);
+        words.setSpan(new android.text.style.RelativeSizeSpan(.89f), title.length(), words.length(), 0);
+        line.setText(words);
         row.addView(line, Base.weight());
         ImageView more = new ImageView(a);
         more.setImageResource(R.drawable.ic_chevron);
         more.setColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN);
         row.addView(more, new LinearLayout.LayoutParams(Ui.dp(a, 18), Ui.dp(a, 18)));
-        row.setContentDescription(title + ". Відкрити повний текст");
+        row.setContentDescription(title + (meaning.isEmpty() ? "" : ". " + meaning) + ". Відкрити повний текст");
         for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.setFocusable(true);
         row.setOnClickListener(v -> show(a, region));
@@ -102,7 +106,7 @@ final class Notices {
         chip.setBackground(Ui.round(emergency ? a.pal.off : a.pal.maybe, Ui.px(a, 100)));
         labels.addView(chip);
         TextView where = Ui.text(a, 13, Ui.body(a), a.pal.muted);
-        where.setText(Logic.noticeWhere(region, d.sourceTime, Sync.now()));
+        where.setText(Logic.noticeWhere(region, Logic.noticeTime(d), Sync.now()));
         where.setGravity(Gravity.CENTER_VERTICAL);
         where.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
         labels.addView(where);

@@ -106,6 +106,9 @@ public class OtherScreensGeometryTest {
             org.robolectric.Shadows.shadowOf(nm).setNotificationsEnabled(true);
             AlertsSheet.help(host.get(), place);
             checkDialog("help", "Світла немає, хоча за графіком є");
+            StaleScreenTest.silence(context);
+            StaleSheet.show(host.get(), place, () -> {});
+            checkDialog("stale", "Резервний архів не оновлюється");
             long now = Sync.now();
             java.time.LocalDate today = Logic.today(now);
             int from = Logic.index(today, now);

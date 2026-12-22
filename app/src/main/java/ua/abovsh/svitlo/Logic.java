@@ -36,7 +36,7 @@ public final class Logic {
     }
     public static final int OFF = 0;
     private static final String TOMORROW = "Завтра";
-    private static final long HALF_HOUR_S = 30 * 60L;
+    static final long HALF_HOUR_S = 30 * 60L;
     private static final String TOMORROW_LABEL = "Завтра: ";
     private static final String OUTAGE_WORD = "вимкнення";
     private static final String POSSIBLE_OUTAGE = "Можливе вимкнення";
@@ -45,7 +45,8 @@ public final class Logic {
     public static final int ON = 1;
     public static final int UNKNOWN = 2;
     public static final int MAYBE = 3;
-    public static final long POLL_S = 15 * 60L;   // the widget fetches by itself this often
+    public static final long POLL_S = 15 * 60L;   // the widget fetches by itself this often over mobile data
+    static final long POLL_FREE_S = 10 * 60L;     // and this often where data costs nothing: Wi-Fi
     /** How early a place lights up when its notifications do not say otherwise. */
     public static final long HIGHLIGHT_S = 15 * 60L;
     public static final long SOON_S = 30 * 60L;   // the screen says "soon" this close to a change
@@ -91,6 +92,8 @@ public final class Logic {
         /** The oblenergo's call centre as its own site shows it, or null where that was not confirmed. */
         public final String phone;
         final String[] urls;
+        /** How long the first source may stand still before the reserve is asked too; 0: it cannot be told. */
+        final long quietLimit;
 
         Region(String id, String name, String dso, String... urls) {
             this.id = id;
@@ -98,13 +101,48 @@ public final class Logic {
             this.dso = dso;
             this.phone = PHONES.get(id);
             this.urls = urls;
+            this.quietLimit = limit(id, urls[0]);
         }
 
-        /** The source carries the oblenergo's notice above its schedule: emergencies can be told. */
+        private static long limit(String id, String first) {
+            if (RegionalFeed.CV.equals(id)) return RegionalFeed.CV_DOWN_S;
+            if (ZAPORIZHZHIA.equals(id)) return 24 * 3600L;  // rewritten only with a change: 20 hours apart is usual
+            if (DTEK.contains(id)) return TWIN_S;
+            return rewritten(id, first) ? STEADY_S : 0;
+        }
+
+        /** Its collector rewrites the file all the time, changed or not: silence there is a fault. */
+        boolean steady() {
+            return rewritten(id, urls[0]) || RegionalFeed.CV.equals(id);
+        }
+
+        /** The archive renews every file of it all the time, but not this one: it is written with a change only. */
+        private static boolean rewritten(String id, String first) {
+            return first.startsWith(EOS) && !KIROVOHRAD.equals(id);
+        }
+
+        /** Two archives of one collector's making: the same file, with the same hash of the schedule. */
+        boolean twins() {
+            return DTEK.contains(id);
+        }
+
+        /** The app tells the notice above the schedule only for DTEK, whose notices name emergencies. */
         boolean notices() {
-            return urls[0].startsWith(B42);
+            return DTEK.contains(id);
         }
     }
+
+    private static final String ZAPORIZHZHIA = "zaporizhzhia";
+    private static final String KIROVOHRAD = "kropyvnytskyi";
+    private static final String ODESA = "odesa";
+    private static final String KYIV_REGION = "kyiv_region";
+    /** Twice the longest pause seen in three weeks of such files. */
+    private static final long STEADY_S = 2 * 3600L;
+    /** The first DTEK archive is written only with a change (since 2026-12-21): once an hour its twin, renewed every 5 minutes, confirms it. */
+    static final long TWIN_S = 3600L;
+    /** How long the first source may fail before another archive, which may differ in details, takes its place. */
+    static final long GRACE_S = 3600L;
+    private static final java.util.Set<String> DTEK = java.util.Set.of("kyiv", KYIV_REGION, "dnipro", ODESA);
 
     /** The second operator of Dnipropetrovsk region, with queues of its own. */
     static final String CEK = "dnipro_cek";
@@ -120,9 +158,9 @@ public final class Logic {
             java.util.Map.entry("mykolaiv", "0 800 306 001"),
             java.util.Map.entry("zhytomyr", "0 800 309 282"),
             java.util.Map.entry("uzhhorod", "0 800 50 16 20"),
-            java.util.Map.entry("zaporizhzhia", "0 800 304 502"),
+            java.util.Map.entry(ZAPORIZHZHIA, "0 800 304 502"),
             java.util.Map.entry(RegionalFeed.IF, "0 800 50 40 20"),
-            java.util.Map.entry("odesa", "0 800 409 090"),
+            java.util.Map.entry(ODESA, "0 800 409 090"),
             java.util.Map.entry("poltava", "0 800 205 035"),
             java.util.Map.entry("rivne", "0362 69 45 55"),
             java.util.Map.entry("khmelnytskyi", "0 800 50 50 62"),
@@ -138,9 +176,10 @@ public final class Logic {
 
     /**
      * The facts of the help on a power cut, before any advice: {kind, title, detail}. The schedule now,
-     * how fresh it is, and the emergencies only where the source tells them.
+     * how fresh it is, and the emergencies only where the source tells them (NOTICE_UNTOLD: it does not).
+     * `stale`: the fact of a schedule that is not renewed, or null (see Sources.helpFact).
      */
-    public static List<String[]> helpFacts(Now n, Place p, boolean notices, int noticeLevel, long checked, long updated, long now) {
+    static List<String[]> helpFacts(Now n, Place p, int noticeLevel, long checked, long updated, String[] stale, long now) {
         List<String[]> out = new ArrayList<>();
         String q = QUEUE_WORD.toLowerCase(Locale.ROOT) + queue(p.group);
         String until = n.big.startsWith("до ") || n.big.startsWith("понад") ? " " + n.big : "";
@@ -151,14 +190,33 @@ public final class Logic {
             case MAYBE: out.add(new String[] {"maybe", "За графіком " + possible(n.afterOff) + until, sub}); break;
             default: out.add(new String[] {"none", "Графіка для цієї черги немає", q}); break;
         }
-        if (checked > 0 && now - checked > STALE_S) {
-            out.add(new String[] {"stale", "Графік не оновлювався " + (now - checked) / 3600 + " год",
-                    "перевірено о " + hm(checked) + " · він міг змінитися"});
-        } else if (checked > 0) {
-            out.add(new String[] {"fresh", "Графік свіжий", checkedLine(checked, updated, now)});
-        }
-        if (notices) out.add(helpNotice(noticeLevel));
+        if (stale != null) out.add(stale);
+        else if (checked > 0) out.add(new String[] {"fresh", "Графік свіжий", checkedLine(checked, updated, now)});
+        // an old schedule's word that no emergency was announced is as old as the schedule
+        if (noticeLevel == NOTICE_EMERGENCY || (noticeLevel != NOTICE_UNTOLD && stale == null)) out.add(helpNotice(noticeLevel));
         return out;
+    }
+
+    /** The question of the help: during a scheduled outage it is why there is power, otherwise why there is none. */
+    public static String helpTitle(int state) {
+        if (state != ON && state != OFF) return "Немає світла";  // no "but the schedule says": it does not
+        return state == OFF ? "Світло є, хоча за графіком немає" : "Світла немає, хоча за графіком є";
+    }
+
+    /** Why the schedule and the lamp may differ. */
+    public static String helpWhy(int state) {
+        if (state == MAYBE) return "У ці години світло можуть вимкнути, а можуть і не вимикати.";
+        return "Графік не вимірює стан мережі: " + (state == OFF
+                ? "вимкнення могли скасувати, відкласти або ще не застосувати у вашому будинку."
+                : "можливі аварія, ремонт або несправність вводу чи автомата.");
+    }
+
+    /** The last line of the help: what to expect or whom to ask. */
+    public static String helpNote(Now n) {
+        if (n.state != OFF) return "Якщо світла немає лише у вас — зверніться до електрика.";
+        String text = "Світло можуть вимкнути будь-коли";
+        if (n.big.startsWith("до ")) text += " " + n.big + (n.tomorrow ? " завтра" : "");
+        return text + ".";
     }
 
     private static String[] helpNotice(int level) {
@@ -172,34 +230,39 @@ public final class Logic {
     private static final String B42 = "https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/";
     private static final String Y29 = "https://raw.githubusercontent.com/yaroslav2901/OE_OUTAGE_DATA/main/data/";
     private static final String EOS = "https://raw.githubusercontent.com/oldevnet/eos_ua/main/data/";
+    private static final String CLEAN = "https://raw.githubusercontent.com/osinniy/outage-data-ua-clean/main/data/";
 
     /** Open community archives of the oblenergo schedules on GitHub, one JSON format for all. */
-    private static final String KYIV_REGION = "kyiv_region";
     private static final Region[] REGIONS = {
-        new Region("kyiv", "Місто Київ", "https://bezsvitla.com.ua/kyiv#street-search-widget", B42 + "kyiv.json"),
-        new Region(KYIV_REGION, "Київська область", "https://www.dtek-krem.com.ua/ua/shutdowns", B42 + "kyiv-region.json"),
-        new Region("vinnytsia", "Вінницька область", "https://www.voe.com.ua/", EOS + "Vinnytsiaoblenerho.json",
-                "https://raw.githubusercontent.com/vn-progr/gpv-voe-vinnytsia/main/data/Vinnytsiaoblenerho.json"),
+        new Region("kyiv", "Місто Київ", "https://bezsvitla.com.ua/kyiv#street-search-widget", B42 + "kyiv.json", CLEAN + "kyiv.json"),
+        new Region(KYIV_REGION, "Київська область", "https://www.dtek-krem.com.ua/ua/shutdowns", B42 + "kyiv-region.json",
+                CLEAN + "kyiv-region.json"),
+        new Region("vinnytsia", "Вінницька область", "https://www.voe.com.ua/", EOS + "Vinnytsiaoblenerho.json"),
         new Region("lutsk", "Волинська область", "https://energy.volyn.ua/spozhyvacham/perervy-u-elektropostachanni/hrafik-vidkliuchen/",
                 EOS + "Volynoblenerho.json"),
-        new Region("dnipro", "Дніпропетровська область", "https://www.dtek-dnem.com.ua/ua/shutdowns", B42 + "dnipro.json"),
+        new Region("dnipro", "Дніпропетровська область", "https://www.dtek-dnem.com.ua/ua/shutdowns", B42 + "dnipro.json",
+                CLEAN + "dnipro.json"),
         new Region(CEK, "Дніпропетровська область (ЦЕК)",
                 "https://cek.dp.ua/index.php/cpojivaham/pobutovi-spozhyvachi/viznachennya-chergy.html",
                 "https://raw.githubusercontent.com/szheliab/DNIPRO_CEK_PARSER/main/out/cek.json"),
         new Region("zhytomyr", "Житомирська область", "https://www.ztoe.com.ua/", Y29 + "Zhytomyroblenergo.json"),
         new Region("uzhhorod", "Закарпатська область", "https://zakarpat.energy/", Y29 + "Zakarpattiaoblenerho.json"),
-        new Region("zaporizhzhia", "Запорізька область", "https://www.zoe.com.ua/",
+        new Region(ZAPORIZHZHIA, "Запорізька область", "https://www.zoe.com.ua/",
                 "https://raw.githubusercontent.com/milkmann/gpv-zoe-zaporizhzhia/main/data/Zaporizhzhiaoblenergo.json",
                 Y29 + "Zaporizhzhiaoblenergo.json"),
         new Region(RegionalFeed.IF, "Івано-Франківська область", "https://www.oe.if.ua/", RegionalFeed.API, Y29 + "Prykarpattiaoblenerho.json"),
-        new Region("kropyvnytskyi", "Кіровоградська область", "https://kiroe.com.ua/", EOS + "Kirovohradoblenerho.json"),
+        new Region(KIROVOHRAD, "Кіровоградська область", "https://kiroe.com.ua/", EOS + "Kirovohradoblenerho.json"),
         new Region("lviv", "Львівська область", "https://loe.lviv.ua/", Y29 + "Lvivoblenerho.json"),
-        new Region("mykolaiv", "Миколаївська область", "https://off.energy.mk.ua/", EOS + "Mykolaivoblenerho.json"),
-        new Region("odesa", "Одеська область", "https://www.dtek-oem.com.ua/ua/shutdowns", B42 + "odesa.json"),
-        new Region("poltava", "Полтавська область", "https://www.poe.pl.ua/", Y29 + "Poltavaoblenergo.json"),
+        new Region("mykolaiv", "Миколаївська область", "https://off.energy.mk.ua/", B42 + "mykolaiv.json",
+                EOS + "Mykolaivoblenerho.json"),
+        new Region(ODESA, "Одеська область", "https://www.dtek-oem.com.ua/ua/shutdowns", B42 + "odesa.json",
+                CLEAN + "odesa.json"),
+        new Region("poltava", "Полтавська область", "https://www.poe.pl.ua/", B42 + "poltava.json",
+                Y29 + "Poltavaoblenergo.json"),
         new Region("rivne", "Рівненська область", "https://www.roe.vsei.ua/", Y29 + "Rivneoblenergo.json"),
         new Region("sumy", "Сумська область", "https://www.soe.com.ua/", EOS + "Sumyoblenerho.json"),
-        new Region("ternopil", "Тернопільська область", "https://www.toe.com.ua/", Y29 + "Ternopiloblenerho.json"),
+        new Region("ternopil", "Тернопільська область", "https://www.toe.com.ua/", B42 + "ternopil.json",
+                Y29 + "Ternopiloblenerho.json"),
         new Region("kharkiv", "Харківська область", "https://oblenergo.kharkiv.ua/uk", Y29 + "Kharkivoblenerho.json"),
         new Region("khmelnytskyi", "Хмельницька область", "https://hoe.com.ua/", Y29 + "Khmelnytskoblenerho.json"),
         new Region("cherkasy", "Черкаська область", "https://www.cherkasyoblenergo.com/", Y29 + "Cherkasyoblenergo.json"),
@@ -236,13 +299,14 @@ public final class Logic {
         public boolean none;          // "data": [] — no outages published at all
         public long sourceTime;
         public boolean sourceOk = true;
-        public long downAfter = SITE_DOWN_S;  // how long without the site before the app says so
         private Data expiredView;
         private Data draftView;
+        List<LocalDate> held = Collections.emptyList();  // published days left out as drafts, see withoutDraft
         private String draftKey = "";
         public long updated;          // when the oblenergo last changed it, 0 unknown
         public String hash = "";      // the source's own hash of its schedule, empty when it has none
         public String notice = "";    // the oblenergo's own notice above its schedule, as plain text
+        long noticeTime;              // its own time when it came without a schedule, else 0: see Logic.noticeTime
         public String noticeHash = "";  // the source's hash of that notice, empty when it has none
         public List<String> groups = new ArrayList<>();
     }
@@ -408,23 +472,6 @@ public final class Logic {
         return t.at > 0 ? t : null;
     }
 
-    /** A single failed attempt of a collector (3–7 min) is common; only a longer one is worth a word. */
-    static final long SITE_DOWN_S = 15 * 60L;
-
-    /** The collector has not got the schedule from the site for a while; the one shown is its last. */
-    static boolean siteDown(Data d, long now) {
-        return d != null && !d.sourceOk && d.sourceTime > 0 && now - d.sourceTime >= d.downAfter;
-    }
-
-    /** Since the last attempt that got the schedule, and what may come late: tomorrow, or changes. */
-    static String siteDownText(Data d, String region, boolean tomorrowKnown, long now) {
-        boolean dtek = dtek(region);
-        long since = d.sourceTime;
-        String day = dayDiff(since, now) == 0 ? "" : " " + dayWord(since, now);
-        return (dtek ? "Сайт ДТЕК" : "Сайт обленерго") + " не віддає графік з " + hm(since) + day + ". "
-                + (tomorrowKnown ? "Зміни графіка можуть" : "Графік на завтра може") + " з'явитися тут із запізненням.";
-    }
-
     /** The source answered at this time, with the schedule already stored. */
     static synchronized void touch(Data d, long at) {
         if (d == null || at <= d.sourceTime) return;
@@ -438,7 +485,8 @@ public final class Logic {
     }
 
     private static final long WHOLE_FILE_S = 6 * 3600L;
-    private static final java.util.Set<String> CACHE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("json", "checked", "etag", "url", "full", "source", "down"));
+    private static final java.util.Set<String> CACHE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("json", "checked", "etag", "url", "full", "source", "down", "notice", "noticed",
+            "tail", "passed", "first", "second", "fault", "came"));
 
     /** The stored keys of regions no place uses ("json_kyiv"); a region id may itself contain "_". */
     static List<String> cacheKeysOutside(java.util.Set<String> keys, java.util.Set<String> regions) {
@@ -467,8 +515,8 @@ public final class Logic {
         if (d == null || !d.none || noneFresh(d, now)) return d;
         if (d.expiredView == null) {
             Data out = new Data(); out.updated = d.updated; out.sourceTime = d.sourceTime;
-            out.sourceOk = d.sourceOk; out.downAfter = d.downAfter; out.groups = d.groups; out.hash = d.hash;
-            out.notice = d.notice; out.noticeHash = d.noticeHash; d.expiredView = out;
+            out.sourceOk = d.sourceOk; out.groups = d.groups; out.hash = d.hash;
+            out.notice = d.notice; out.noticeTime = d.noticeTime; out.noticeHash = d.noticeHash; d.expiredView = out;
         }
         return d.expiredView;
     }
@@ -501,11 +549,20 @@ public final class Logic {
             Data out = new Data();
             out.days = new HashMap<>(d.days);
             for (LocalDate day : drafts) out.days.remove(day);
-            out.updated = d.updated; out.sourceTime = d.sourceTime; out.sourceOk = d.sourceOk; out.downAfter = d.downAfter;
-            out.groups = d.groups; out.hash = d.hash; out.notice = d.notice; out.noticeHash = d.noticeHash;
+            out.held = drafts;
+            out.updated = d.updated; out.sourceTime = d.sourceTime; out.sourceOk = d.sourceOk;
+            out.groups = d.groups; out.hash = d.hash; out.notice = d.notice; out.noticeTime = d.noticeTime; out.noticeHash = d.noticeHash;
             d.draftView = out; d.draftKey = key;
         }
         return d.draftView;
+    }
+
+    /** The same schedule before this day was known. */
+    static Data withoutDay(Data d, LocalDate day) {
+        Data out = new Data();
+        out.days = new HashMap<>(d.days);
+        out.days.remove(day);
+        return out;
     }
 
     private static boolean daytimeOutages(Map<String, String> groups) {
@@ -525,11 +582,86 @@ public final class Logic {
         if (d == null) return false;
         if (d.none) return noneFresh(d, now);
         LocalDate today = today(now);
-        for (LocalDate day : new LocalDate[] {today, today.plusDays(1)}) {
-            Map<String, String> groups = d.days.get(day);
-            if (groups != null) for (String slots : groups.values()) if (count(slots, '2') < 48) return true;
-        }
+        return tells(d, today) || tells(d, today.plusDays(1));
+    }
+
+    /** The file says something about this day, for at least one queue. */
+    static boolean tells(Data d, LocalDate day) {
+        Map<String, String> groups = d.days.get(day);
+        if (groups != null) for (String slots : groups.values()) if (count(slots, '2') < 48) return true;
         return false;
+    }
+
+    /** The stored file of this region has not been renewed for longer than its source ever pauses. */
+    static boolean quietSource(Data d, Region r, long now) {
+        return d != null && r != null && r.quietLimit > 0 && d.sourceTime > 0 && now - d.sourceTime >= r.quietLimit;
+    }
+
+    /** Nothing more to ask: a current schedule from a source that is still working. */
+    static boolean settled(Data d, Region r, long now) {
+        return currentData(d, now) && !quietSource(d, r, now);
+    }
+
+    /**
+     * Two sources of one region, both with a current schedule. In the evening an oblenergo may show tomorrow
+     * alone: such a file never takes today away. Then the first one wins while it is known to work; otherwise
+     * the later change of the oblenergo does, and of equal schedules the file renewed later. Files of the
+     * same source are never compared: an earlier time there is a genuine correction.
+     */
+    static boolean preferSource(Data candidate, Data cached, Region r, String url, long now) {
+        if (r == null || !currentData(cached, now)) return true;
+        boolean today = candidate.none || tells(candidate, today(now));
+        if (today != (cached.none || tells(cached, today(now)))) return today;
+        if (r.twins()) return preferTwin(candidate, cached);
+        boolean first = url.equals(r.urls[0]) && !quietSource(candidate, r, now);
+        if (first && r.quietLimit > 0) return true;
+        if (!dated(candidate, cached) || candidate.days.equals(cached.days)) return first || candidate.sourceTime > cached.sourceTime;
+        if (candidate.updated != cached.updated) return candidate.updated > cached.updated;
+        // one publication read by two archives: where they differ, the first one knows more
+        return r.quietLimit <= 0 ? first : candidate.sourceTime > cached.sourceTime;
+    }
+
+    /** Both files say when the oblenergo changed its schedule. */
+    private static boolean dated(Data one, Data other) {
+        return one.updated > 0 && other.updated > 0;
+    }
+
+    /**
+     * Twins read one site at their own times: the later change of the oblenergo is the truth, and of one change the
+     * later look at it, whichever archive it is. The order is the same from both sides, so they never take turns.
+     */
+    private static boolean preferTwin(Data candidate, Data cached) {
+        if (!candidate.hash.isEmpty() && candidate.hash.equals(cached.hash) && candidate.noticeHash.equals(cached.noticeHash)) return true;
+        if (dated(candidate, cached) && candidate.updated != cached.updated) return candidate.updated > cached.updated;
+        return candidate.sourceTime > cached.sourceTime;
+    }
+
+    /**
+     * `before` as the archive of `after` would have shown it: two archives of one publication differ in details,
+     * and that is no change of the oblenergo. Days `before` did not tell of stay new.
+     */
+    static Data sameOutages(Data before, Data after) {
+        Data out = new Data();
+        out.none = before.none && after.none;
+        out.sourceTime = before.sourceTime;
+        out.updated = before.updated;
+        out.days = new HashMap<>(before.days);
+        for (Map.Entry<LocalDate, Map<String, String>> day : after.days.entrySet()) {
+            if (before.none || tells(before, day.getKey())) out.days.put(day.getKey(), day.getValue());
+        }
+        return out;
+    }
+
+    /** When the notice stood on the site: a later file than the schedule's may have brought it. */
+    static long noticeTime(Data d) {
+        return d.noticeTime > 0 ? d.noticeTime : d.sourceTime;
+    }
+
+    /** The notice of a later file that had no schedule of its own, collected at `time`. */
+    static void laterNotice(Data d, String notice, long time) {
+        if (notice.isEmpty()) return;
+        d.notice = notice;
+        d.noticeTime = time;
     }
 
     static boolean preferData(Data candidate, Data cached, long now) {
@@ -718,7 +850,15 @@ public final class Logic {
         Map<String, String> m = d.days.get(date);
         String slots = m == null ? null : m.get(group);
         // a day of nothing but unknown statuses says nothing: it is not published, not "0 % of power"
-        return slots == null || count(slots, '2') == slots.length() ? null : slots;
+        return slots == null || count(slots, '2') == slots.length() ? null : withoutSkipped(slots, date);
+    }
+
+    /** The hour the spring clock skips has no light and no outage of its own: it goes on as the half hour before. */
+    private static String withoutSkipped(String slots, LocalDate date) {
+        if (dayMinutes(date) >= 24 * 60) return slots;
+        char[] real = slots.toCharArray();
+        for (int i = 1; i < real.length; i++) if (slotMinutes(date, i) == 0) real[i] = real[i - 1];
+        return new String(real);
     }
 
     public static String timeline(Data d, String group, LocalDate today) {
@@ -792,6 +932,7 @@ public final class Logic {
 
     // ---- the oblenergo's notice -----------------------------------------------------
 
+    static final int NOTICE_UNTOLD = -1;  // the source carries no notices of the oblenergo
     public static final int NOTICE_NONE = 0;
     /** Any other notice: stabilisation outages are announced almost every day. */
     public static final int NOTICE_CALM = 1;
@@ -816,8 +957,8 @@ public final class Logic {
     private static final List<String> EMERGENCY = Arrays.asList("екстрен", "аварійн");
     private static final List<String> OUTAGE = Arrays.asList("відключен", "вимкнен", "знеструмлен");
     /** Words that make a sentence about emergency outages say they are not on now. */
-    private static final List<String> NOT_ON = Arrays.asList("уникн", "запобіг", "не допуст", "скасов", "відмін", "припин",
-            "завершен", "можуть", "може бути", "можлив", "ймовірн", "загроз", "у разі", "в разі",
+    private static final List<String> NOT_ON = Arrays.asList("уникн", "запобіг", "не допуст", "скасов", "скасувал", "відмін", "припин",
+            "завершен", "завершил", "можуть", "може бути", "можлив", "ймовірн", "загроз", "у разі", "в разі",
             "нема", "відсутн", "не буде", "не очікуєт");
     /** "не діють", "не застосовуються": after "не" these say the outages are not applied. */
     private static final List<String> APPLIED = Arrays.asList("діють", "діє", "застосов", "запровадж", "введ", "вводит");
@@ -850,8 +991,7 @@ public final class Logic {
     }
 
     static boolean dtek(String region) {
-        Region r = region(region);
-        return r != null && r.urls.length > 0 && r.urls[0].startsWith(B42);
+        return DTEK.contains(region);
     }
 
     static String noticeSource(String region) {
@@ -863,6 +1003,11 @@ public final class Logic {
         if (noticeLevel(text) == NOTICE_EMERGENCY) return emergencyTitle(region);
         if (text.toLowerCase(Locale.ROOT).contains("стабілізаційн")) return "Стабілізаційні відключення";
         return "Повідомлення " + noticeSource(region);
+    }
+
+    /** What emergency outages mean for the schedule under the line; nothing for the other notices. */
+    public static String noticeMeaning(String text) {
+        return noticeLevel(text) == NOTICE_EMERGENCY ? "Графік може не діяти" : "";
     }
 
     static String emergencyTitle(String region) {
@@ -962,7 +1107,7 @@ public final class Logic {
     private static final String TOMORROW_WORD = "завтра";
     private static final String TOMORROW_SUFFIX = " " + TOMORROW_WORD;
 
-    private static String dayWord(long t, long now) {
+    static String dayWord(long t, long now) {
         long d = dayDiff(t, now);
         if (d == 0) return TODAY_WORD;
         if (d == 1) return "вчора";
@@ -1041,7 +1186,8 @@ public final class Logic {
         int cur = index(base, now);
         char c = cur >= 0 && cur < tl.length() ? tl.charAt(cur) : '2';
         n.state = state(c);
-        n.afterOff = c == '3' && possibleRestoration(before(tl, cur, c, history, base));
+        char previous = n.state == UNKNOWN ? '2' : began(n, tl, base, now, c, history);
+        n.afterOff = c == '3' && possibleRestoration(previous);
         n.title = n.state == MAYBE ? possibleTitle(n.afterOff) : title(n.state);
         if (n.state == UNKNOWN) {
             unknownNow(n, tl, base, cur, now);
@@ -1055,7 +1201,7 @@ public final class Logic {
             if (ch.isEmpty()) steady(n, tl, cur, c, base, now);
             else changing(n, tl, ch, c, base, now);
         }
-        if (n.state != UNKNOWN) since(n, tl, cur, c, history, base, now);
+        if (n.state != UNKNOWN) since(n, base, now);
         return n;
     }
 
@@ -1096,43 +1242,61 @@ public final class Logic {
         return '2';
     }
 
-    /** Walk the contiguous saved schedules back to where this state began, as far as they are known. */
-    private static void since(Now n, String tl, int cur, char c, Map<LocalDate, String> history,
-                              LocalDate base, long now) {
-        int i = cur;
-        while (i > 0 && tl.charAt(i - 1) == c) i--;
-        if (i > 0) {
-            began(n, base, i, base, now);
-            return;
-        }
-        LocalDate start = base;
-        for (int back = 1; back <= HISTORY_DAYS; back++) {
-            LocalDate day = base.minusDays(back);
-            String slots = history.get(day);
-            if (slots == null || slots.length() != 48) break;
-            int j = 48;
-            while (j > 0 && slots.charAt(j - 1) == c) j--;
-            if (j > 0) {
-                // j == 48 means the state began at the midnight after that day.
-                began(n, day, j, base, now);
-                return;
+    /**
+     * Back through the contiguous saved schedules to where this state began, as far as they are known: the
+     * moment goes to n.started, the state before it is returned; '2': not known.
+     */
+    private static char began(Now n, String tl, LocalDate base, long now, char c, Map<LocalDate, String> history) {
+        long at = nextHalfHour(now) - HALF_HOUR_S;
+        LocalDate day = today(now);
+        String slots = savedDay(tl, base, day, history);
+        char previous = c;
+        for (int back = 0; previous == c && slots != null && back <= HISTORY_DAYS; back++) {
+            at = runStart(slots, day, at, c);
+            if (at > slotStart(day, 0)) {
+                previous = slots.charAt(index(day, at - HALF_HOUR_S));
+            } else {
+                day = day.minusDays(1);
+                slots = savedDay(tl, base, day, history);
             }
-            start = day;
         }
-        began(n, start, 0, base, now);
+        n.started = at;
+        return previous == c ? '2' : previous;
     }
 
-    private static void began(Now n, LocalDate day, int slot, LocalDate base, long now) {
-        long start = slotStart(day, slot);
-        while (start < 0 && slot < 48) start=slotStart(day,++slot);
-        LocalDate date = z(start).toLocalDate();
+    /** The earliest moment of the day from which it stays in this state until `at`. A day of a clock change
+     *  is walked in real half hours: its wall clock skips an hour or shows it twice. */
+    private static long runStart(String slots, LocalDate day, long at, char c) {
+        long midnight = slotStart(day, 0);
+        if (slotStart(day, 48) - midnight == 24 * 3600L) {
+            int i = index(day, at);
+            while (i > 0 && slots.charAt(i - 1) == c) i--;
+            return slotStart(day, i);
+        }
+        long start = at;
+        while (start > midnight && slots.charAt(index(day, start - HALF_HOUR_S)) == c) start -= HALF_HOUR_S;
+        return start;
+    }
+
+    /** The 48 slots of a day of the timeline or of the history; null when it is not known. */
+    private static String savedDay(String tl, LocalDate base, LocalDate day, Map<LocalDate, String> history) {
+        if (day.isBefore(base)) {
+            String slots = history.get(day);
+            return slots == null || slots.length() != 48 ? null : slots;
+        }
+        int first = (int) ChronoUnit.DAYS.between(base, day) * 48;
+        String slots = tl.substring(Math.min(first, tl.length()), Math.min(first + 48, tl.length()));
+        return slots + repeat('2', 48 - slots.length());
+    }
+
+    private static void since(Now n, LocalDate base, long now) {
+        LocalDate date = z(n.started).toLocalDate();
         String suffix = "";
         if (date.equals(base.minusDays(1))) suffix = " учора";
         else if (date.isBefore(base)) suffix = " " + shortDate(date)
                 + (date.getYear() == base.getYear() ? "" : "." + date.getYear());
-        n.since = "з " + hm(start) + suffix;
-        n.already = goingOn(now - start);
-        n.started = start;
+        n.since = "з " + hm(n.started) + suffix;
+        n.already = goingOn(now - n.started);
     }
 
     /** No change while the data lasts: either tomorrow is not published yet, or nothing changes. */
@@ -1401,6 +1565,11 @@ public final class Logic {
         return text.equals("Світла немає") && measured > available ? OFF_SHORT : text;
     }
 
+    /** A possible state in one word, where its two words would not fit whole. */
+    public static String shortState(String text) {
+        return text.startsWith("Можлив") ? POSSIBLE_SHORT : text;
+    }
+
     /**
      * The shortcuts on the app icon: {id, short label, long label} for each place in its order, then
      * "share" while there is room among four. No state in them: the launcher may keep one for hours.
@@ -1502,13 +1671,9 @@ public final class Logic {
     }
 
     static int minutesOf(String slots, char state, LocalDate date) {
-        return minutesOf(slots, state, date, 0);
-    }
-
-    private static int minutesOf(String slots, char state, LocalDate date, int first) {
-        if (dayMinutes(date) == 24 * 60) return count(slots.substring(first), state) * 30;
+        if (dayMinutes(date) == 24 * 60) return count(slots, state) * 30;
         int minutes = 0;
-        for (int i = first; i < slots.length(); i++) {
+        for (int i = 0; i < slots.length(); i++) {
             if (slots.charAt(i) == state) minutes += slotMinutes(date, i);
         }
         return minutes;
@@ -1594,14 +1759,27 @@ public final class Logic {
 
     /** A day for a screen reader: "Сьогодні: без світла 06:00 – 08:00; можливе вимкнення 20:00 – 22:00". */
     public static String describe(String title, String day) {
+        return describe(title, day, null, Map.of());
+    }
+
+    /** `history`: the days before this one, so that a day starting "possible" is told the right way. */
+    static String describe(String title, String day, LocalDate date, Map<LocalDate, String> history) {
         if (day == null) return title + ": графік ще не опубліковано";
         String off = list(day, false);
-        String maybe = list(day, true);
+        List<String> ways = new ArrayList<>();  // "possible outage", "possible restoration", in the order of the day
+        Map<String, String> ranges = new HashMap<>();
+        for (Outage o : outages(day, -1)) {
+            if (!o.maybe) continue;
+            String way = intervalTitle(day, o.from, date, history).toLowerCase(Locale.ROOT);
+            if (ranges.merge(way, o.label, (one, next) -> one + ", " + next).equals(o.label)) ways.add(way);
+        }
+        StringBuilder maybe = new StringBuilder();
+        for (String way : ways) maybe.append("; ").append(way).append(' ').append(ranges.get(way));
         boolean incomplete = day.indexOf('2') >= 0;
         String summary;
         if (!off.isEmpty()) summary = NO_POWER + off + (incomplete ? ". Графік неповний" : "");
         else summary = incomplete ? "графік неповний" : NO_OUTAGES;
-        return title + ": " + summary + (maybe.isEmpty() ? "" : "; можливе вимкнення " + maybe);
+        return title + ": " + summary + maybe;
     }
 
     /** The outages of a day as "06:00 – 08:00, 14:30 – 18:30": certain ones, or possible ones. */
@@ -1807,20 +1985,27 @@ public final class Logic {
     public static List<Event> events(Place p, String tl, LocalDate base, long now, Alerts a) {
         List<Event> out = new ArrayList<>();
         long end = slotStart(base, tl.length());
-        long previousCountdownEnd = 0;
+        long free = 0;  // when the place's one reminder is free for the next
         char previous = '2';
         for (long change = slotStart(base, 0); change < end; change += HALF_HOUR_S) {
             char next = tl.charAt(index(base, change));
             Event e = next == previous || next == '2' || previous == '2' ? null : event(p, previous, next, change, a);
             previous = next;
             if (e == null) continue;
-            e.at = Math.max(e.at, previousCountdownEnd);
-            if (e.at < e.change) previousCountdownEnd = e.change;
+            if (e.at < e.change) {
+                e.at = Math.max(e.at, free);
+                free = e.change;
+            } else {
+                free = e.change + READ_S;
+            }
             if (stillDue(e, now)) out.add(e);
         }
         out.sort(java.util.Comparator.comparingLong(e -> e.at));
         return out;
     }
+
+    /** An outage just begun is read before the countdown to its end takes its place. */
+    static final long READ_S = 5 * 60L;
 
     private static boolean stillDue(Event event, long now) {
         return event.at < event.change ? event.change > now : event.at >= now - LATE_S;
@@ -1975,10 +2160,10 @@ public final class Logic {
         if (n.state == MAYBE || n.state == OFF && hasPossibleBetween(tl, base, e.change, end))
             duration = "До " + duration;
         String brief = span + BREAK + duration;
-        String when = brief + (n.on ? OF_LIGHT : " без світла");
+        String kind = n.on ? OF_LIGHT : " без світла";
         n.brief = compactPlace(e.name, brief);
-        n.text = located(e.name, when + explanation);
-        n.groupText = named(e.name, mark(n.state) + when);
+        n.text = located(e.name, CLOCK + airy(span) + BREAK + duration + kind + explanation);
+        n.groupText = named(e.name, mark(n.state) + brief + kind);
     }
 
     static Notice probeNotice(String name, boolean on, long until) {
@@ -1987,7 +2172,7 @@ public final class Logic {
         n.title = headed(mark(n.state), "Пробне сповіщення");
         String span = on ? "20:00–23:00" : "18:00–20:00";
         n.brief = compactPlace(name, span + (on ? "\nПриклад увімкнення" : "\nПриклад вимкнення"));
-        n.text = located(name, span + (on ? " · 3 год світла" : " · 2 год без світла"));
+        n.text = located(name, CLOCK + airy(span) + (on ? " · 3 год світла" : " · 2 год без світла"));
         n.on = on;
         n.until = until;
         return n;
@@ -2012,6 +2197,7 @@ public final class Logic {
         DayChange display;
         Map<LocalDate, String> history = Collections.emptyMap();
         public int from;
+        long at;  // the moment the change was seen
     }
 
     static String list(String day) {
@@ -2048,16 +2234,22 @@ public final class Logic {
         for (int d = 0; d < 2; d++) {
             LocalDate date = today.plusDays(d);
             Note n = note(p, date, day(before, p.group, date), day(after, p.group, date),
-                    d == 0 ? index(today, now) : 0, d == 0, known);
-            if (n != null) {
-                out.add(n);
-            }
+                    d == 0 ? firstAhead(today, now) : 0, now, known);
+            if (n != null) out.add(n);
         }
         return out;
     }
 
+    /** The first slot of today still ahead or going on; before the autumn clock goes back, the whole hour it repeats. */
+    private static int firstAhead(LocalDate today, long now) {
+        ZonedDateTime local = z(now);
+        if (local.withLaterOffsetAtOverlap().equals(local)) return index(today, now);
+        LocalDateTime again = KYIV.getRules().getTransition(local.toLocalDateTime()).getDateTimeAfter();
+        return again.getHour() * 2 + again.getMinute() / 30;
+    }
+
     /** One day's note; `from` = the first slot still ahead. Null when nothing worth saying changed. */
-    private static Note note(Place p, LocalDate date, String b, String a, int from, boolean today,
+    private static Note note(Place p, LocalDate date, String b, String a, int from, long now,
                              Map<LocalDate, String> history) {
         if (a == null) return null;  // not published, or a glitch of the source
         Note n = new Note();
@@ -2065,12 +2257,14 @@ public final class Logic {
         if (b != null && !outagesChanged(b, a, from)) return null;
         n.kind = b == null ? Note.PUBLISHED : Note.CHANGED;
         n.key = a;
+        boolean today = date.equals(today(now));
         n.today = today;
         n.from = from;
+        n.at = now;
         n.history = history;
         if (n.kind == Note.CHANGED) return told(n, p, b) ? n : null;
         n.title = today ? SCHEDULE_TODAY : SCHEDULE_TOMORROW;
-        n.display = new DayChange(n.day, null, a, 0, n.history);
+        n.display = new DayChange(n.day, null, a, 0, 0, n.history);
         n.summary = n.display.brief();
         n.text = compactPlace(p.name, named(n.display.shortDate, n.summary));
         return n;
@@ -2084,7 +2278,7 @@ public final class Logic {
         if (!outagesChanged(shown, n.key, n.from)) return false;
         n.kind = Note.CHANGED;
         n.old = shown;
-        n.display = new DayChange(n.day, shown, n.key, n.from, n.history);
+        n.display = new DayChange(n.day, shown, n.key, n.from, n.at, n.history);
         n.title = CHANGED_TITLE;
         n.summary = n.display.brief();
         n.lines = n.display.body();
@@ -2140,7 +2334,7 @@ public final class Logic {
             return null;
         }
         if (c.from < 0 || c.from > 48 || !f[1].matches("[0123]{48}") || !f[2].matches("[0123]{48}")) return null;
-        c.display = new DayChange(c.day, c.old, c.neu, c.from);
+        c.display = new DayChange(c.day, c.old, c.neu, c.from, c.at, Collections.emptyMap());
         if (pair.length == 2 && !pair[1].contains("\n")) {
             Changed next = changeRecord(pair[1]);
             if (next != null && c.at == next.at && LocalDate.parse(c.day).plusDays(1).toString().equals(next.day))
@@ -2160,12 +2354,12 @@ public final class Logic {
     }
 
     static void changeHistory(Changed change, Map<LocalDate, String> history) {
-        change.display = new DayChange(change.day, change.old, change.neu, change.from, history);
+        change.display = new DayChange(change.day, change.old, change.neu, change.from, change.at, history);
         if (change.next != null) {
             Map<LocalDate, String> nextHistory = new HashMap<>(history);
             nextHistory.put(LocalDate.parse(change.day), change.neu);
             Changed next = change.next;
-            next.display = new DayChange(next.day, next.old, next.neu, next.from, nextHistory);
+            next.display = new DayChange(next.day, next.old, next.neu, next.from, next.at, nextHistory);
         }
     }
 
@@ -2319,6 +2513,13 @@ public final class Logic {
     private static final String BREAK = " · ";
     private static final String LIGHT_TOTAL = "⚡ Світло ";
     private static final String LOCATION = "📍 ";
+    private static final String CLOCK = "🕒 ";
+    private static final String WAS = "було ";
+
+    /** "05:00 – 09:00" of an opened notice, never torn between lines; the closed one has no room for the spaces. */
+    private static String airy(String span) {
+        return span.replace("–", "\u00a0–\u00a0");
+    }
     private static final DateTimeFormatter DAY_LABEL =
             DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("uk"));
     private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("d.MM", Locale.ROOT);
@@ -2338,6 +2539,7 @@ public final class Logic {
         final int state;
         final String action;
         final String detail;
+        private String moved = "";  // the hours an outage was moved from
 
         private Shift(int start, int end, int state, String action, String detail) {
             this.start = start;
@@ -2352,9 +2554,9 @@ public final class Logic {
         }
 
         private String row() {
-            String icon = state == UNKNOWN ? "↔ " : mark(state);
-            String interval = start < 0 ? "" : label() + BREAK;
-            return icon + interval + action + (detail.isEmpty() ? "" : "\n" + detail);
+            String interval = start < 0 ? "" : airy(label()) + BREAK;
+            if (state == UNKNOWN) return mark(OFF) + interval + WAS + airy(moved);
+            return mark(state) + interval + action + (detail.isEmpty() ? "" : "\n" + detail);
         }
     }
 
@@ -2376,11 +2578,18 @@ public final class Logic {
 
         private final Map<LocalDate, String> history;
 
-        private DayChange(String day, String before, String after, int from) {
-            this(day, before, after, from, Collections.emptyMap());
+        /** Light still ahead from this slot on; of an hour the autumn clock shows twice, only what is left after `at`. */
+        private static int minutesAhead(String slots, LocalDate date, int first, long at) {
+            if (dayMinutes(date) <= 24 * 60) return minutesOf(repeat('2', first) + slots.substring(first), '1', date);
+            int minutes = 0;
+            for (long t = slotStart(date, 0); t < slotStart(date, 48); t += HALF_HOUR_S) {
+                int slot = index(date, t);
+                if (slot >= first && slots.charAt(slot) == '1' && t + HALF_HOUR_S > at) minutes += 30;
+            }
+            return minutes;
         }
 
-        private DayChange(String day, String before, String after, int from, Map<LocalDate, String> history) {
+        private DayChange(String day, String before, String after, int from, long at, Map<LocalDate, String> history) {
             this.history = history;
             this.after = after;
             dayDate = day.isEmpty() ? null : LocalDate.parse(day);
@@ -2393,18 +2602,31 @@ public final class Logic {
             rows = rewrite ? timetable(after, from) : changeRows(before, after, from, all);
             overview = published ? scheduleCount(after, rows) : changeCount(groups);
             comparable = !published && !uncertain(before.substring(from)) && !uncertain(after.substring(from));
-            difference = comparable ? (minutesOf(after, '1', dayDate, from) - minutesOf(before, '1', dayDate, from)) / 30 : 0;
+            difference = comparable ? (minutesAhead(after, dayDate, from, at) - minutesAhead(before, dayDate, from, at)) / 30 : 0;
             total = fullDay(after);
             balance = comparable ? comparison(difference) : missingComparison(before, after);
         }
 
         private String footer() {
+            if (published && total.isEmpty()) return leastLight().isEmpty() ? "" : LIGHT_TOTAL + leastLight();
             if (total.isEmpty()) return "";
             if (total.equals(INCOMPLETE)) return mark(MAYBE) + total;
             String result = LIGHT_TOTAL + total;
-            if (published) return overview.equals(NO_OUTAGES) ? result : result + BREAK + overview;  // as a one-day publication
-            if (!comparable) return result;
-            return result + BREAK + (difference == 0 ? "стільки ж, як було" : signed(difference));
+            if (published || !comparable) return result;
+            return result + (difference == 0 ? ", як і було" : BREAK + signed(difference));
+        }
+
+        /** "від 12 год": the light that stays even if every possible outage comes; empty when that is none. */
+        private String leastLight() {
+            int on = minutesOf(after, '1', dayDate);
+            return on == 0 ? "" : "від " + hoursMinutes(on);
+        }
+
+        /** A published day in one line: "3 вимкнення · ⚡ 52%". */
+        private String publishedBrief() {
+            if (after.indexOf('2') >= 0) return overview;
+            if (after.indexOf('3') < 0) return overview + BREAK + "⚡ " + dayPercent(after, dayDate);
+            return leastLight().isEmpty() ? overview : overview + BREAK + "⚡ " + dayPercent(after, dayDate).replace("≥", "від ");
         }
 
         /** Collapsed, one scheme for every day: what happened, then what it does to the light. */
@@ -2445,22 +2667,12 @@ public final class Logic {
             return named(date, published ? "опубліковано" : overview);
         }
 
-        private String publication(String day) {
-            if (uncertain(day)) return body();
-            String light = hoursMinutes(minutesOf(day, '1', dayDate));
-            String percent = dayPercent(day, dayDate);
-            return body(LIGHT_TOTAL + light + BREAK + percent + BREAK + overview);
-        }
-
         private String body() {
-            return body(footer());
-        }
-
-        private String body(String summary) {
+            String summary = footer();
             List<String> out = new ArrayList<>();
             for (Shift r : rows) {
                 if (published && r.state == OFF)
-                    out.add(mark(OFF) + r.label() + " " + hoursMinutes(intervalMinutes(dayDate, r.start, r.end)));
+                    out.add(mark(OFF) + airy(r.label()) + BREAK + hoursMinutes(intervalMinutes(dayDate, r.start, r.end)));
                 else out.add(r.row());
             }
             if (!summary.isEmpty()) out.add(summary);
@@ -2502,7 +2714,9 @@ public final class Logic {
             int first = Math.min(a[0], b[0]);
             int last = Math.max(a[1], b[1]);
             rows.removeIf(r -> r.start >= first && r.end <= last);
-            rows.add(new Shift(b[0], b[1], UNKNOWN, "Вимкнення перенесено", "Було " + range(a[0], a[1])));
+            Shift move = new Shift(b[0], b[1], UNKNOWN, "Вимкнення перенесено", "Було " + range(a[0], a[1]));
+            move.moved = range(a[0], a[1]);
+            rows.add(move);
         }
 
         private List<Shift> timetable(String day, int from) {
@@ -2568,6 +2782,9 @@ public final class Logic {
         return place.isEmpty() ? text : LOCATION + place + "\n" + text;
     }
 
+    /** An empty line keeps the days of one notice apart. */
+    private static final String NEXT_DAY = "\n\n";
+
     private static String dated(Note n) {
         DayChange d = n.display;
         return d.heading() + "\n" + d.body();
@@ -2576,10 +2793,6 @@ public final class Logic {
     private static String summaryPair(DayChange a, DayChange b) {
         boolean mixed = a.published != b.published;
         return a.line(mixed) + "\n" + b.line(mixed);
-    }
-
-    private static String mixedBlock(DayChange d) {
-        return d.heading() + "\n" + d.body();
     }
 
     static String overnight(DayChange a, DayChange b) {
@@ -2600,17 +2813,13 @@ public final class Logic {
             Shift r = b.rows.get(0);
             n.brief = named(a.shortDate + "–" + b.shortDate, "1 зміна")
                     + (a.comparable && b.comparable ? "\n" + DayChange.comparison(a.difference + b.difference) : "");
-            n.text = mark(r.state) + span + "\n" + r.action + "\n" + a.date + "\n" + a.footer()
-                    + "\n" + b.date + "\n" + b.footer();
+            n.text = mark(r.state) + span + "\n" + r.action + NEXT_DAY + a.date + "\n" + a.footer()
+                    + NEXT_DAY + b.date + "\n" + b.footer();
             return;
         }
         n.brief = summaryPair(a, b);
-        if (a.published != b.published) {
-            n.title = "Оновлення графіка";
-            n.text = mixedBlock(a) + "\n" + mixedBlock(b);
-        } else {
-            n.text = dated(first) + "\n" + dated(second);
-        }
+        if (a.published != b.published) n.title = "Оновлення графіка";
+        n.text = dated(first) + NEXT_DAY + dated(second);
     }
 
     /** Merge only days that passed the place's preferences and duplicate checks. */
@@ -2631,14 +2840,16 @@ public final class Logic {
         } else if (first.display.published) {
             n.publicationDay = first.day;
             n.expandedTitle = named(n.title, first.display.date);
-            n.brief = named(first.display.shortDate, first.display.brief());
-            n.text = first.display.publication(first.key);
+            n.brief = first.display.publishedBrief();  // the title says which day
+            n.text = first.display.body();
             if (!place.isEmpty()) place = withQueue(p, place);
         } else {
             n.brief = named(first.display.shortDate, first.summary);
             n.text = dated(first);
         }
-        n.groupText = named(label, n.brief.replace("\n", BREAK));
+        String line = n.brief.replace("\n", BREAK);
+        if (!n.publicationDay.isEmpty()) line = named(first.display.shortDate, line);  // the group has no such title
+        n.groupText = named(label, line);
         n.brief = compactPlace(label, n.brief);
         n.text = located(place, n.text);
         return n;
@@ -2691,8 +2902,8 @@ public final class Logic {
      * a poll ago (minus 2 minutes of slack), so the alarm and the periodic job never both wake the
      * radio. A region that failed keeps its old time and is tried again.
      */
-    static boolean dueForFetch(long checkedAt, long now) {
-        return checkedAt <= 0 || now < checkedAt || now - checkedAt >= POLL_S - 120;
+    static boolean dueForFetch(long checkedAt, long now, long poll) {
+        return checkedAt <= 0 || now < checkedAt || now - checkedAt >= poll - 120;
     }
 
     static long nextRedraw(String timeline, LocalDate date, long now, Alerts alerts) {
@@ -2973,6 +3184,10 @@ public final class Logic {
         }
         List<String> sentences = new ArrayList<>();
         if (!certain.isEmpty()) sentences.add("Завтра без світла " + String.join(", ", certain));
+        else if (!possible.isEmpty()) {
+            String first = possible.get(0);
+            possible.set(0, "Завтра " + first.substring(0, 1).toLowerCase(Locale.ROOT) + first.substring(1));
+        }
         sentences.addAll(possible);
         if (day.indexOf('2') >= 0) sentences.add("Завтра графік неповний");
         return sentences.isEmpty() ? "Завтра без вимкнень" : String.join(". ", sentences);

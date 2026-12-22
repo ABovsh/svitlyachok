@@ -142,13 +142,16 @@ public class ReviewLogicTest {
     @Test public void publicationNamesCertainAndPossibleOutages() {
         Logic.Notice notice = publication(OCT30.plusDays(1), repeat('1', 16) + repeat('0', 4)
                 + repeat('1', 16) + repeat('3', 2) + repeat('1', 10));
-        assertTrue(notice.brief, notice.brief.contains("1 вимкнення і можливі"));
+        assertTrue(notice.brief, notice.brief.endsWith("1 вимкнення і можливі · ⚡ від 87%"));
+        assertTrue("the light that is sure", notice.text.endsWith("⚡ Світло від 21 год"));
+        // every hour may go: no light is promised
+        assertEquals("Є можливі вимкнення", publication(OCT30.plusDays(1), repeat('3', 48)).brief);
     }
 
     @Test public void publicationNamesPossibleRestorationAfterOutage() {
         Logic.Notice notice = publication(OCT30.plusDays(1), repeat('1', 20) + repeat('0', 4)
                 + repeat('3', 6) + repeat('1', 18));
-        assertTrue(notice.text, notice.text.contains("12:00–15:00 · " + POSSIBLE_ON));
+        assertTrue(notice.text, notice.text.contains("12:00\u00a0–\u00a015:00 · " + POSSIBLE_ON));
     }
 
     @Test public void publicationNamesMidnightPossibilityFromThePreviousDay() {
@@ -160,7 +163,7 @@ public class ReviewLogicTest {
         data.days.put(OCT30, Map.of(place.group, today));
         data.days.put(OCT30.plusDays(1), Map.of(place.group, "3333" + repeat('1', 44)));
         Logic.Notice notice = Logic.scheduleNotice(place, Logic.notes(place, before, data, at(20, 0)));
-        assertTrue(notice.text, notice.text.contains("00:00–02:00 · " + POSSIBLE_ON));
+        assertTrue(notice.text, notice.text.contains("00:00\u00a0–\u00a002:00 · " + POSSIBLE_ON));
     }
 
     @Test public void gridTipNamesPossibleRestorationAfterOutage() {
@@ -200,7 +203,7 @@ public class ReviewLogicTest {
     @Test public void springPublicationUsesElapsedTimeForDurationsAndShare() {
         LocalDate day = LocalDate.of(2026, 3, 29);
         Logic.Notice notice = publication(day, repeat('1', 4) + repeat('0', 6) + repeat('1', 38));
-        assertTrue(notice.text, notice.text.contains("02:00–05:00 2 год"));
+        assertTrue(notice.text, notice.text.contains("02:00\u00a0–\u00a005:00 · 2 год"));
         assertTrue(notice.text, notice.text.contains("21 год · 91%"));
     }
 
@@ -222,7 +225,7 @@ public class ReviewLogicTest {
 
     @Test public void shortPublicationDatePadsOnlyTheMonth() {
         Logic.Notice notice = publication(LocalDate.of(2027, 1, 5), ON);
-        assertTrue(notice.brief, notice.brief.startsWith("5.01 · "));
+        assertTrue(notice.groupText, notice.groupText.startsWith("5.01 · "));
     }
 
     @Test public void missingFirstDownloadDoesNotClaimNothingWasPublished() {

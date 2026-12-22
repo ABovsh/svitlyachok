@@ -28,7 +28,7 @@ public class NoticeCatalogTest {
         return d;
     }
 
-    /** One scheme for every schedule notice: "place · date · what", then what it does to the light. */
+    /** "place · date · what", then what it does to the light; a published day is named by the title. */
     private Logic.Notice schedule(String name, String place, String t0, String t1, String a0, String a1, long now, String brief) {
         Logic.Place p = new Logic.Place();
         p.id = "p1";
@@ -73,10 +73,10 @@ public class NoticeCatalogTest {
         schedule("Зміна обох днів", "Дім", base, base, r('0', 2) + r('1', 14) + r('0', 8) + r('1', 24), r('1', 18) + r('0', 8) + r('1', 22), at(0, 10), "Дім · 30.10 · 1 зміна · −1 год\n31.10 · 1 зміна · стільки ж");
         schedule("Сьогодні змінено, завтра опубліковано", "Дім", base, null, r('0', 2) + r('1', 14) + r('0', 8) + r('1', 24), base, at(0, 10), "Дім · 30.10 · 1 зміна · −1 год\n31.10 · опубліковано · 1 вимкнення");
         schedule("Вимкнення через північ", "Дім", full, full, r('1', 44) + r('0', 4), r('0', 4) + r('1', 44), at(18, 0), "Дім · 30.10–31.10 · 1 зміна\nСвітла на 4 год менше");
-        schedule("Опубліковано завтра", "Дім", base, null, base, base, at(20, 0), "Дім · 31.10 · 1 вимкнення\n20 год світла · 83%");
-        schedule("Опубліковано сьогодні", "Дім", null, null, base, null, at(7, 0), "Дім · 30.10 · 1 вимкнення\n20 год світла · 83%");
+        schedule("Опубліковано завтра", "Дім", base, null, base, base, at(20, 0), "Дім · 1 вимкнення · ⚡ 83%");
+        schedule("Опубліковано сьогодні", "Дім", null, null, base, null, at(7, 0), "Дім · 1 вимкнення · ⚡ 83%");
         schedule("Опубліковано обидва дні", "Дім", null, null, base, base, at(7, 0), "Дім · 30.10 · 1 вимкнення · 20 год світла\n31.10 · 1 вимкнення · 20 год світла");
-        schedule("Опубліковано завтра без вимкнень", "Дім", base, null, base, full, at(20, 0), "Дім · 31.10 · без вимкнень\n24 год світла · 100%");
+        schedule("Опубліковано завтра без вимкнень", "Дім", base, null, base, full, at(20, 0), "Дім · без вимкнень · ⚡ 100%");
         String tl = base + base;
         event("Нагадування · вимкнуть", Logic.Event.SOON_OFF, tl, at(8, 0), at(7, 30));
         event("Нагадування · увімкнуть", Logic.Event.SOON_ON, tl, at(12, 0), at(11, 30));

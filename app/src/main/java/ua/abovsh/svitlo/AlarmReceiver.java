@@ -9,7 +9,7 @@ public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         if (Sync.ACTION_DISMISS.equals(i.getAction())) {
-            Sync.updateNotificationGroup(c);
+            Sync.dismissed(c, i);
             return;
         }
         Sync.fireDue(c);

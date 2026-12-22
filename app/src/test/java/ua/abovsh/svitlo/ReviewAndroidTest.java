@@ -93,7 +93,7 @@ public class ReviewAndroidTest extends AndroidRegressionFixture {
         Prefs.savePlaces(context, List.of(place(PLACE, "Майстерня")));
         try (var controller = Robolectric.buildActivity(SettingsActivity.class).setup()) {
             View view = controller.get().findViewById(android.R.id.content);
-            assertText(view, "Для кожного місця графік і нагадування показуються окремо; нове сповіщення того самого виду замінює попереднє. Поки є віджет або сповіщення, графік перевіряється приблизно раз на 15 хвилин.");
+            assertText(view, "Для кожного місця графік і нагадування показуються окремо; нове сповіщення того самого виду замінює попереднє. Поки є віджет або сповіщення, графік перевіряється приблизно кожні 10 хвилин через Wi-Fi і кожні 15 через мобільний інтернет.");
         }
     }
 
@@ -318,8 +318,8 @@ public class ReviewAndroidTest extends AndroidRegressionFixture {
         }
         try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
             Widgets.offer(host.get(), area);
-            android.app.AlertDialog offer = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-            assertEquals("Віджет для «Черга 3.2 · Київська обл.»", shadowOf(offer).getTitle().toString());
+            android.app.Dialog offer = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertText(offer.getWindow().getDecorView(), "Віджет для «Черга 3.2 · Київська обл.»");
             offer.dismiss();
         }
     }

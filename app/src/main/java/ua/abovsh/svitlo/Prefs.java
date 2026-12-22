@@ -82,12 +82,13 @@ final class Prefs {
         list.removeIf(pl -> pl.id.equals(id));
         savePlaces(c, list);
         h(c).edit().remove(id).apply();
-        p(c).edit().remove(ALERTS + id).remove("mute_" + id).remove(NOTES + id).remove(CHANGE + id).apply();
+        p(c).edit().remove(ALERTS + id).remove("mute_" + id).remove(NOTES + id).remove(CHANGE + id).remove(READ + id).remove(HELD + id)
+                .putStringSet(FIRED, Logic.firedWithout(fired(c), id)).apply();
         if (id.equals(current(c))) setCurrent(c, "");
     }
 
     static Set<String> regions(Context c) {
-        Set<String> out = new HashSet<>();
+        Set<String> out = new java.util.LinkedHashSet<>();  // in the order of the places
         for (Logic.Place pl : places(c)) out.add(pl.region);
         return out;
     }
@@ -224,9 +225,32 @@ final class Prefs {
         p(c).edit().putString(CHANGE + place, change).apply();
     }
 
+    private static final String HELD = "held_";
+
+    /** A day the source published and the app holds back as a draft; empty: none. */
+    static String held(Context c, String place) {
+        return p(c).getString(HELD + place, "");
+    }
+
+    static void setHeld(Context c, String place, String day) {
+        if (!day.equals(held(c, place))) p(c).edit().putString(HELD + place, day).apply();
+    }
+
+    private static final String READ = "read_";
+
+    /** Until when the notice of an outage just told is left to be read; 0: nothing to wait for. */
+    static long readUntil(Context c, String place, long now) {
+        long until = p(c).getLong(READ + place, 0);
+        return until > now + Logic.READ_S ? 0 : until;  // the clock was moved back
+    }
+
+    static void setReadUntil(Context c, String place, long until) {
+        p(c).edit().putLong(READ + place, until).apply();
+    }
+
     /** What was said about a place: a new queue starts clean. */
     static void forgetNotices(Context c, String place) {
-        p(c).edit().remove(NOTES + place).remove(CHANGE + place).putStringSet(FIRED, Logic.firedWithout(fired(c), place)).apply();
+        p(c).edit().remove(NOTES + place).remove(CHANGE + place).remove(HELD + place).remove(READ + place).putStringSet(FIRED, Logic.firedWithout(fired(c), place)).apply();
     }
 
     static void reminderTiming(Context c, long planned, long actual) {
@@ -266,6 +290,12 @@ final class Prefs {
         });
         s.add(key);
         p(c).edit().putStringSet(FIRED, s).apply();
+    }
+
+    /** The app itself took a reminder back: the same change may be told again. */
+    static void forgetFired(Context c, String key) {
+        Set<String> s = fired(c);
+        if (s.remove(key)) p(c).edit().putStringSet(FIRED, s).apply();
     }
 
     // ---- look --------------------------------------------------------------------

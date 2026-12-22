@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -137,10 +139,14 @@ final class Ui {
         return new Pal(dark);
     }
 
-    /** A system dialog in the theme chosen in the app, which may differ from the phone's. */
-    static android.app.AlertDialog.Builder dialog(Context c) {
-        return new android.app.AlertDialog.Builder(c, pal(c).dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert
-                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+    /** TalkBack calls this view a button. */
+    static void button(View v) {
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.setClassName(android.widget.Button.class.getName());
+            }
+        });
     }
 
     private static Typeface variable(Context c, String file, int weight) {
@@ -312,11 +318,17 @@ final class Ui {
 
     static final String[] MONTHS = {"січня", "лютого", "березня", "квітня", "травня", "червня",
         "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"};
+    static final String[] WEEK = {"пн", "вт", "ср", "чт", "пт", "сб", "нд"};
     static final String[] DAYS = {"понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота", "неділя"};
 
     /** "п'ятниця, 30 жовтня" */
     static String date(java.time.LocalDate d) {
         return DAYS[d.getDayOfWeek().getValue() - 1] + ", " + d.getDayOfMonth() + " " + MONTHS[d.getMonthValue() - 1];
+    }
+
+    /** The same date where the whole day of the week has no room. */
+    static String shortDate(java.time.LocalDate d) {
+        return WEEK[d.getDayOfWeek().getValue() - 1] + ", " + d.getDayOfMonth() + " " + MONTHS[d.getMonthValue() - 1];
     }
 
     /** An icon on a tinted disc, as the buttons and rows show a state or a section. */

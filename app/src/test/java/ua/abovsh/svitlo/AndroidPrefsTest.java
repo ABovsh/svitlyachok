@@ -50,6 +50,17 @@ public class AndroidPrefsTest extends AndroidRegressionFixture {
     }
 
     @Test
+    public void aRemovedPlaceLeavesNothingBehind() {
+        Prefs.savePlaces(context, List.of(place(FIRST, "Дім"), place(SECOND, "Дача")));
+        Prefs.setAlerts(context, SECOND, new Logic.Alerts());
+        android.content.SharedPreferences prefs = context.getSharedPreferences("prefs", Context.MODE_PRIVATE);
+        prefs.edit().putString("held_" + SECOND, "1").putStringSet("fired", java.util.Set.of(FIRST + "|100", SECOND + "|100")).commit();
+        Prefs.removePlace(context, SECOND);
+        assertEquals(java.util.Set.of(FIRST + "|100"), prefs.getStringSet("fired", java.util.Set.of()));
+        for (String key : prefs.getAll().keySet()) assertFalse(key, key.endsWith("_" + SECOND));
+    }
+
+    @Test
     public void savedPlacesBecomeShortcutsThatOpenThem() {
         android.content.pm.ShortcutManager sm = context.getSystemService(android.content.pm.ShortcutManager.class);
         Prefs.savePlaces(context, List.of(place(FIRST, "Дім"), place(SECOND, "Дача")));

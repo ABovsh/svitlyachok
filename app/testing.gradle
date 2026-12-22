@@ -19,6 +19,9 @@ android {
         unitTests.includeAndroidResources = true
         unitTests.all {
             dependsOn robolectricJars
+            // Robolectric loads the app's classes itself, without a location: count what its tests run too.
+            jacoco.includeNoLocationClasses = true
+            jacoco.excludes = ['jdk.*']
             systemProperty 'robolectric.offline', 'true'
             systemProperty 'robolectric.dependency.dir', robolectricJars.get().destinationDir.path
         }

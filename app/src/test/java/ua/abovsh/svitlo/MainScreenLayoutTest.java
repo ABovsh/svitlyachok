@@ -274,6 +274,30 @@ public class MainScreenLayoutTest {
         }
     }
 
+    /** Quarter of an hour before a change the card is lit up: a colour, and nothing in it moves. */
+    @Test
+    public void aLitCardStandsAsItStoodBefore() throws Exception {
+        for (int width : new int[] {320, 360, 411}) {
+            for (float scale : new float[] {1f, 1.3f}) {
+                var app = MainScreenGeometryFixture.profile(width, scale, "light", DPI);
+                MainScreenGeometryFixture.seed(app, "light", Scenario.NORMAL, 15);
+                Logic.Now n = WidgetArt.model(app, Sync.now(), "p4").now;
+                int[] calm = rows(app, n, false, width);
+                int[] lit = rows(app, n, true, width);
+                assertEquals(calm.length, lit.length);
+                for (int i = 0; i < calm.length; i++) assertEquals(width + "/" + scale + " row " + i, calm[i], lit[i], Ui.dp(app, 1));
+            }
+        }
+    }
+
+    /** The height of the card and where every line of it stands. */
+    private static int[] rows(android.content.Context app, Logic.Now n, boolean lit, int width) {
+        HeroCard card = new HeroCard(app, Ui.pal(app), "Робота", n, Logic.heroFuture(n, ""), lit);
+        ViewGeometry.layout(card, Ui.dp(app, width - 32), 0, View.MeasureSpec.UNSPECIFIED);
+        return java.util.stream.IntStream.concat(java.util.stream.IntStream.of(card.getHeight()),
+                descendants(card, TextView.class).stream().mapToInt(t -> t.getTop() + t.getBaseline())).toArray();
+    }
+
     /**
      * What follows the event stands beside its clock for a switch-on as for an outage, and on a
      * narrow phone the clocks give up to a fifth of their size rather than hide it (2026-12-13:

@@ -298,6 +298,7 @@ final class SimWorld {
     private final class Answer extends HttpURLConnection {
         private String body;
         private int code;
+        private final long began = Sync.now();
 
         Answer(URL url) { super(url); }
 
@@ -317,7 +318,7 @@ final class SimWorld {
             if (!schedule(url)) return HTTP_UNAVAILABLE;
             if (slow > 0) {
                 long wait = Math.min(slow, getReadTimeout() / 1000L);
-                pass.accept(wait);
+                pass.accept(Math.max(0, began + wait - Sync.now()));  // two requests of one moment wait side by side
                 if (wait < slow) throw new SocketTimeoutException("slow");
             }
             Runnable during = meanwhile;

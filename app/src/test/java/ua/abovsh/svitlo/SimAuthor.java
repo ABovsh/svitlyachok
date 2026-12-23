@@ -56,9 +56,9 @@ final class SimAuthor {
         };
         now = plan.at(0, LocalTime.of(0, 1));
         settle(14 * 60);
-        int fate = dice.nextInt(12);
-        if (fate == 0) forgotten(any());
-        if (fate == 1) left(any());
+        int fate = dice.nextInt(6);
+        if (fate == 0) forgotten();
+        if (fate == 1) left();
         while (now < plan.end() - 2 * HOUR) {
             LocalDate day = Logic.today(now);
             long evening = plan.at((int) (day.toEpochDay() - plan.start.toEpochDay()), LocalTime.of(17, 0)) + dice.nextInt(5 * 60) * MINUTE;
@@ -112,24 +112,32 @@ final class SimAuthor {
         now = back;
     }
 
-    private String forgotten = "";
+    private String left = "";  // the region whose archives go their own way
 
     /** The oblenergo has no outages, and then every archive of it stands still for days: the calm must not last for ever. */
-    private void forgotten(Spot spot) {
-        if (RegionalFeed.IF.equals(spot.region) || RegionalFeed.CV.equals(spot.region)) return;
+    void forgotten() {
+        Spot spot = archived();
+        if (spot == null) return;
         step("clear", spot.region, "on");
-        forgotten = spot.region;
         long back = now;
         now += 20 * MINUTE;
         for (int which = 0; which < 2; which++) step("archive", spot.region, which, SimWorld.STILL);
         now = back;
+        left = spot.region;
+    }
+
+    /** A place whose schedule comes from two archives; null: there is none. */
+    private Spot archived() {
+        return spots.stream().filter(spot -> !RegionalFeed.IF.equals(spot.region) && !RegionalFeed.CV.equals(spot.region)
+                && Logic.region(spot.region).urls.length > 1).findFirst().orElse(null);
     }
 
     /** The first archive is left behind for good, with days in it that go by; the second one lives on. */
-    private void left(Spot spot) {
-        if (RegionalFeed.IF.equals(spot.region) || RegionalFeed.CV.equals(spot.region) || Logic.region(spot.region).urls.length < 2) return;
-        forgotten = spot.region;
+    void left() {
+        Spot spot = archived();
+        if (spot == null) return;
         step("archive", spot.region, 0, SimWorld.STILL);
+        left = spot.region;
     }
 
     static String queue(String region, int i) {
@@ -138,7 +146,10 @@ final class SimAuthor {
 
     Spot any() { return spots.get(dice.nextInt(spots.size())); }
 
-    void step(String verb, Object... args) { plan.add(now, verb, args); }
+    void step(String verb, Object... args) {
+        if (verb.equals("archive") && args[0].equals(left)) return;
+        plan.add(now, verb, args);
+    }
 
     void alerts(Spot spot) {
         List<Object> words = new ArrayList<>(List.of(spot.name));
@@ -303,7 +314,7 @@ final class SimAuthor {
     }
 
     void gone(Spot spot) {
-        if (spot.region.equals(forgotten)) return;
+        if (spot.region.equals(left)) return;
         if (RegionalFeed.IF.equals(spot.region) || RegionalFeed.CV.equals(spot.region)) return;  // these sites have no such word
         step("clear", spot.region, "on");
         long back = now;
@@ -340,7 +351,7 @@ final class SimAuthor {
     }
 
     private void archive(Spot spot) {
-        if (spot.region.equals(forgotten)) return;
+        if (spot.region.equals(left)) return;
         String[] modes = {SimWorld.DOWN, SimWorld.STILL, SimWorld.BLIND, SimWorld.WORKS};
         int which = dice.nextInt(4) == 0 ? 1 : 0;
         step("archive", spot.region, which, modes[dice.nextInt(modes.length)]);
@@ -373,6 +384,7 @@ final class SimAuthor {
 
     /** The place is given another queue, or another region. */
     void move(Spot spot) {
+        if (spot.region.equals(left)) return;  // whoever lives there stays, to see what comes of it
         String region = dice.nextBoolean() ? spot.region : REGIONS[dice.nextInt(REGIONS.length)];
         Spot moved = new Spot(spot.name, region, queue(region, 3 + dice.nextInt(3)));
         for (Spot other : spots) if (other.region.equals(region) && other.queue.equals(moved.queue)) return;

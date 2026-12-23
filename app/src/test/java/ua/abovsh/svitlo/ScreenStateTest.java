@@ -5,7 +5,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -221,6 +223,96 @@ public class ScreenStateTest extends AndroidRegressionFixture {
         }
     }
 
+    @Test
+    public void aMinuteThatChangesNothingRebuildsNothing() throws Exception {
+        clock(10, 1);
+        publish(cut(30, 32), null);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            DayHeader day = find(root(host.get()), DayHeader.class, h -> true);
+            clock(10, 2);
+            host.get().onTick();
+            assertSame("the same views, with the focus and the scroll of the person", day, find(root(host.get()), DayHeader.class, h -> true));
+            publish(cut(28, 32), null);
+            clock(10, 3);
+            host.get().onTick();
+            assertNotSame("a new schedule is drawn", day, find(root(host.get()), DayHeader.class, h -> true));
+        }
+    }
+
+    @Test
+    public void theHoursOpenedFromTheMainScreenFollowANewSchedule() throws Exception {
+        clock(10, 0);
+        publish(cut(30, 32), null);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            find(root(host.get()), DayHeader.class, View::hasOnClickListeners).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNotNull(spoken(sheet(), "15:00–16:00. Світла немає"));
+            publish(cut(36, 40), null);
+            clock(10, 1);
+            host.get().onTick();
+            assertNull(spoken(sheet(), "15:00–16:00. "));
+            assertNotNull(spoken(sheet(), "18:00–20:00. Світла немає"));
+        }
+    }
+
+    /** Checked in the background or by an alarm: the screen on view does not wait for its next minute. */
+    @Test
+    public void aCheckRedrawsTheScreenOnView() throws Exception {
+        clock(10, 0);
+        publish(cut(30, 32), null);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            assertNotNull(words(root(host.get()), "15:00"));
+            publish(cut(36, 40), null);
+            Sync.apply(context);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(words(root(host.get()), "15:00"));
+            assertNotNull(words(root(host.get()), "18:00"));
+        }
+    }
+
+    /** The queue, the name and the light may all be the same in the new region. */
+    @Test
+    public void aNewRegionAloneIsShownAtOnce() throws Exception {
+        clock(10, 0);
+        emergency("kyiv_region");
+        emergency("lviv");
+        home.region = "kyiv_region";
+        Logic.Place work = place(WORK, "Майстерня");
+        work.region = "lviv";
+        Prefs.savePlaces(context, List.of(home, work));
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            host.get().onTick();  // both regions are checked: nothing else can redraw the screen
+            assertNull(spoken(root(host.get()), "Дім · Львівська область"));
+            home.region = "lviv";
+            Prefs.savePlaces(context, List.of(home, work));
+            host.get().onTick();
+            assertNotNull(spoken(root(host.get()), "Дім · Львівська область"));
+        }
+    }
+
+    /** A check at 10:15 and a reminder at 10:20 wake the phone once: the reminder asks the sources too. */
+    @Test
+    public void aReminderSoonAfterACheckTakesItsPlace() throws Exception {
+        clock(10, 0);
+        publish(cut(21, 23), null);
+        Logic.Alerts alerts = Logic.newPlaceAlerts();
+        alerts.leadOff = 10;
+        Prefs.setAlerts(context, HOME, alerts);
+        Sync.apply(context);
+        assertEquals(List.of(at(10, 20)), alarms());
+        alerts.leadOff = 0;  // at 10:30: later than the next picture, the check keeps its time
+        Prefs.setAlerts(context, HOME, alerts);
+        Sync.apply(context);
+        assertEquals(List.of(at(10, 15), at(10, 30)), alarms());
+    }
+
+    private List<Long> alarms() {
+        return shadowOf(context.getSystemService(AlarmManager.class)).getScheduledAlarms().stream()
+                .map(alarm -> alarm.triggerAtTime / 1000).sorted().toList();
+    }
+
     // ---- what was chosen survives the app being closed by the phone -----------------------
 
     @Test
@@ -241,6 +333,32 @@ public class ScreenStateTest extends AndroidRegressionFixture {
             assertEquals(SECOND_QUEUE, Prefs.place(context, HOME).group);
             assertEquals("Майстерня", Prefs.place(context, HOME).name);
         }
+    }
+
+    /** The statistics and the last change are of one queue: a new name keeps them, a new queue does not. */
+    @Test
+    public void aNewNameKeepsTheHistoryAndANewQueueStartsItsOwn() throws Exception {
+        clock(10, 0);
+        publish(cut(20, 24), null);
+        LocalDate yesterday = DAY.minusDays(1);
+        Prefs.saveHistory(context, HOME, new HashMap<>(Map.of(yesterday, cut(2, 6))));
+        Prefs.setNotes(context, HOME, "old");
+        try (var host = Robolectric.buildActivity(SetupActivity.class, editor()).setup()) {
+            find(root(host.get()), EditText.class, e -> true).setText("Майстерня");
+            words(root(host.get()), "Зберегти").performClick();
+        }
+        assertEquals("Майстерня", Prefs.place(context, HOME).name);
+        assertEquals(cut(2, 6), Prefs.history(context, HOME).get(yesterday));
+        assertEquals("old", Prefs.notes(context, HOME));
+        try (var host = Robolectric.buildActivity(SetupActivity.class, editor()).setup()) {
+            words(root(host.get()), "1.2").performClick();
+            words(root(host.get()), "Зберегти").performClick();
+            PanelsAndWordsTest.press(ShadowDialog.getLatestDialog(), "Змінити");
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertEquals(SECOND_QUEUE, Prefs.place(context, HOME).group);
+        assertNull(Prefs.history(context, HOME).get(yesterday));
+        assertEquals("", Prefs.notes(context, HOME));
     }
 
     @Test

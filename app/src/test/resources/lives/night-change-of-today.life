@@ -1,0 +1,7 @@
+# an outage of 05:00 was published at 04:30, known at 04:45 and never told
+start 2026-11-20
+0 00:01 publish ivano_frankivsk GPV1.1 0 111111110000011110000000000111111111111111111111
+0 01:28 place home ivano_frankivsk GPV1.1
+0 01:28 alerts home off:0 on:60 schedule
+1 04:30 publish ivano_frankivsk GPV1.1 0 111111111100111111111110000000011111111111111000
+end 2

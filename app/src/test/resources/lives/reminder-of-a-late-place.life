@@ -1,0 +1,6 @@
+# a place set up ten minutes before an outage had its alarm set for the outage after it
+start 2026-11-20
+0 00:01 publish ivano_frankivsk GPV1.1 0 111111111110001100011011111111111111111111111111
+0 07:50 place home ivano_frankivsk GPV1.1
+0 07:50 alerts home off:0
+end 1

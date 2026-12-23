@@ -1,0 +1,6 @@
+# a place set up late in the evening: its schedule of the next day came by midnight and was never told
+start 2026-11-20
+1 21:34:15 publish kyiv_region GPV6.2 1 111111100000111111111111111111111111111111111111
+1 22:28:20 publish kyiv_region GPV5.1 0 111111111100000000011111111111111111111111111111
+1 22:34:20 queue home kyiv_region GPV5.1
+end 2

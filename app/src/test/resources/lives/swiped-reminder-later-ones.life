@@ -1,0 +1,7 @@
+# a notice swiped away before dawn left the outage of 06:00 without an alarm
+start 2026-11-20
+0 00:01 publish kyiv GPV1.1 0 110111111111011111111111111111111111111111111111
+0 01:37 place home kyiv GPV1.1
+0 01:37 alerts home off:0 on:60 schedule
+0 05:41 swipe home reminder
+end 1

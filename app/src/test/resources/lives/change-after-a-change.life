@@ -1,0 +1,8 @@
+# a second change came an hour after the first, and the notice of the first stayed in the shade
+start 2026-11-20
+0 00:01 publish dnipro GPV1.1 0 111000000011111111110000001111111111110111111111
+0 01:11 place home dnipro GPV1.1
+0 09:43:35 publish dnipro GPV1.1 0 111000000011011001111100001111111111110111111111
+0 10:45:14 publish dnipro GPV1.1 0 111000000011011001111101001111111111110111111111
+0 10:45:32 alerts home off:60 on:30
+end 1

@@ -48,6 +48,7 @@ final class Store {
     private static final String TAIL = "tail_";      // the tag of the end of the file, seen at the last check
     private static final String PASSED = "passed_";  // a file of another source read and not taken: its address, tag and day
     private static final String[] SOURCES = {"first_", "second_"};  // what each source last said, see Answer
+    private static final String CALM = "calm_";      // since when the days ahead are what they are, and their hash
     private static final String FAULT = "fault_";    // when no source answered though the internet worked
     private static final int MAX_BYTES = 2_000_000;
     private static final int TAIL_BYTES = 600;
@@ -99,10 +100,25 @@ final class Store {
             parsedRaw.put(region, raw);
         }
         Logic.touch(d, state(c).getLong(SOURCE + region, 0));
+        d.calmSince = calmSince(c, region, d);
         if (state(c).getBoolean(DOWN + region, false)) d.sourceOk = false;
         long now = Sync.now();
         return Logic.withoutDraft(Logic.validAt(d, now), region, now);
     }
+    private static long calmSince(Context c, String region, Logic.Data d) {
+        if (!Logic.DRAFT_REGION.equals(region)) return 0;
+        String[] calm = state(c).getString(CALM + region, "").split(" ");
+        return calm.length == 2 && calm[1].equals(Logic.daysAhead(d, Logic.today(Sync.now()))) ? Long.parseLong(calm[0]) : 0;
+    }
+
+    /** Remembers when the source set the days ahead, for the region that posts drafts of them. */
+    private static void calm(Context c, String region, Logic.Data d) {
+        if (!Logic.DRAFT_REGION.equals(region) || calmSince(c, region, d) > 0) return;
+        String ahead = Logic.daysAhead(d, Logic.today(Sync.now()));
+        long since = d.updated > 0 ? d.updated : Sync.now();
+        if (!ahead.isEmpty()) state(c).edit().putString(CALM + region, since + " " + ahead).apply();
+    }
+
     private static boolean notices(String region) {
         Logic.Region r = Logic.region(region);
         return r != null && r.notices();
@@ -444,6 +460,7 @@ final class Store {
         String from = saved(c, URL_OF + region);
         if (from != null && !from.equals(url) && covers(c, region, previous)
                 && !Logic.preferSource(candidate, previous, Logic.region(region), url, Sync.now())) return OLDER;
+        calm(c, region, candidate);
         String kept = Logic.compactFile(raw);
         boolean same = kept.equals(prefs(c).getString(JSON + region, null));
         if (!same) prefs(c).edit().putString(JSON + region, kept).remove(CHECKED + region).remove(ETAG + region).remove(URL_OF + region).apply();

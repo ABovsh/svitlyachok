@@ -1,0 +1,12 @@
+# an outage that ends tomorrow is told so by the tiles of two places and by both widgets, not only by the card
+start 2026-11-20
+0 00:01 publish lviv GPV1.1 0 111111111111111111111111111111111111111111000000
+0 00:01 publish lviv GPV2.1 0 111111111111111111111111111111111111111111110000
+0 07:00 place home lviv GPV1.1
+0 07:01 place work lviv GPV2.1
+0 07:02 widget 1 home small
+0 07:03 widget 2 work large
+0 18:00 publish lviv GPV1.1 1 000011111111111111111111111111111111111111111111
+0 18:00 publish lviv GPV2.1 1 000000111111111111111111111111111111111111111111
+0 22:30 look
+end 1

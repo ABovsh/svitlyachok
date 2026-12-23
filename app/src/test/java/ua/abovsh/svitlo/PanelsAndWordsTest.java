@@ -248,6 +248,21 @@ public class PanelsAndWordsTest {
         }
     }
 
+    /** Large letters on a narrow screen: the summary takes a line of its own and wraps, its beginning is never cut off. */
+    @Test
+    public void aLongSummaryOfADayStaysOnTheScreen() throws Exception {
+        screen(280, 2f, LIGHT, Scenario.NORMAL);
+        Context app = org.robolectric.RuntimeEnvironment.getApplication();
+        DayHeader head = new DayHeader(app, Ui.pal(app), "Завтра", List.of("ще не опубліковано, зазвичай о 20–22 год"), Color.BLACK, null);
+        int width = Ui.dp(app, 200);
+        head.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
+        head.layout(0, 0, width, head.getMeasuredHeight());
+        TextView summary = texts(head).get(1);
+        assertTrue("begins at " + summary.getLeft(), summary.getLeft() >= 0);
+        assertTrue("under the title", summary.getTop() >= texts(head).get(0).getBottom());
+        assertTrue("to its last line", summary.getBottom() <= head.getHeight());
+    }
+
     @Test
     public void aQuestionStandsInAPanelOfTheApp() throws Exception {
         for (String theme : new String[] {DARK, LIGHT}) {

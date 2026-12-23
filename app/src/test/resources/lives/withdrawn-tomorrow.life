@@ -1,0 +1,8 @@
+# "no outages" was announced for two days and taken back; the next day had no schedule, and the statistics called it all light
+start 2026-11-20
+0 00:01 publish vinnytsia GPV2.2 0 111111111100000011111100000111111111111111111111
+0 00:25 place home vinnytsia GPV2.2
+0 09:51 clear vinnytsia on
+0 12:01 clear vinnytsia off
+1 09:47 look
+end 2

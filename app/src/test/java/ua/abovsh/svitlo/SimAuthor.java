@@ -14,8 +14,8 @@ import java.util.Random;
  * the app did, and aims at the minutes around a reminder: that is where defects live, not in quiet hours.
  */
 final class SimAuthor {
-    private static final int SLOTS = 48;
-    private static final long MINUTE = 60;
+    static final int SLOTS = 48;
+    static final long MINUTE = 60;
     private static final long HOUR = 3600;
     private static final String[] REGIONS = {"kyiv_region", "lviv", "vinnytsia", "dnipro", RegionalFeed.IF, "zaporizhzhia",
         RegionalFeed.CV, "poltava", "kyiv", "mykolaiv"};
@@ -26,19 +26,26 @@ final class SimAuthor {
     private static final String EMERGENCY = "Застосовано екстрені відключення.";
     private static final String CALM = "Діють графіки погодинних відключень.";
 
-    private record Spot(String name, String region, String queue) {}
+    record Spot(String name, String region, String queue) {}
 
-    private final Random dice;
-    private final SimPlan plan = new SimPlan();
-    private final List<Spot> spots = new ArrayList<>();
-    private final Map<String, String> truth = new HashMap<>();
-    private final Map<String, Integer> leads = new HashMap<>();
-    private long now;
+    final Random dice;
+    final SimPlan plan = new SimPlan();
+    final List<Spot> spots = new ArrayList<>();
+    final Map<String, String> truth = new HashMap<>();
+    final Map<String, Integer> leads = new HashMap<>();
+    long now;
     private boolean online = true;
     private boolean dozing;
+    private boolean nobody;  // somebody who only looks: no notification asked for, no widget
 
     SimAuthor(long seed) {
         dice = new Random(seed * 7919);
+    }
+
+    /** Every other life goes from scene to scene, the rest are left to chance. */
+    static SimPlan plan(long seed) {
+        SimAuthor author = new SimAuthor(seed);
+        return seed % 2 == 0 ? author.write() : new SimScenes(author, seed / 2).write();
     }
 
     SimPlan write() {
@@ -48,7 +55,7 @@ final class SimAuthor {
             default -> LocalDate.of(2026, 11, 20);
         };
         now = plan.at(0, LocalTime.of(0, 1));
-        settle();
+        settle(14 * 60);
         while (now < plan.end() - 2 * HOUR) {
             LocalDate day = Logic.today(now);
             long evening = plan.at((int) (day.toEpochDay() - plan.start.toEpochDay()), LocalTime.of(17, 0)) + dice.nextInt(5 * 60) * MINUTE;
@@ -63,7 +70,9 @@ final class SimAuthor {
 
     // ---- the first hours ---------------------------------------------------------------------
 
-    private void settle() {
+    /** Up to three places, their schedules known and the phone set up within so many minutes. */
+    void settle(int within) {
+        nobody = dice.nextInt(8) == 0;
         int count = 1 + dice.nextInt(NAMES.length);
         String shared = REGIONS[dice.nextInt(REGIONS.length)];
         for (int i = 0; i < count; i++) {
@@ -72,68 +81,85 @@ final class SimAuthor {
             spots.add(new Spot(NAMES[i], region, queue(region, i)));
         }
         for (Spot spot : spots) publish(spot, 0, day(spot, true));
+        if (dice.nextInt(10) == 0) firstDayAlone();
         if (dice.nextBoolean()) step("jobs", "on");
         if (dice.nextInt(3) == 0) step("net", "mobile");
-        now += (5 + dice.nextInt(14 * 60)) * MINUTE;
+        now += (5 + dice.nextInt(within)) * MINUTE;
         for (Spot spot : spots) {
             step("place", spot.name, spot.region, spot.queue);
-            if (dice.nextInt(4) > 0) alerts(spot);
+            if (nobody || dice.nextInt(4) > 0) alerts(spot);
             else leads.put(spot.name, 15);
             now += 1 + dice.nextInt(90);
         }
-        for (int i = dice.nextInt(3); i > 0; i--) step("widget", i, any().name, dice.nextBoolean() ? "large" : "small");
+        for (int i = nobody ? 0 : dice.nextInt(3); i > 0; i--) step("widget", i, any().name, dice.nextBoolean() ? "large" : "small");
         if (dice.nextInt(4) == 0) step("quiet", "on");
         if (dice.nextInt(8) == 0) step("zone", ZONES[dice.nextInt(ZONES.length)]);  // the phone is abroad
     }
 
-    private static String queue(String region, int i) {
+    /** The app is new, and nobody answers it for a while. */
+    private void firstDayAlone() {
+        long back = now;
+        for (String region : spots.stream().map(Spot::region).distinct().toList()) {
+            for (int which = 0; which < 2; which++) step("archive", region, which, SimWorld.DOWN);
+        }
+        now += (20 + dice.nextInt(300)) * MINUTE;
+        for (String region : spots.stream().map(Spot::region).distinct().toList()) {
+            for (int which = 0; which < 2; which++) step("archive", region, which, SimWorld.WORKS);
+        }
+        now = back;
+    }
+
+    static String queue(String region, int i) {
         return RegionalFeed.CV.equals(region) ? Integer.toString(i + 1) : "GPV" + (1 + i) + "." + (1 + i % 2);
     }
 
-    private Spot any() { return spots.get(dice.nextInt(spots.size())); }
+    Spot any() { return spots.get(dice.nextInt(spots.size())); }
 
-    private void step(String verb, Object... args) { plan.add(now, verb, args); }
+    void step(String verb, Object... args) { plan.add(now, verb, args); }
 
-    private void alerts(Spot spot) {
+    void alerts(Spot spot) {
         List<Object> words = new ArrayList<>(List.of(spot.name));
         String lead = LEADS[dice.nextInt(LEADS.length)];
-        if (dice.nextInt(8) > 0) words.add("off:" + lead);
-        if (dice.nextInt(8) > 0) words.add("on:" + LEADS[dice.nextInt(LEADS.length)]);
-        if (dice.nextInt(3) > 0) words.add("schedule");
+        if (!nobody && dice.nextInt(8) > 0) words.add("off:" + lead);
+        if (!nobody && dice.nextInt(8) > 0) words.add("on:" + LEADS[dice.nextInt(LEADS.length)]);
+        if (!nobody && dice.nextInt(3) > 0) words.add("schedule");
         leads.put(spot.name, Integer.parseInt(lead));
         step("alerts", words.toArray());
     }
 
     // ---- the oblenergo ---------------------------------------------------------------------------
 
-    private String key(Spot spot, LocalDate day) { return spot.region + spot.queue + day; }
+    String key(Spot spot, LocalDate day) { return spot.region + spot.queue + day; }
 
-    private void publish(Spot spot, int ahead, String slots) {
+    void publish(Spot spot, int ahead, String slots) {
         truth.put(key(spot, Logic.today(now).plusDays(ahead)), slots);
         step("publish", spot.region, spot.queue, ahead, slots);
     }
 
-    private String day(Spot spot, boolean outages) {
+    String day(Spot spot, boolean outages) {
         char[] slots = "1".repeat(SLOTS).toCharArray();
         int at = dice.nextInt(12);
         for (int i = outages ? 1 + dice.nextInt(4) : dice.nextInt(2); i > 0 && at < SLOTS; i--) {
             int to = Math.min(SLOTS, at + 1 + dice.nextInt(10));
-            Arrays.fill(slots, at, to, dice.nextInt(8) == 0 ? '3' : '0');
+            Arrays.fill(slots, at, to, dice.nextInt(8) == 0 ? '3' : dice.nextInt(40) == 0 ? SimTruth.UNKNOWN : '0');
             at = to + 1 + dice.nextInt(14);
         }
         return real(spot, slots);
     }
 
-    /** An hour of a file is one word: an outage and a possible one never share it, and some sites know no possible ones. */
-    private static String real(Spot spot, char[] slots) {
+    /** An hour of a file is one word: a half of it may only be light beside an outage; some sites know no possible ones. */
+    static String real(Spot spot, char[] slots) {
         for (int i = 0; i < SLOTS; i += 2) {
-            if (slots[i] != slots[i + 1] && slots[i] != '1' && slots[i + 1] != '1') slots[i + 1] = slots[i];
+            boolean unknown = slots[i] == SimTruth.UNKNOWN || slots[i + 1] == SimTruth.UNKNOWN;
+            if (unknown) slots[i] = SimTruth.UNKNOWN;
+            if (unknown || slots[i] != '1' && slots[i + 1] != '1') slots[i + 1] = slots[i];
         }
         String day = new String(slots);
-        return RegionalFeed.IF.equals(spot.region) ? day.replace('3', '0') : day;
+        if (RegionalFeed.CV.equals(spot.region)) return day.replace(SimTruth.UNKNOWN, '0');
+        return RegionalFeed.IF.equals(spot.region) ? day.replace('3', '0').replace(SimTruth.UNKNOWN, '0') : day;
     }
 
-    private void tomorrow() {
+    void tomorrow() {
         for (Spot spot : spots) {
             if (dice.nextInt(5) == 0) continue;  // it comes in the morning, or never
             String whole = day(spot, dice.nextInt(4) > 0);
@@ -147,7 +173,7 @@ final class SimAuthor {
     }
 
     /** What nobody announced the day before comes in the night or in the morning. */
-    private void late() {
+    void late() {
         for (Spot spot : spots) {
             if (truth.containsKey(key(spot, Logic.today(now)))) continue;
             if (dice.nextInt(6) == 0) continue;
@@ -175,7 +201,7 @@ final class SimAuthor {
         now = back;
     }
 
-    private int slot() {
+    int slot() {
         var local = Logic.z(now);
         return local.getHour() * 2 + local.getMinute() / 30;
     }
@@ -247,20 +273,25 @@ final class SimAuthor {
     private void site(Spot spot) {
         int what = dice.nextInt(4);
         if (what == 0) step("notice", spot.region, dice.nextBoolean() ? EMERGENCY : CALM);
-        else if (what == 1 && !RegionalFeed.IF.equals(spot.region) && !RegionalFeed.CV.equals(spot.region)) gone(spot);
+        else if (what == 1) gone(spot);
         else if (what == 2) away(spot);
         else remove(spot);
     }
 
-    private void gone(Spot spot) {
+    void gone(Spot spot) {
+        if (RegionalFeed.IF.equals(spot.region) || RegionalFeed.CV.equals(spot.region)) return;  // these sites have no such word
         step("clear", spot.region, "on");
         long back = now;
         now += (30 + dice.nextInt(600)) * MINUTE;
-        if (now < plan.end()) step("clear", spot.region, "off");
+        if (now < plan.end()) {
+            step("clear", spot.region, "off");
+            // a site has a schedule of today to put back, or it would still say there is none
+            if (!truth.containsKey(key(spot, Logic.today(now)))) publish(spot, 0, day(spot, true));
+        }
         now = back;
     }
 
-    private void away(Spot spot) {
+    void away(Spot spot) {
         LocalDate next = Logic.today(now).plusDays(1);
         String slots = truth.get(key(spot, next));
         if (slots == null) return;
@@ -271,7 +302,7 @@ final class SimAuthor {
         now = back;
     }
 
-    private void remove(Spot spot) {
+    void remove(Spot spot) {
         if (spots.size() < 2) return;
         step("remove", spot.name);
         spots.remove(spot);
@@ -315,7 +346,7 @@ final class SimAuthor {
     }
 
     /** The place is given another queue, or another region. */
-    private void move(Spot spot) {
+    void move(Spot spot) {
         String region = dice.nextBoolean() ? spot.region : REGIONS[dice.nextInt(REGIONS.length)];
         Spot moved = new Spot(spot.name, region, queue(region, 3 + dice.nextInt(3)));
         for (Spot other : spots) if (other.region.equals(region) && other.queue.equals(moved.queue)) return;

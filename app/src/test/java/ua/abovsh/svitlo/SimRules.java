@@ -37,7 +37,10 @@ final class SimRules {
         final Map<LocalDate, String> printed = new HashMap<>();
         /** Every day as it was last known while it went on. */
         final Map<LocalDate, String> past = new TreeMap<>();
+        /** Since when a draft has stood long enough while the app slept; 0: none. */
+        long ripe;
         long wantedSince;
+        long widgetSince;
         boolean started;
         long reminderAt;
         long reminderOf;
@@ -49,15 +52,22 @@ final class SimRules {
     private final SimLife life;
     private final SimPhone phone;
     private final SimScreens screens;
+    private final SimWords words;
     private final Map<String, Watch> watches = new TreeMap<>();
     /** Since when nothing outside keeps the app from its work, and from telling of it. */
+    /** A check every five minutes and a few by hand: with a good network nobody has to ask more often. */
+    private static final long HURRY = 16;
+    private static final long HOUR = 3600;
     private long healthySince;
     private long loudSince;
+    /** Since when the phone has no network; 0: it has one. */
+    private long offline;
 
     SimRules(SimLife life) {
         this.life = life;
         this.phone = life.phone;
         this.screens = new SimScreens(life, this);
+        this.words = new SimWords(life);
     }
 
     private static long now() { return SimPhone.now(); }
@@ -73,6 +83,8 @@ final class SimRules {
     void device(SimPlan.Step step) {
         if (List.of("net", "off", "boot", "doze", "lag").contains(step.verb())) healthySince = now();
         if (List.of("off", "boot", "allow", "channel").contains(step.verb())) loudSince = now();
+        if (phone.online()) offline = 0;
+        else if (offline == 0) offline = now();
         if ("off".equals(step.verb())) watches.values().forEach(watch -> watch.swiped = true);
         if ("channel".equals(step.verb())) watches.values().forEach(watch -> watch.swiped = true);
     }
@@ -85,6 +97,9 @@ final class SimRules {
     }
 
     void wanted(String id) { watches.get(id).wantedSince = now(); }
+
+    /** A widget of this place was put on the screen: the next check is planned from here. */
+    void shown(String id) { if (watches.containsKey(id)) watches.get(id).widgetSince = now(); }
 
     void swiped(String id, boolean reminder) { if (reminder) watches.get(id).swiped = true; }
 
@@ -112,9 +127,12 @@ final class SimRules {
         }
         if (acted) {
             if (!why.startsWith("step")) shade();
-            if (!phone.dead) alarms();
+            words.leftovers();
+            if (!phone.dead && watches.values().stream().noneMatch(watch -> watch.ripe > 0)) alarms();
         }
         widgets(why);
+        shown();
+        if (phone.held() != null && !why.equals("screen") && now() % 60 > 0) surfaces(phone.held());  // its minute turns a moment after the hour
         if (phone.asking > ALARM) life.broke("BUDGET", "an alarm asked the sources for " + phone.asking + " s");
     }
 
@@ -134,16 +152,39 @@ final class SimRules {
         reminder(place, watch);
         if (!phone.dead) judge(place, watch);
         if (acted) {
+            if (ripened(place, watch, days, why)) return;
             schedule(place, watch, days, why);
             if (!Prefs.alerts(phone.context, place.id).any() && !phone.widgets().containsKey(place.id)) return;
             fresh(place, watch, days);
         }
     }
 
+    /** A draft becomes the schedule with time alone, and the app says so at its next wake, not at a step of the life. */
+    private boolean ripened(Logic.Place place, Watch watch, Map<LocalDate, String> days, String why) {
+        LocalDate tomorrow = Logic.today(now()).plusDays(1);
+        SimWorld.Page page = life.world.page(place.region, now());
+        boolean ripe = why.startsWith("step") && Logic.DRAFT_REGION.equals(place.region) && days.containsKey(tomorrow) && !watch.said.containsKey(tomorrow)
+                && page != null && now() - page.at() >= 3 * 3600L && (watch.ripe == 0 || now() - watch.ripe < 3600);
+        if (!ripe) watch.ripe = 0;
+        else if (watch.ripe == 0) watch.ripe = now();
+        return ripe;
+    }
+
     private static void learn(Watch watch) {
         Map<Long, Long> known = new HashMap<>();
         for (long change : watch.truth.changes()) known.put(change, watch.known.getOrDefault(change, now()));
         watch.known = known;
+    }
+
+    /** For the comparison of two versions: the shade and the widgets as they stand now. */
+    private void shown() {
+        life.ids.forEach((name, id) -> {
+            for (boolean reminder : new boolean[] {true, false}) {
+                StatusBarNotification notice = phone.notice(Logic.noticeSlot(id, reminder));
+                life.see((reminder ? "reminder " : "schedule ") + name, notice == null ? "-" : text(notice));
+            }
+            life.see("widget " + name, String.join(" | ", phone.widgets().getOrDefault(id, List.of())));
+        });
     }
 
     // ---- reminders --------------------------------------------------------------------------
@@ -163,7 +204,7 @@ final class SimRules {
         if (shown.getPostTime() != watch.reminderAt) {
             watch.reminderAt = shown.getPostTime();
             life.note("reminder: " + oneLine(words));
-            channel(shown.getNotification());
+            if (watch.reminderOf != change) channel(shown.getNotification());  // new words of the same one never ring
         }
         watch.reminderOf = change;
         watch.told.put(change, true);
@@ -222,6 +263,12 @@ final class SimRules {
         }
         boolean wanted = Prefs.alerts(phone.context, place.id).schedule() && phone.lets(Sync.CH_SCHEDULE) && lets();
         if (watch.started && wanted && !news.isEmpty() && !posted) life.broke("CHANGE-NOT-TOLD", place.name + " " + news + ", last told " + watch.said + " (" + why + ")");
+        if (posted && news.size() == 1 && watch.said.containsKey(news.keySet().iterator().next())) {
+            LocalDate day = news.keySet().iterator().next();
+            int from = day.equals(today) ? firstAhead() : 0;  // the hours gone by are no news
+            String before = news.get(day).substring(0, from) + watch.said.get(day).substring(from);
+            words.lighter(oneLine(text(shown)), before, news.get(day), day);
+        }
         if (watch.started && posted && news.isEmpty()) life.broke("TOLD-AGAIN", oneLine(text(shown)));
         printed(watch, shown, posted, days);
         for (int day = 0; day < 2; day++) {
@@ -285,7 +332,12 @@ final class SimRules {
     }
 
     private static boolean differs(String said, String slots, int from) {
-        return said == null || !said.substring(from).equals(slots.substring(from));
+        if (said == null) return true;
+        for (int i = from; i < SLOTS; i++) {
+            // an hour one of the two does not know is no change
+            if (said.charAt(i) != slots.charAt(i) && said.charAt(i) != SimTruth.UNKNOWN && slots.charAt(i) != SimTruth.UNKNOWN) return true;
+        }
+        return false;
     }
 
     private static String text(StatusBarNotification shown) {
@@ -299,18 +351,30 @@ final class SimRules {
         if (page == null || !phone.online() || life.world.slow > 0) return;
         noticed(place.region, page);
         LocalDate today = Logic.today(now());
-        long since = Math.max(Math.max(page.at(), healthySince), Math.max(watch.wantedSince, today.atStartOfDay(Logic.KYIV).toEpochSecond()));
+        long since = Math.max(Math.max(page.at(), Math.max(healthySince, watch.widgetSince)), Math.max(watch.wantedSince, today.atStartOfDay(Logic.KYIV).toEpochSecond()));
         long time = patience(place.region);
         if (time < 0 || now() - since < time + 2 * phone.lag) return;
-        for (int day = 0; day < 2; day++) {
+        // of this region the app takes no file without today: no real one was ever without it
+        int ahead = RegionalFeed.IF.equals(place.region) && life.world.day(place.region, place.group, today, now()) == null ? 0 : 2;
+        for (int day = 0; day < ahead; day++) {
             LocalDate date = today.plusDays(day);
             String real = life.world.day(place.region, place.group, date, now());
+            if (day == 1 && days.get(date) != null) early(place.region, date);
             boolean draft = day == 1 && Logic.DRAFT_REGION.equals(place.region) && days.get(date) == null;
+            if (draft && real != null && real.equals(watch.said.get(date))) life.broke("VANISHED", place.region + " " + date + " was shown, stands on the site as it was, and is gone from the app");
             if (real == null || draft && now() - page.at() < 4 * 3600L) continue;
             if (!same(date, real, days.get(date))) {
                 life.broke("NOT-FRESH", place.region + " " + date + " is " + real + " since " + when(page.at()) + ", the app shows " + days.get(date));
             }
         }
+    }
+
+    /** Kyiv region posts tomorrow with its night alone first; for three hours it is a draft and nobody is shown it. */
+    private void early(String region, LocalDate day) {
+        long since = life.world.since(region, day, now());
+        LocalDate today = Logic.today(now());
+        if (!Logic.DRAFT_REGION.equals(region) || now() - since > 3 * HOUR - 600 || life.world.daytime(region, day, now())) return;
+        if (life.world.daytime(region, today, now()) && life.world.daytime(region, today, since)) life.broke("PREMATURE", "a draft of " + day + ", posted at " + when(since) + ", is shown as the schedule");
     }
 
     /** The words of the oblenergo above its schedule reach the app with the schedule or without it. */
@@ -331,16 +395,34 @@ final class SimRules {
         if (SimWorld.WORKS.equals(first)) return NOTICED;
         if (!SimWorld.WORKS.equals(life.world.mode(region, 1))) return -1;
         if (SimWorld.DOWN.equals(first)) return NOTICED + SimWorld.GRACE;
+        if (!life.world.stillCurrent(region, now())) return NOTICED;
         long limit = SimWorld.stands(region);
         return limit <= 0 || Logic.region(region).urls[0].startsWith(RegionalFeed.API) ? -1 : limit + NOTICED;
     }
 
     // ---- alarms --------------------------------------------------------------------------------------
 
+    private long planned;
+
+    /** With no reminder asked for and no widget nobody waits for a check: the phone sleeps for hours. */
+    private void needless(Map<String, SimPhone.Wake> armed) {
+        boolean wanted = Prefs.places(phone.context).stream().anyMatch(place -> Prefs.alerts(phone.context, place.id).any() || phone.widgets().containsKey(place.id));
+        SimPhone.Wake check = armed.get(Sync.ACTION_REFRESH);
+        long midnight = Logic.today(now()).plusDays(1).atStartOfDay(Logic.KYIV).toEpochSecond();
+        boolean fresh = check != null && check.at() != planned;  // how far ahead it was set, not how near it has come
+        planned = check == null ? 0 : check.at();
+        if (wanted || Prefs.places(phone.context).isEmpty()) return;
+        if (fresh && check.at() < Math.min(now() + 3 * HOUR, midnight)) life.broke("NEEDLESS", "nobody waits for it, but the next check is at " + when(check.at()));
+        if (phone.job() != null && phone.job().getIntervalMillis() < HOUR * 1000) life.broke("NEEDLESS", "nobody waits for it, but a job runs every " + phone.job().getIntervalMillis() / 60_000 + " min");
+    }
+
     private void alarms() {
         Map<String, SimPhone.Wake> armed = phone.armed();
         boolean any = !Prefs.places(phone.context).isEmpty();
         if (any && armed.isEmpty()) life.broke("ASLEEP", "nothing is going to wake the app");
+        needless(armed);
+        long asked = life.world.hurry(now());
+        if (asked > HURRY && !life.world.down() && life.world.slow == 0 && now() - healthySince > HOUR) life.broke("HURRY", "one source was asked " + asked + " times within an hour");
         List<Object[]> coming = phone.lets(Sync.CH_REMIND) && lets() ? Sync.upcoming(phone.context, now()) : List.of();
         if (coming.isEmpty()) return;
         long due = ((Logic.Event) coming.get(0)[0]).at;
@@ -370,7 +452,8 @@ final class SimRules {
     // ---- the surfaces -----------------------------------------------------------------------------------
 
     private void widgets(String why) {
-        // a phone asleep redraws nothing until it lets the app wake
+        // a phone asleep redraws nothing until it lets the app wake, and what it held back comes right after
+        if (why.equals("step doze") || why.equals("step lag")) return;
         boolean acted = why.startsWith("wake") || why.equals("screen") || !(phone.doze || phone.lag > 0) && why.startsWith("step");
         if (phone.dead || !acted && (phone.doze || phone.lag > 0)) return;
         Map<String, Logic.Place> places = places();
@@ -380,27 +463,72 @@ final class SimRules {
                 if (!places.containsKey(widget.getKey()) || watch == null) {
                     if (!words.contains("видалено")) life.broke("WIDGET", "its place is gone, but it says: " + words);
                 } else if (acted || watch.truth.changesAt(now() - MOMENT)) {
-                    agrees("WIDGET", words, watch.truth);
+                    widget(words, places.get(widget.getKey()), watch);
                 }
             }
         }
     }
 
+    private void widget(String said, Logic.Place place, Watch watch) {
+        agrees("WIDGET", said, watch.truth);
+        urgent("WIDGET", said, place.region);
+        words.next("WIDGET", said, watch.truth);
+        words.tomorrow(said, life.days(place.id));
+        words.last("WIDGET", said);
+    }
+
+    /** Emergency outages, and only they, are told beside the state. */
+    private void urgent(String rule, String words, String region) {
+        Logic.Data data = Store.data(phone.context, region);
+        boolean urgent = data != null && data.notice.contains("екстрені відключення");
+        if (words.contains("Екстрені") != urgent) life.broke(rule, (urgent ? "no word of emergency outages: " : "no emergency outages now: ") + oneLine(words));
+    }
+
     /** The main screen, as it stands after the app was opened. */
     void screen(MainActivity screen) {
         look("screen");
+        surfaces(screen);
+    }
+
+    /** The app is left open, on its main screen or with this panel over it. */
+    void stay(MainActivity screen, String panel) {
+        screens.closed();
+        look("screen");
+        surfaces(screen);
+        if (life.broken.isEmpty()) screens.keep(screen, panel);
+    }
+
+    private void surfaces(MainActivity screen) {
         android.view.View root = screen.findViewById(android.R.id.content);
         String chosen = Prefs.current(phone.context);
         Watch current = watches.get(chosen);
         if (current != null) {
             for (HeroCard card : ViewGeometry.visible(root, HeroCard.class, view -> true)) {
                 agrees("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
+                words.next("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
             }
             days(root, life.days(chosen));
             buttons(root, chosen, current);
+            words.blocked(root, chosen);
+            words.icon();
+            for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, view -> true)) words.last("MAIN-CARD", line.getText().toString());
+            for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, view -> view.getText().toString().startsWith("перевірено "))) {
+                words.times(line.getText().toString(), Prefs.place(phone.context, chosen).region);
+            }
+            stale(root, Prefs.place(phone.context, chosen).region);
         }
         tiles(root);
         if (current != null && life.broken.isEmpty()) screens.look(screen, life.days(chosen), current.truth, current.past);
+    }
+
+    /** «не оновлюється з 10:00»: said when nothing has come for hours, and never while everything works. */
+    private void stale(android.view.View root, String region) {
+        boolean said = !ViewGeometry.visible(root, android.widget.TextView.class, view -> view.getText().toString().startsWith("не оновлюється з")).isEmpty();
+        long silent = Math.max(offline, life.world.silent(region));
+        boolean works = offline == 0 && life.world.slow == 0 && SimWorld.WORKS.equals(life.world.mode(region, 0)) && now() - healthySince > HOUR;
+        boolean refused = RegionalFeed.IF.equals(region) && !life.world.page(region, now()).days().containsKey(Logic.today(now()));  // a file without today, see fresh()
+        if (said && works && !refused) life.broke("STALE", "everything works since " + when(healthySince) + ", it says that nothing is renewed");
+        if (!said && silent > 0 && now() - silent > 4 * HOUR && Store.data(phone.context, region) != null) life.broke("STALE", "nothing has come since " + when(silent) + ", and it does not say so");
     }
 
     private void tiles(android.view.View root) {
@@ -409,6 +537,8 @@ final class SimRules {
         if (places.size() > 1 && tiles.size() != places.size()) life.broke("TILE", tiles.size() + " tiles for " + places.size() + " places");
         for (int i = 0; i < tiles.size() && i < places.size(); i++) {
             agrees("TILE", String.valueOf(tiles.get(i).getContentDescription()), watches.get(places.get(i).id).truth);
+            words.share(String.valueOf(tiles.get(i).getContentDescription()), life.days(places.get(i).id).get(Logic.today(now())), Logic.today(now()));
+            urgent("TILE", String.valueOf(tiles.get(i).getContentDescription()), places.get(i).region);
         }
     }
 
@@ -462,17 +592,21 @@ final class SimRules {
         }
     }
 
-    /** With no reminder on screen and none told a moment ago the next one is the first change asked for, less its lead. */
+    /** With no reminder on screen and none told a moment ago the next one is of the first change asked for. */
+    void next(String words) { next(words, Prefs.current(phone.context), watches.get(Prefs.current(phone.context))); }
+
     private void next(String words, String id, Watch watch) {
         if (phone.notice(Logic.noticeSlot(id, true)) != null || now() - watch.reminderAt / 1000 < 6 * 60) return;
         Logic.Alerts wanted = Prefs.alerts(phone.context, id);
-        long first = Long.MAX_VALUE;
+        long first = 0;
+        long free = 0;  // a place has one reminder: the next one waits until the change before it has come
         for (long change : watch.truth.changes()) {
             boolean brings = watch.truth.brings(change);
-            if (change < now() || !(brings ? wanted.on : wanted.off) || Boolean.TRUE.equals(watch.told.get(change))) continue;
-            first = Math.min(first, change - 60L * (brings ? wanted.leadOn : wanted.leadOff));
+            if (first > 0 || change < now() || !(brings ? wanted.on : wanted.off)) continue;
+            if (!Boolean.TRUE.equals(watch.told.get(change))) first = Math.max(free, change - 60L * (brings ? wanted.leadOn : wanted.leadOff));
+            free = change;
         }
-        if (first > now() && first < Long.MAX_VALUE && !words.endsWith(SimTruth.time(first))) life.broke("NEXT-ALERT", words + ", but the first one is due at " + when(first));
+        if (first > now() && !words.endsWith(SimTruth.time(first))) life.broke("NEXT-ALERT", words + ", but the first one is due at " + when(first));
     }
 
     private void week(String words, Watch watch) {
@@ -497,6 +631,18 @@ final class SimRules {
         char said = state(words);
         if (said != real) life.broke(rule, "the schedule has " + real + " at " + when(now()) + ", it says: " + words);
         else clocks(rule, words, truth);
+        dated(rule, words, truth);
+    }
+
+    /** An end that comes tomorrow is told as one, in every line that names it. */
+    void dated(String rule, String words, SimTruth truth) {
+        long end = truth.at(now()).to();
+        boolean tomorrow = Logic.today(end - 1).isAfter(Logic.today(now()));
+        String until = "до " + SimTruth.clock(end);
+        for (String line : words.split("\n")) {
+            int at = line.indexOf(until);
+            if (at >= 0 && line.startsWith(" завтра", at + until.length()) != tomorrow) life.broke(rule, (tomorrow ? "no" : "a needless") + " «завтра» in " + line);
+        }
     }
 
     private static char state(String words) {

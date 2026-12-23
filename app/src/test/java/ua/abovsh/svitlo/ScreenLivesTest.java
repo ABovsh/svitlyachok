@@ -39,7 +39,7 @@ public class ScreenLivesTest {
         float letters = LETTERS[(int) (seed % LETTERS.length)];
         RuntimeEnvironment.setQualifiers("uk-rUA-" + screen + (seed % 2 == 0 ? "-night" : "-notnight") + "-xhdpi");
         RuntimeEnvironment.setFontScale(letters);
-        SimPlan plan = new SimAuthor(seed).write();
+        SimPlan plan = SimAuthor.plan(seed);
         SimLife life = new SimLife(plan);
         life.measured = true;
         life.live();

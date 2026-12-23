@@ -35,31 +35,57 @@ final class SimLife {
         rules = new SimRules(this);
     }
 
+    /** Whatever a person could read, each time it changed: two versions of the app are compared by it, see compare.py. */
+    final List<String> seen = new ArrayList<>();
+    private final Map<String, String> last = new java.util.HashMap<>();
+
+    void see(String surface, String words) {
+        String line = words.replace("\n", " · ");
+        if (!line.equals(last.put(surface, line))) seen.add(Logic.z(SimPhone.now()).format(WHEN) + " [" + surface + "] " + line);
+    }
+
     void note(String words) { diary.add(Logic.z(SimPhone.now()).format(WHEN) + " " + words); }
 
     void broke(String rule, String detail) {
-        if (broken.putIfAbsent(rule, Logic.z(SimPhone.now()).format(WHEN) + " " + detail) == null) note("!! " + rule + ": " + detail);
+        if (Boolean.getBoolean("sim.on")) return;  // two versions are compared to the end, whatever the old one does wrong
+        if (broken.putIfAbsent(rule, Logic.z(SimPhone.now()).format(WHEN) + " " + detail) != null) return;
+        note("!! " + rule + ": " + detail);
+        world.asked.forEach((url, times) -> note("asked " + url.replaceAll(".*/(.*/.*)", "$1") + " at "
+                + times.stream().skip(Math.max(0, times.size() - 6)).map(at -> Logic.z(at).format(WHEN).substring(6)).toList()));
     }
 
     /** Stops at the first broken rule: what follows is its consequence. */
     void live() {
+        // to judge the lives themselves the first broken one is enough, see score.py
+        org.junit.Assume.assumeFalse(Boolean.getBoolean("sim.enough"));
         java.util.TimeZone home = java.util.TimeZone.getDefault();
         try {
             steps();
         } finally {
             java.util.TimeZone.setDefault(home);
+            phone.leave();
+            if (!broken.isEmpty() && Boolean.getBoolean("sim.first")) System.setProperty("sim.enough", "true");
         }
     }
 
     private void steps() {
         for (SimPlan.Step step : plan.steps) {
-            advance(plan.at(step));
+            advance(Math.min(stop, plan.at(step)));
             if (!broken.isEmpty()) return;
+            if (plan.at(step) > stop) break;
             note("> " + step.verb() + " " + String.join(" ", step.args()));
             act(step);
             rules.look("step " + step.verb());
         }
-        advance(plan.end());
+        advance(Math.min(stop, plan.end()));
+    }
+
+    private long stop = Long.MAX_VALUE;
+
+    /** Lives on to this moment and leaves the phone as it is then. */
+    void until(long moment) {
+        stop = moment;
+        steps();
     }
 
     /** From wake to wake; the seconds around every change of the light are looked at too. */
@@ -70,8 +96,10 @@ final class SimLife {
             long moment = rules.nextMoment(SimPhone.now());
             long next = Math.min(until, Math.min(moment, wake == null ? Long.MAX_VALUE : wake.at()));
             phone.clock(next);
+            phone.tick();
             if (wake != null && wake.at() <= next) {
                 phone.wake(wake);
+                phone.tick();
                 rules.look("wake " + wake.what());
             } else if (moment <= next) {
                 rules.look("moment");
@@ -84,10 +112,14 @@ final class SimLife {
 
     // ---- the steps of a life ----------------------------------------------------------------
 
+    /** An open app stays open only while the world around it changes. */
+    private static final List<String> SEEN_OPEN = List.of("publish", "drop", "clear", "notice", "archive", "slow", "swipe", "net", "doze", "lag", "widget");
+
     private void act(SimPlan.Step step) {
+        if (!SEEN_OPEN.contains(step.verb())) phone.leave();
         switch (step.verb()) {
             case "publish", "drop", "clear", "notice", "archive", "slow" -> outside(step);
-            case "place", "queue", "remove", "alerts", "quiet", "widget", "open", "pull", "look" -> person(step);
+            case "place", "queue", "remove", "alerts", "quiet", "widget", "open", "pull", "look", "stay", "leave", "form" -> person(step);
             default -> device(step);
         }
     }
@@ -112,13 +144,30 @@ final class SimLife {
             case "remove" -> remove(step.arg(0));
             case "alerts" -> alerts(ids.get(step.arg(0)), step);
             case "quiet" -> Prefs.setFlag(phone.context, "quiet", "on".equals(step.arg(0)));
-            case "widget" -> phone.addWidget(step.number(0), ids.get(step.arg(1)), "large".equals(step.arg(2)));
+            case "widget" -> {
+                phone.addWidget(step.number(0), ids.get(step.arg(1)), "large".equals(step.arg(2)));
+                rules.shown(ids.get(step.arg(1)));
+            }
             case "pull" -> {
                 Sync.fetchAndApply(phone.context);
                 rules.look("check by hand");
             }
+            case "stay" -> {
+                phone.stay();
+                rules.stay(phone.held(), step.args().isEmpty() ? "" : step.arg(0));
+            }
+            case "leave" -> { /* closed already */ }
+            case "form" -> form(ids.get(step.arg(0)), step.arg(1));
             default -> phone.open(rules::screen);
         }
+    }
+
+    private void form(String id, String queue) {
+        if (id == null) return;
+        String before = String.valueOf(Prefs.place(phone.context, id).group);
+        List<String> after = phone.form(id, "Дача", queue);
+        if (!after.equals(List.of("Дача", queue))) broke("FORM", "typed Дача, " + queue + ", after a turn of the phone it has " + after);
+        if (!before.equals(Prefs.place(phone.context, id).group)) broke("FORM", "never saved, but the queue is another one");
     }
 
     private void settle(String name, String region, String queue) {
@@ -126,9 +175,14 @@ final class SimLife {
         chosen.name = name;
         chosen.region = region;
         chosen.group = queue;
+        Logic.Place before = ids.get(name) == null ? null : Prefs.place(phone.context, ids.get(name));
+        boolean same = before != null && before.region.equals(region) && before.group.equals(queue);
         phone.save(ids.get(name), chosen);
         for (Logic.Place place : Prefs.places(phone.context)) if (place.name.equals(name)) ids.put(name, place.id);
-        rules.chosen(ids.get(name));
+        Logic.Alerts alerts = Prefs.alerts(phone.context, ids.get(name));
+        if (before == null && !(alerts.off && alerts.on && alerts.schedule())) broke("DEFAULTS", name + " is new, but not every notification is on");
+        if (same) rules.wanted(ids.get(name));  // saved as it was: what is known of it stays
+        else rules.chosen(ids.get(name));
         // the main screen follows the form, and asks for a region it does not have
         phone.open(rules::screen);
     }
@@ -138,6 +192,7 @@ final class SimLife {
         if (id == null || Prefs.places(phone.context).size() < 2) return;
         Prefs.removePlace(phone.context, id);
         Sync.forget(phone.context, id);
+        Store.keepOnly(phone.context, Prefs.regions(phone.context));  // the form it is removed from does it as it closes
         Sync.apply(phone.context);
     }
 

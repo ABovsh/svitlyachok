@@ -323,6 +323,7 @@ public class StatsActivity extends Base {
             b.setMinHeight(Ui.dp(this, 36));
             b.setPadding(Ui.dp(this, 11), Ui.dp(this, 4), Ui.dp(this, 11), Ui.dp(this, 4));
             b.setContentDescription(n == 7 ? "Графік за тиждень" : "Графік за 4 тижні");
+            b.setSelected(chosen);
             b.setOnClickListener(v -> { days = n; render(); });
             LinearLayout.LayoutParams lp = wrap();
             if (n == 28) lp.leftMargin = Ui.dp(this, 5);

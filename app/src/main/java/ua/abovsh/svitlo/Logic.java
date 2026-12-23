@@ -305,6 +305,7 @@ public final class Logic {
         public long sourceTime;
         public boolean sourceOk = true;
         private Data expiredView;
+        long calmSince;  // when the source set its calm tomorrow, see Store.calm; 0: only the last change is known
         private Data draftView;
         List<LocalDate> held = Collections.emptyList();  // published days left out as drafts, see withoutDraft
         private String draftKey = "";
@@ -491,7 +492,7 @@ public final class Logic {
 
     private static final long WHOLE_FILE_S = 6 * 3600L;
     private static final java.util.Set<String> CACHE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("json", "checked", "etag", "url", "full", "source", "down", "notice", "noticed",
-            "tail", "passed", "first", "second", "fault", "came"));
+            "tail", "passed", "calm", "first", "second", "fault", "came"));
 
     /** The stored keys of regions no place uses ("json_kyiv"); a region id may itself contain "_". */
     static List<String> cacheKeysOutside(java.util.Set<String> keys, java.util.Set<String> regions) {
@@ -537,13 +538,13 @@ public final class Logic {
      * DTEK of Kyiv region first posts tomorrow as a draft: only the night outage, light for the rest of
      * the day; the schedule follows 20–80 minutes later. A day is a draft when no queue has an outage
      * from 06:00 on while today has daytime outages. It is left out (not published yet) for at most
-     * DRAFT_S after the source's last change.
+     * DRAFT_S after the source's last change of that day.
      */
     static synchronized Data withoutDraft(Data d, String region, long now) {
         if (d == null || d.none || d.days.isEmpty() || !DRAFT_REGION.equals(region)) return d;
         LocalDate today = today(now);
         Map<String, String> current = d.days.get(today);
-        if (current == null || !daytimeOutages(current) || (d.updated > 0 && now - d.updated >= DRAFT_S)) return d;
+        if (current == null || !daytimeOutages(current) || stands(d, now)) return d;
         List<LocalDate> drafts = new ArrayList<>();
         for (Map.Entry<LocalDate, Map<String, String>> e : d.days.entrySet()) {
             if (e.getKey().isAfter(today) && !e.getValue().isEmpty() && !daytimeOutages(e.getValue())) drafts.add(e.getKey());
@@ -560,6 +561,21 @@ public final class Logic {
             d.draftView = out; d.draftKey = key;
         }
         return d.draftView;
+    }
+
+    /** A change of today is no change of tomorrow: a day already taken as published stays so. */
+    private static boolean stands(Data d, long now) {
+        long since = d.calmSince > 0 ? Math.min(d.calmSince, d.updated) : d.updated;
+        return since > 0 && now - since >= DRAFT_S;
+    }
+
+    /** What the source says of the days after today, to tell a change of them from a change of today; empty: nothing. */
+    static String daysAhead(Data d, LocalDate today) {
+        Map<LocalDate, Map<String, String>> ahead = new java.util.TreeMap<>();
+        d.days.forEach((day, queues) -> {
+            if (day.isAfter(today) && !queues.isEmpty()) ahead.put(day, new java.util.TreeMap<>(queues));
+        });
+        return ahead.isEmpty() ? "" : Integer.toHexString(ahead.toString().hashCode());
     }
 
     /** The same schedule before this day was known. */
@@ -1223,6 +1239,7 @@ public final class Logic {
         n.hint = GAP_NOW;
         n.resumes = knownAfter(tl, base, nextHalfHour(now));
         if (n.resumes > 0) n.big = "до " + until(n.resumes, now);
+        n.tomorrow = n.resumes > 0 && dayDiff(now, n.resumes) > 0 && !hm(n.resumes).equals(DAY_START);
     }
 
     static String intervalTitle(String day, int from, LocalDate date, Map<LocalDate, String> history) {
@@ -3855,8 +3872,8 @@ public final class Logic {
         StringBuilder b = new StringBuilder("Зараз за графіком: ").append(n.title);
         if (!n.since.isEmpty()) b.append(' ').append(n.since);
         if (!n.already.isEmpty()) b.append(", ").append(n.already);
-        if (n.currentGap && !n.big.isEmpty()) b.append(' ').append(n.big);
-        if (n.knownUntil > 0) b.append(" ").append(n.big);
+        if (n.currentGap && !n.big.isEmpty()) b.append(' ').append(tileUntil(n));
+        if (n.knownUntil > 0) b.append(" ").append(tileUntil(n));
         if (!n.hint.isEmpty() && !(n.dayEnd && n.hint.equals(TOMORROW_UNPUBLISHED))) b.append(". ").append(n.hint);
         if (!detail.isEmpty()) b.append(". ").append(detail);
         if (b.charAt(b.length() - 1) != '.') b.append('.');
@@ -3947,7 +3964,7 @@ public final class Logic {
     public static String[] widgetFuture(Now n) {
         String[] next = widgetNext(n);
         if (!next[0].isEmpty()) return next;
-        if (n.knownUntil > 0) return new String[] {GAP, n.big, ""};
+        if (n.knownUntil > 0) return new String[] {GAP, n.big, n.tomorrow ? TOMORROW_SUFFIX.trim() : ""};
         if (n.currentGap) return new String[] {NO_DATA, n.big, GAP_NOW};
         if (n.state == UNKNOWN) return new String[] {"Далі", NO_SCHEDULE, ""};
         if (n.dayEnd) return new String[] {lastsToMidnight(n), "до " + MIDNIGHT, ""};

@@ -1,0 +1,8 @@
+# the hours unknown now were to be known again after midnight, and nothing said that the hour named is tomorrow's
+start 2026-11-20
+0 00:01 publish poltava GPV3.1 0 111111111100000000001111111111111111111111111122
+0 08:00 place home poltava GPV3.1
+0 08:01 widget 1 home small
+0 18:00 publish poltava GPV3.1 1 222211111111111111111111111100001111111111111111
+0 23:20 look
+end 1

@@ -1,0 +1,7 @@
+# the schedule was known until one in the morning and unknown after it, and nothing said that the hour is tomorrow's
+start 2026-11-20
+0 00:01 publish poltava GPV3.1 0 111111111100000000001111111111111111111111111111
+0 08:00 place home poltava GPV3.1
+0 18:00 publish poltava GPV3.1 1 112222111111111111111111111111111111111111111111
+0 20:59 look
+end 1

@@ -45,7 +45,7 @@ public class ReviewLogicTest {
         Logic.Now now = Logic.now(ON + repeat('1', 18) + repeat('2', 2) + repeat('1', 28), OCT30, at(22, 0), false);
         assertEquals("до 09:00", now.big);
         assertEquals(NEXT_DATA_MISSING, now.hint);
-        assertArrayEquals(new String[] {NEXT_DATA_MISSING, "до 09:00", ""}, Logic.widgetFuture(now));
+        assertArrayEquals(new String[] {NEXT_DATA_MISSING, "до 09:00", "завтра"}, Logic.widgetFuture(now));
         assertFalse(Logic.heroDescription(now).contains(NEXT_DAY_MISSING));
     }
 

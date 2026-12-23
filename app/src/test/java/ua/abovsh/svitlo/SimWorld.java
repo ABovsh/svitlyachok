@@ -79,6 +79,35 @@ final class SimWorld {
         if (old != null) pages.get(region).add(new Page(now, old.days, old.notice, clear));
     }
 
+    /** The most requests for one address within the last hour. */
+    long hurry(long now) {
+        return asked.values().stream().mapToLong(times -> times.stream().filter(at -> at > now - 3600).count()).max().orElse(0);
+    }
+
+    /** Since when the site says of this day what it says now. */
+    long since(String region, LocalDate day, long now) {
+        long since = 0;
+        Map<String, String> last = null;
+        for (Page page : pages.getOrDefault(region, List.of())) {
+            if (page.at > now || java.util.Objects.equals(last, page.days.get(day))) continue;
+            last = page.days.get(day);
+            since = page.at;
+        }
+        return since;
+    }
+
+    /** Whether any queue has an outage on this day from six in the morning on. */
+    boolean daytime(String region, LocalDate day, long now) {
+        Page page = page(region, now);
+        return page != null && !page.clear && page.days.containsKey(day)
+                && page.days.get(day).values().stream().anyMatch(slots -> slots.substring(12).matches(".*[03].*"));
+    }
+
+    /** Whether the site changed at this minute of any day. */
+    boolean changedAt(String region, String clock) {
+        return pages.getOrDefault(region, List.of()).stream().anyMatch(page -> SimTruth.time(page.at).equals(clock));
+    }
+
     void publish(String region, String queue, LocalDate day, String slots, long now) {
         show(region, now, days -> days.computeIfAbsent(day, d -> new TreeMap<>()).put(queue, slots), null);
     }
@@ -114,6 +143,27 @@ final class SimWorld {
     String mode(String region, int which) {
         String[] urls = Logic.region(region).urls;
         return which < urls.length ? modes.getOrDefault(urls[which], new Mode(0, WORKS)).name : DOWN;
+    }
+
+    /** Whether the file at which the first archive stands still says anything of today or of later. */
+    boolean stillCurrent(String region, long now) {
+        Mode mode = modes.get(Logic.region(region).urls[0]);
+        Page page = mode == null ? null : page(region, look(mode.since));
+        return page == null || page.clear || page.days.keySet().stream().anyMatch(day -> !day.isBefore(Logic.today(now)));
+    }
+
+    /** Whether any archive gives no answer now: then one check asks twice, and the other archive as well. */
+    boolean down() { return modes.values().stream().anyMatch(mode -> DOWN.equals(mode.name)); }
+
+    /** Since when no source of the region answers; 0: one does. */
+    long silent(String region) {
+        long since = 0;
+        for (String url : Logic.region(region).urls) {
+            Mode mode = modes.get(url);
+            if (mode == null || !DOWN.equals(mode.name)) return 0;
+            since = Math.max(since, mode.since);
+        }
+        return since;
     }
 
     /** These are written with a change only; the others all the time. */

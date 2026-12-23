@@ -269,6 +269,40 @@ final class SimPhone {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
+    private org.robolectric.android.controller.ActivityController<MainActivity> held;
+
+    /** The app left open: time and every check go on under the eyes of a person. */
+    MainActivity held() { return held == null ? null : held.get(); }
+
+    void stay() {
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("upd_checked", now()).commit();
+        held = Robolectric.buildActivity(MainActivity.class).setup();
+        settle(held.get());
+    }
+
+    void leave() {
+        if (held == null) return;
+        held.close();
+        held = null;
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    /** Whatever an open app does by itself as its clock goes on. */
+    void tick() { if (held != null) settle(held.get()); }
+
+    /** The form of a place, changed, turned on its side and left: what it says after the turn. */
+    List<String> form(String id, String name, String queue) {
+        Intent intent = new Intent(context, SetupActivity.class).putExtra("id", id);
+        try (var host = Robolectric.buildActivity(SetupActivity.class, intent).setup()) {
+            settle(host.get());
+            ReflectionHelpers.setField(host.get(), "group", queue);
+            ((android.widget.EditText) ReflectionHelpers.getField(host.get(), "name")).setText(name);
+            host.recreate();
+            settle(host.get());
+            return List.of(((android.widget.EditText) ReflectionHelpers.getField(host.get(), "name")).getText().toString(), ReflectionHelpers.getField(host.get(), "group"));
+        }
+    }
+
     /** The place form saved with these choices, as its button does. */
     void save(String id, Logic.Place chosen) {
         String before = network;
@@ -288,7 +322,7 @@ final class SimPhone {
         connect(before);
     }
 
-    private static void settle(Activity screen) {
+    static void settle(Activity screen) {
         for (int i = 0; i < 1000; i++) {
             shadowOf(Looper.getMainLooper()).idle();
             if (!(boolean) ReflectionHelpers.getField(screen, "loading")) return;

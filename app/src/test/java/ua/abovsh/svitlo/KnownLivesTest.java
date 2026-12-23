@@ -3,8 +3,6 @@ package ua.abovsh.svitlo;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -21,7 +19,7 @@ import org.robolectric.annotation.GraphicsMode;
     "ua.abovsh.svitlo.DayIntervals", "ua.abovsh.svitlo.Share"})
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 public class KnownLivesTest {
-    private static final String FOLDER = System.getProperty("sim.known", "src/test/resources/lives");
+    private static final String FOLDER = SimRemix.FOLDER;
 
     private final String name;
 
@@ -38,8 +36,8 @@ public class KnownLivesTest {
     }
 
     @Test
-    public void doesNotGoWrongAgain() throws Exception {
-        SimPlan plan = SimPlan.read(new String(Files.readAllBytes(new File(FOLDER, name).toPath()), StandardCharsets.UTF_8));
+    public void doesNotGoWrongAgain() {
+        SimPlan plan = SimRemix.read(name);
         SimLife life = new SimLife(plan);
         life.live();
         if (Boolean.getBoolean("sim.show")) System.out.println(String.join("\n", life.diary));

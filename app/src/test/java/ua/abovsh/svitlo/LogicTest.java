@@ -1418,6 +1418,13 @@ public class LogicTest {
         assertEquals(Logic.UNKNOWN,n.next);
         assertEquals(Arrays.asList("Далі даних немає", "до 10:00", ""),Arrays.asList(Logic.widgetFuture(n)));
     }
+    @Test public void anEndOfTheKnownHoursTomorrowIsCalledTomorrows() {
+        Logic.Now n = Logic.now(repeat('1', 50) + repeat('2', 2) + repeat('1', 44), OCT30, at(20, 0), false);
+        assertEquals(Arrays.asList("Далі даних немає", "до 01:00", "завтра"), Arrays.asList(Logic.widgetFuture(n)));
+        assertTrue(Logic.heroDescription(n), Logic.heroDescription(n).contains("до 01:00 завтра"));
+        Logic.Now gap = Logic.now(repeat('1', 46) + repeat('2', 6) + repeat('1', 44), OCT30, at(23, 20), false);
+        assertTrue(Logic.heroDescription(gap), Logic.heroDescription(gap).contains("до 02:00 завтра"));
+    }
     @Test public void overdueAdvanceReminderSurvivesUntilChange() throws Exception {
         Logic.Alerts a = new Logic.Alerts();a.leadOff=60;
         assertEquals(at(14,30),Logic.events(home(),tl(TODAY_ONLY),OCT30,at(14,20),a).get(0).change);

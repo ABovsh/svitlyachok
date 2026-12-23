@@ -265,6 +265,7 @@ final class Ui {
         t.setMinHeight(dp(c, 48));
         t.setPadding(dp(c, 13), dp(c, 8), dp(c, 13), dp(c, 8));
         t.setBackground(round(chosen ? p.accent : p.raised, px(c, 13)));
+        t.setSelected(chosen);  // TalkBack tells it as the colour does
         return t;
     }
 

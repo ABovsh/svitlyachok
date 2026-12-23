@@ -70,6 +70,8 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
     private static final Map<String, Integer> SLOW = new HashMap<>();
     /** An address that never answers: only closing the connection ends the wait, as with a real socket. */
     private static final Set<String> SILENT = ConcurrentHashMap.newKeySet();
+    /** What a person does while the next question is on its way. */
+    private static Runnable meanwhile = () -> { };
     private static final String NOON_CUT = "1".repeat(24) + "00" + "1".repeat(22);
     private static final String EVENING_CUT = "1".repeat(38) + "00" + "1".repeat(8);
 
@@ -77,6 +79,9 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
     public static void wire() {
         FakeNet.install(url -> {
             ASKED.add(url.toString());
+            Runnable now = meanwhile;
+            meanwhile = () -> { };
+            now.run();
             return new Wire(url, REPLIES.get(url.toString()));
         });
     }
@@ -149,6 +154,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         TAGGED.clear();
         SLOW.clear();
         SILENT.clear();
+        meanwhile = () -> { };
     }
 
     private static long at(int hour, int minute) {
@@ -882,6 +888,21 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         assertEquals(List.of(RegionalFeed.API + "1.2"), ASKED);
         assertTrue(Store.knows(context, place("a", REGION, "GPV1.2")));
         assertNotNull(Shadows.shadowOf(context.getSystemService(NotificationManager.class)).getNotification(Logic.noticeSlot("a", true)));
+    }
+
+    @Test
+    public void aQueueChosenDuringACheckIsAskedForAtTheNextOne() throws Exception {
+        clock(at(11, 48));
+        online();
+        Prefs.savePlaces(context, List.of(place("a", REGION, "GPV1.1")));
+        official("1.1", "22:30", "00:00");
+        official("1.2", "12:00", "13:00");
+        meanwhile = () -> Prefs.savePlaces(context, List.of(place("a", REGION, "GPV1.1"), place("b", REGION, "GPV1.2")));
+        assertTrue(Sync.refreshInBackground(context));
+        assertFalse(Store.knows(context, place("b", REGION, "GPV1.2")));
+        clock(at(11, 49));
+        assertTrue(Sync.refreshInBackground(context));
+        assertTrue(Store.knows(context, place("b", REGION, "GPV1.2")));
     }
 
     private static TextView queue(View v, String words) {

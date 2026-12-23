@@ -248,6 +248,17 @@ final class DayIntervals {
             return b;
         }
 
+        /** The length of a row: beside its hours, with large letters under them, never in their place. */
+        private void put(TextView aside, TextView range, LinearLayout line, FlowRow words) {
+            if (!roomBeside(range, aside)) {
+                words.addView(aside);
+                return;
+            }
+            LinearLayout.LayoutParams ap = Base.wrap();
+            ap.leftMargin = Ui.dp(page, ASIDE_GAP);
+            line.addView(aside, ap);
+        }
+
         /** Whether the hours of a row stay whole with its length beside them. */
         private boolean roomBeside(TextView range, TextView aside) {
             int fixed = 2 * 16 + 6 + 10 + (4 + 8) + (22 + 8) + ASIDE_GAP;  // the sides of the panel and of the row, the rail, the bulb
@@ -320,13 +331,7 @@ final class DayIntervals {
                 TextView aside = Ui.text(page, 13, Ui.bold(page), pal.muted);
                 aside.setText(Logic.hoursMinutes(Logic.intervalMinutes(date, from, to)));
                 spoken += Logic.hoursMinutes(Logic.intervalMinutes(date, from, to)) + (past ? ". Минуло" : "");
-                if (roomBeside(range, aside)) {
-                    LinearLayout.LayoutParams ap = Base.wrap();
-                    ap.leftMargin = Ui.dp(page, ASIDE_GAP);
-                    line.addView(aside, ap);
-                } else {
-                    words.addView(aside);  // large letters: under the hours, never in their place
-                }
+                put(aside, range, line, words);
             }
 
             line.setTag(running ? spoken : null);

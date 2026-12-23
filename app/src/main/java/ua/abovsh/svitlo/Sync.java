@@ -194,7 +194,9 @@ final class Sync {
             Logic.Data d = Store.data(c, p.region);
             Map<LocalDate, String> before = Prefs.history(c, p.id);
             Map<LocalDate, String> after = Logic.remember(before, today, Logic.day(d, p.group, today), today);
-            after = Logic.remember(after, today.plusDays(1), Logic.day(d, p.group, today.plusDays(1)), today);
+            String next = Logic.day(d, p.group, today.plusDays(1));
+            after = Logic.remember(after, today.plusDays(1), next, today);
+            if (d != null && next == null) after.remove(today.plusDays(1));  // taken back by the source: it never came to be
             if (!after.equals(before)) Prefs.saveHistory(c, p.id, after);
         }
     }
@@ -309,6 +311,15 @@ final class Sync {
         return n.on ? R.drawable.ic_notify_on : R.drawable.ic_notify_off;
     }
 
+    /** What the app itself reads from its notice in the shade. */
+    private static Bundle identity(String place, Logic.Notice n) {
+        Bundle identity = new Bundle();
+        identity.putString(NOTICE_PLACE, place);
+        identity.putString("group_line", n.groupText);
+        if (!n.publicationDay.isEmpty()) identity.putString(PUBLICATION_DAY, n.publicationDay);
+        return identity;
+    }
+
     private static void show(Context c, int id, String place, String channel, Logic.Notice n, boolean reminder, boolean silent) {
         int icon = reminder ? reminderIcon(n) : R.drawable.ic_notify_calendar;
         int colour = reminder ? reminderColour(n) : GOLD;
@@ -324,10 +335,6 @@ final class Sync {
                 .putExtra(MainActivity.EXTRA_PLACE, place);
         if (!n.changeRecord.isEmpty()) open.putExtra(MainActivity.EXTRA_CHANGE, n.changeRecord);
         Intent dismissed = new Intent(c, AlarmReceiver.class).setAction(ACTION_DISMISS).putExtra(DISMISSED_ID, id);
-        Bundle identity = new Bundle();
-        identity.putString(NOTICE_PLACE, place);
-        identity.putString("group_line", n.groupText);
-        if (!n.publicationDay.isEmpty()) identity.putString(PUBLICATION_DAY, n.publicationDay);
         Notification.Builder b = new Notification.Builder(c, channel)
                 .setSmallIcon(icon)
                 .setColor(colour)
@@ -336,7 +343,7 @@ final class Sync {
                 .setWhen(now * 1000)
                 .setShowWhen(true)
                 .setAutoCancel(true)
-                .addExtras(identity)
+                .addExtras(identity(place, n))
                 .setDeleteIntent(PendingIntent.getBroadcast(c, id, dismissed, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                 .setContentIntent(PendingIntent.getActivity(c, id, open,
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));

@@ -35,6 +35,11 @@ final class SimScreens {
     void look(MainActivity screen, Map<LocalDate, String> days, SimTruth truth, Map<LocalDate, String> past) {
         View root = screen.findViewById(android.R.id.content);
         fits("main", root);
+        read("main", root);
+        if (kept != null && kept.isShowing() && screen == life.phone.held()) {
+            kept(days, truth);
+            return;
+        }
         for (TextView link : ViewGeometry.visible(root, TextView.class, text -> text.getText().toString().endsWith("? ›"))) {
             panel(link, "help", panel -> help(panel, truth));
         }
@@ -46,20 +51,72 @@ final class SimScreens {
         if (opened++ % STATISTICS == 0) statistics(past);
     }
 
-    private void panel(View link, String name, Consumer<View> look) {
+    private Dialog kept;
+    private String keptName = "";
+    private LocalDate keptDay;
+
+    /** The app was closed, and its panels with it. */
+    void closed() { kept = null; }
+
+    /** Leaves one panel open, as a person who reads it or has put the phone down. */
+    void keep(MainActivity screen, String name) {
+        View root = screen.findViewById(android.R.id.content);
+        View link = switch (name) {
+            case "help" -> first(ViewGeometry.visible(root, TextView.class, text -> text.getText().toString().endsWith("? ›")));
+            case "hours" -> first(ViewGeometry.visible(root, DayHeader.class, View::hasOnClickListeners));
+            case "alerts" -> first(ViewGeometry.visible(root, ActionButton.class, button -> button.getText().toString().startsWith("Сповіщення")));
+            default -> null;
+        };
+        kept = link == null ? null : open(link, name);
+        keptName = name;
+        keptDay = link instanceof DayHeader ? (LocalDate) link.getTag() : null;
+    }
+
+    private static View first(List<? extends View> found) { return found.isEmpty() ? null : found.get(0); }
+
+    /** The panel left open says what it would say if it were opened now. */
+    private void kept(Map<LocalDate, String> days, SimTruth truth) {
+        View panel = kept.findViewById(android.R.id.content);
+        fits(keptName, panel);
+        read(keptName, panel);
+        if (keptName.equals("help")) help(panel, truth);
+        else if (keptName.equals("hours")) keptHours(panel, days, truth);
+        else for (TextView text : ViewGeometry.visible(panel, TextView.class, view -> view.getText().toString().startsWith("Наступне сповіщення"))) rules.next(text.getText().toString());
+    }
+
+    private void keptHours(View panel, Map<LocalDate, String> days, SimTruth truth) {
+        LocalDate today = Logic.today(SimPhone.now());
+        if (days.get(keptDay) != null && !keptDay.isBefore(today)) hours(panel, days.get(keptDay), keptDay.equals(today) ? truth : null);
+    }
+
+    private Dialog open(View link, String name) {
         Dialog before = ShadowDialog.getLatestDialog();
         link.performClick();
         shadowOf(Looper.getMainLooper()).idle();
         Dialog shown = ShadowDialog.getLatestDialog();
-        if (shown == null || shown == before) {
-            life.broke("PANEL", name + " did not open");
-            return;
-        }
+        if (shown != null && shown != before) return shown;
+        life.broke("PANEL", name + " did not open");
+        return null;
+    }
+
+    private void panel(View link, String name, Consumer<View> look) {
+        Dialog shown = open(link, name);
+        if (shown == null) return;
         View panel = shown.findViewById(android.R.id.content);
         fits(name, panel);
+        read(name, panel);
         look.accept(panel);
         shown.dismiss();
         shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void read(String name, View root) {
+        List<String> words = new ArrayList<>();
+        for (View view : ViewGeometry.visible(root, View.class, v -> true)) {
+            if (view.getContentDescription() != null) words.add(view.getContentDescription().toString());
+            else if (view instanceof TextView text) words.add(text.getText().toString());
+        }
+        life.see(name, String.join(" | ", words));
     }
 
     /** Nothing is cut off or lies over something else. */
@@ -83,23 +140,13 @@ final class SimScreens {
             if (fact.isEmpty() && words.startsWith("За графіком ")) fact = "за графіком " + words.substring(12, 13).toUpperCase(Locale.ROOT) + words.substring(13);
         }
         rules.agrees("HELP", fact, truth);
-        days(all.toString(), truth);
+        rules.dated("HELP", all.toString(), truth);
         String title = switch (truth.state(SimPhone.now())) {
             case '1' -> "Світла немає, хоча за графіком є";
             case '0' -> "Світло є, хоча за графіком немає";
             default -> "Немає світла";
         };
-        if (!(all.indexOf(title + "\n") >= 0)) life.broke("HELP", "no «" + title + "» in " + all);
-    }
-
-    /** An hour of tomorrow is told as one, in every line. */
-    private void days(String all, SimTruth truth) {
-        long end = truth.at(SimPhone.now()).to();
-        boolean tomorrow = Logic.today(end - 1).isAfter(Logic.today(SimPhone.now()));
-        String until = "до " + SimTruth.clock(end);
-        for (String line : all.split("\n")) {
-            if (line.contains(until) && line.contains(until + " завтра") != tomorrow) life.broke("HELP", (tomorrow ? "no" : "a needless") + " «завтра» in " + line);
-        }
+        if (all.indexOf(title + "\n") < 0) life.broke("HELP", "no «" + title + "» in " + all);
     }
 
     // ---- the hours of a day ------------------------------------------------------------------
@@ -133,7 +180,7 @@ final class SimScreens {
         List<Row> going = rows.stream().filter(row -> row.words.contains(NOW)).toList();
         if (going.size() != (truth == null ? 0 : 1)) {
             life.broke("HOURS", going.size() + " rows are going on: " + rows);
-        } else if (truth != null) {
+        } else if (truth != null && truth.state(SimPhone.now()) != SimTruth.UNKNOWN) {
             long minutes = (truth.at(SimPhone.now()).to() - SimPhone.now() + 59) / 60;
             String left = "ще " + SimRules.lasting(minutes);
             if (!going.get(0).words.endsWith(NOW + left)) life.broke("HOURS", left + ", but the row says " + going.get(0));
@@ -158,6 +205,7 @@ final class SimScreens {
             shadowOf(Looper.getMainLooper()).idle();
             View root = host.get().findViewById(android.R.id.content);
             fits("statistics", root);
+            read("statistics", root);
             for (StatsChart chart : ViewGeometry.visible(root, StatsChart.class, view -> true)) {
                 chart(String.valueOf(chart.getContentDescription()), past);
             }

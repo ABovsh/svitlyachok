@@ -183,6 +183,7 @@ abstract class Base extends Activity {
             pill.setGravity(Gravity.CENTER); pill.setMinHeight(Ui.dp(this, 48)); pill.setMinimumWidth(Ui.dp(this, 48));
             pill.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
             pill.setBackground(Ui.round(value == lead ? pal.accent : pal.raised, Ui.px(this, 13)));
+            pill.setSelected(value == lead);
             pill.setOnClickListener(c -> chosen.accept(value)); row.addView(pill);
         }
         LinearLayout box = Ui.column(this);

@@ -90,7 +90,9 @@ public class MainActivity extends Base {
         entering = false;
         if (body == null) return;
         Sync.onChanged(() -> runOnUiThread(() -> {
-            if (!loading) onTick();  // a running refresh draws once, when it ends
+            if (loading) return;  // a running refresh draws once, when it ends
+            onTick();
+            panel.run();
         }));
         if (Prefs.places(this).isEmpty()) {
             startActivity(new Intent(this, SetupActivity.class));
@@ -573,6 +575,7 @@ public class MainActivity extends Base {
         if (emergency(d) && bg instanceof android.graphics.drawable.GradientDrawable g) g.setStroke(Ui.dp(this, 1.5f), Ui.fade(pal.off, .75f));
         card.setBackground(bg);
         card.setOnClickListener(v -> tips.hide());  // a touch beside the bars takes the hint away
+        card.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);  // and is no button to hear of
         LocalDate tomorrow = base.plusDays(1);
         String today = Logic.day(d, p.group, base);
         String next = Logic.day(d, p.group, tomorrow);

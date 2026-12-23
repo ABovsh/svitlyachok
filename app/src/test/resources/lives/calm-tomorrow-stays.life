@@ -1,0 +1,8 @@
+# a calm tomorrow, taken for a draft for three hours and then shown, was gone for three more after a change of today
+start 2026-11-20
+0 00:01 publish kyiv_region GPV5.1 0 111111111111111111111111110000001111111111111111
+0 00:05 place home kyiv_region GPV5.1
+0 00:06 alerts home schedule
+0 05:13 publish kyiv_region GPV5.1 1 111111001111111111111111111111111111111111111111
+0 11:33 publish kyiv_region GPV5.1 0 111111111111111111111111110000000011111111111111
+end 1

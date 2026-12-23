@@ -12,7 +12,7 @@ import org.robolectric.annotation.GraphicsMode;
 
 /**
  * Random lives of a phone: the same seed is always the same life. `sim.from` and `sim.lives` choose others,
- * `sim.show` prints the diary of each.
+ * `sim.show` prints the diary of each, `sim.remix` makes them of two stored lives.
  */
 @RunWith(ParameterizedRobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "uk-rUA-w360dp-h800dp-notnight-mdpi", instrumentedPackages = {
@@ -34,9 +34,10 @@ public class LivesTest {
 
     @Test
     public void whatAPersonSeesAgreesWithTheSchedule() {
-        SimPlan plan = new SimAuthor(seed).write();
+        SimPlan plan = Boolean.getBoolean("sim.remix") ? SimRemix.plan(seed) : SimAuthor.plan(seed);
         SimLife life = new SimLife(plan);
         life.live();
+        if (Boolean.getBoolean("sim.record")) life.seen.forEach(line -> System.out.println("SAW " + seed + " " + line));
         if (Boolean.getBoolean("sim.show")) System.out.println(plan.text() + "\n" + String.join("\n", life.diary));
         else if (!life.broken.isEmpty()) System.out.println("life " + seed + " " + life.broken);
         assertTrue("life " + seed + ": " + life.broken + "\n" + plan.text(), life.broken.isEmpty());

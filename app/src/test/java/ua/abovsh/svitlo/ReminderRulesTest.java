@@ -159,6 +159,30 @@ public class ReminderRulesTest extends AndroidRegressionFixture {
         assertEquals("the outage in six minutes is told at once", at(12, 0), change());
     }
 
+    /** The outage goes on, its end was moved: the reminder on screen says the new one and lives as long. */
+    @Test
+    public void aReminderOnScreenFollowsTheMovedEnd() throws Exception {
+        alerts.leadOff = 0;
+        alerts.on = false;
+        wanted();
+        store(slots('1', 10, '0', 14, '1', 24));
+        clock(10, 0);
+        Sync.fireDue(context);
+        assertTrue(words(), words().contains("14:00"));
+        assertEquals(4 * 3600_000L, shown(true).getTimeoutAfter());
+        clock(11, 0);
+        store(slots('1', 10, '0', 12, '1', 24));
+        Sync.apply(context);
+        assertTrue(words(), words().contains("12:00"));
+        assertFalse(words(), words().contains("14:00"));
+        assertEquals(3600_000L, shown(true).getTimeoutAfter());
+        assertTrue("silently", (shown(true).flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
+    }
+
+    private String words() {
+        return shown(true).extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString();
+    }
+
     /** A check that takes an old reminder back must not meet one the alarm is posting in its place. */
     @Test
     public void aCheckWaitsWhileAReminderIsBeingPosted() throws Exception {

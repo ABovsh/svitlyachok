@@ -32,6 +32,10 @@ final class AlertsSheet {
         AlertsSheet sheet = new AlertsSheet(a, place, col);
         sheet.build();
         sheet.shown = BottomSheet.show(a, col, closed);
+        BottomSheet.follow(a, sheet.shown, () -> {
+            Logic.Event next = Sync.nextAlert(a, place.id, Sync.now());
+            return next == null ? "" : Logic.alertSheetTitle(next, Sync.now()) + Logic.alertSheetDetail(next);
+        }, sheet::build);
         // back from the phone's settings: the row about blocked notifications follows what was changed there
         col.getViewTreeObserver().addOnWindowFocusChangeListener(focus -> {
             if (focus && !java.util.Objects.equals(reason(sheet.blocked), reason(Sync.blocked(a, place.id)))) sheet.build();
@@ -48,18 +52,46 @@ final class AlertsSheet {
      */
     static void help(Base a, Logic.Place place) {
         LinearLayout col = Ui.column(a);
-        BottomSheet.grip(a, col);
-        Logic.Region r = Logic.region(place.region);
+        fillHelp(a, place, col);
+        Dialog d = BottomSheet.show(a, col, () -> { });
+        BottomSheet.follow(a, d, () -> {
+            Logic.Now state = stateOf(a, place);
+            return Logic.helpTitle(state.state) + joined(helpFacts(a, place, state)) + Logic.helpNote(state);
+        }, () -> fillHelp(a, place, col));
+    }
+
+    private static Logic.Now stateOf(Base a, Logic.Place place) {
         Logic.Data d = Store.data(a, place.region);
         long now = Sync.now();
         java.time.LocalDate base = Logic.today(now);
-        Logic.Now state = Logic.nowWithHistory(Logic.timeline(d, place.group, base), base, now,
+        return Logic.nowWithHistory(Logic.timeline(d, place.group, base), base, now,
                 d != null && d.none, Prefs.knownHistory(a, place, d));
-        BottomSheet.title(a, col, Logic.helpTitle(state.state));
+    }
+
+    private static List<String[]> helpFacts(Base a, Logic.Place place, Logic.Now state) {
+        Logic.Region r = Logic.region(place.region);
+        Logic.Data d = Store.data(a, place.region);
+        long now = Sync.now();
         int notice = d != null && r != null && r.notices() ? Logic.noticeLevel(d.notice) : Logic.NOTICE_UNTOLD;
         Sources.Stale stale = Store.stale(a, place.region, now);
-        facts(a, col, Logic.helpFacts(state, place, notice, Store.checkedAt(a, place.region),
-                d == null ? 0 : d.updated, stale == null ? null : Sources.helpFact(stale, d, now), now));
+        return Logic.helpFacts(state, place, notice, Store.checkedAt(a, place.region),
+                d == null ? 0 : d.updated, stale == null ? null : Sources.helpFact(stale, d, now), now);
+    }
+
+    /** All the words of the facts, to tell whether they still hold. */
+    static String joined(List<String[]> facts) {
+        StringBuilder all = new StringBuilder();
+        for (String[] fact : facts) all.append(String.join("|", fact)).append('\n');
+        return all.toString();
+    }
+
+    private static void fillHelp(Base a, Logic.Place place, LinearLayout col) {
+        col.removeAllViews();
+        BottomSheet.grip(a, col);
+        Logic.Region r = Logic.region(place.region);
+        Logic.Now state = stateOf(a, place);
+        BottomSheet.title(a, col, Logic.helpTitle(state.state));
+        facts(a, col, helpFacts(a, place, state));
         TextView why = Ui.text(a, 14, Ui.body(a), a.pal.muted);
         why.setLineSpacing(0, 1.1f);
         why.setText(Logic.helpWhy(state.state));
@@ -91,7 +123,6 @@ final class AlertsSheet {
         note.setGravity(Gravity.CENTER);
         note.setPadding(Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 6), 0);
         col.addView(note, Base.fill());
-        BottomSheet.show(a, col, () -> { });
     }
 
     /** The facts of a panel, one card of them. */

@@ -23,10 +23,13 @@ abstract class Base extends Activity {
     Ui.Pal pal;
     ScrollView scroll;
     LinearLayout page;
+    /** An open panel that names what is true now: asked when the page is, see BottomSheet.follow. */
+    Runnable panel = () -> { };
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             onTick();
+            panel.run();
             handler.postDelayed(this, Logic.toNextMinute(System.currentTimeMillis()));
         }
     };
@@ -96,6 +99,7 @@ abstract class Base extends Activity {
             return;
         }
         onTick();
+        panel.run();
         if (hasClock()) handler.postDelayed(tick, Logic.toNextMinute(System.currentTimeMillis()));
     }
 

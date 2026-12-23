@@ -70,6 +70,18 @@ final class BottomSheet {
         return shown[0];
     }
 
+    /** A panel may stay open for hours: `said` is what it says now, and once that differs `build` draws it anew. */
+    static void follow(Base a, Dialog d, java.util.function.Supplier<String> said, Runnable build) {
+        String[] last = {said.get()};
+        a.panel = () -> {
+            if (!d.isShowing()) return;
+            String now = said.get();
+            if (now.equals(last[0])) return;
+            last[0] = now;
+            build.run();
+        };
+    }
+
     private static void answer(Dialog d, Choice c) {
         d.dismiss();
         c.run.run();

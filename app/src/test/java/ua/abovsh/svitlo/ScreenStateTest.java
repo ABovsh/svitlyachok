@@ -41,6 +41,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import org.json.JSONObject;
@@ -430,6 +431,66 @@ public class ScreenStateTest extends AndroidRegressionFixture {
             host.resume();
             assertTrue(host.get().isFinishing());
             assertEquals(SetupActivity.class.getName(), shadowOf(host.get()).getNextStartedActivity().getComponent().getClassName());
+        }
+    }
+
+    /** A panel left open while the phone lay in a pocket says what is true now, not what was true then. */
+    private void leftOpen(Consumer<MainActivity> panel) throws Exception {
+        clock(10, 0);
+        publish(cut(30, 32), null);
+        Prefs.setAlerts(context, HOME, Logic.newPlaceAlerts());
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            panel.accept(host.get());
+            String before = said(sheet());
+            host.pause();
+            clock(15, 10);
+            host.resume();
+            settle(host.get());
+            String after = said(sheet());
+            assertNotEquals(before, after);
+            panel.accept(host.get());
+            assertEquals(said(sheet()), after);
+        }
+    }
+
+    @Test
+    public void openNotificationSettingsNameTheReminderStillAhead() throws Exception {
+        leftOpen(a -> AlertsSheet.show(a, home, () -> { }));
+    }
+
+    @Test
+    public void anOpenHelpFollowsTheSchedule() throws Exception {
+        leftOpen(a -> AlertsSheet.help(a, home));
+    }
+
+    private static String said(View root) {
+        StringBuilder all = new StringBuilder();
+        find(root, TextView.class, t -> {
+            all.append(t.getText()).append('\n');
+            return false;
+        });
+        return all.toString();
+    }
+
+    @Test
+    public void thePanelOfASilentSourceLeavesWhenTheScheduleIsRenewed() throws Exception {
+        clock(6, 0);
+        publish(cut(30, 32), null);
+        clock(10, 0);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            StaleSheet.show(host.get(), home, () -> { });
+            var panel = ShadowDialog.getLatestDialog();
+            assertNotNull(words(sheet(), "Графік не оновлюється"));
+            clock(10, 1);
+            host.get().onTick();
+            assertTrue(panel.isShowing());
+            host.pause();
+            publish(cut(30, 32), null);
+            host.resume();
+            settle(host.get());
+            assertFalse(panel.isShowing());
         }
     }
 

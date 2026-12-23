@@ -1,0 +1,12 @@
+# An alarm asks several slow sources: together they get seven seconds, not seven each.
+start 2026-11-20
+0 00:10 publish poltava GPV1.1 0 111111111111111111110000000011111111111111111111
+0 00:10 publish lviv GPV1.1 0 111111111111111111110000000011111111111111111111
+0 00:10 publish kyiv GPV1.1 0 111111111111111111110000000011111111111111111111
+0 05:00 place home poltava GPV1.1
+0 05:05 place work lviv GPV1.1
+0 05:10 place parents kyiv GPV1.1
+0 05:20 alerts home off:15 on:15
+0 05:20 alerts work off:15 on:15
+0 08:00 slow 8
+end 1

@@ -21,6 +21,7 @@ import java.time.LocalDate;
 final class DayIntervals {
     private static final String TODAY = "Сьогодні";
     private static final String TOMORROW = "Завтра";
+    private static final int ASIDE_GAP = 6;  // dp between the words of a row and its length
 
     private DayIntervals() {}
 
@@ -247,6 +248,15 @@ final class DayIntervals {
             return b;
         }
 
+        /** Whether the hours of a row stay whole with its length beside them. */
+        private boolean roomBeside(TextView range, TextView aside) {
+            int fixed = 2 * 16 + 6 + 10 + (4 + 8) + (22 + 8) + ASIDE_GAP;  // the sides of the panel and of the row, the rail, the bulb
+            int room = Ui.dp(page, page.getResources().getConfiguration().screenWidthDp - fixed);
+            range.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            aside.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            return range.getMeasuredWidth() + aside.getMeasuredWidth() <= room;
+        }
+
         private LinearLayout.LayoutParams dayParams(LocalDate d, LocalDate today) {
             LinearLayout.LayoutParams lp = Base.wrap();
             if (!d.equals(today)) lp.leftMargin = Ui.dp(page, 5);
@@ -310,9 +320,13 @@ final class DayIntervals {
                 TextView aside = Ui.text(page, 13, Ui.bold(page), pal.muted);
                 aside.setText(Logic.hoursMinutes(Logic.intervalMinutes(date, from, to)));
                 spoken += Logic.hoursMinutes(Logic.intervalMinutes(date, from, to)) + (past ? ". Минуло" : "");
-                LinearLayout.LayoutParams ap = Base.wrap();
-                ap.leftMargin = Ui.dp(page, 6);
-                line.addView(aside, ap);
+                if (roomBeside(range, aside)) {
+                    LinearLayout.LayoutParams ap = Base.wrap();
+                    ap.leftMargin = Ui.dp(page, ASIDE_GAP);
+                    line.addView(aside, ap);
+                } else {
+                    words.addView(aside);  // large letters: under the hours, never in their place
+                }
             }
 
             line.setTag(running ? spoken : null);

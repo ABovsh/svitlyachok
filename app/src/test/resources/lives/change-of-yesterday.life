@@ -1,0 +1,7 @@
+# "Графік змінено" about yesterday stayed in the shade after midnight, a notice of a new schedule did not
+start 2026-11-20
+0 12:00 publish lviv GPV1.1 0 111111111111111111111111111111111111111111111111
+0 12:05 place home lviv GPV1.1
+0 12:06 alerts home schedule
+0 18:00 publish lviv GPV1.1 0 111111111111111111111111111111111111111100001111
+end 2

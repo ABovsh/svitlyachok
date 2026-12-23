@@ -1435,6 +1435,12 @@ public class LogicTest {
         Logic.Event e=Logic.events(home(),tl(TODAY_ONLY),OCT30,at(12,0),new Logic.Alerts()).get(0);
         assertEquals(e.change,Logic.eventText(e,tl(TODAY_ONLY),OCT30).until);
     }
+    @Test public void lightNoticeGoesWithTheLightItToldOf() {
+        String day = repeat('0', 12) + repeat('1', 1) + repeat('0', 83);
+        assertEquals(at(6, 30), Logic.eventText(noticeEvent(Logic.Event.AT_ON, at(6, 0), 0), day, OCT30, at(6, 0)).until);
+        day = repeat('0', 12) + repeat('1', 8) + repeat('0', 76);
+        assertEquals(at(7, 0), Logic.eventText(noticeEvent(Logic.Event.AT_ON, at(6, 0), 0), day, OCT30, at(6, 0)).until);
+    }
     @Test public void supportedRegionsIncludeCherkasyAndKharkiv() {
         assertEquals(23,Logic.regions().size());assertEquals("https://raw.githubusercontent.com/ABovsh/svitlyachok-data/main/data/chernivtsi.json",Logic.region("chernivtsi").urls[0]);assertTrue(Logic.region("cherkasy")!=null);assertTrue(Logic.region("kharkiv")!=null);
         assertEquals("Місто Київ",Logic.regions().get(0).name);assertEquals("kyiv",Logic.regions().get(0).id);
@@ -1603,6 +1609,15 @@ public class LogicTest {
             assertEquals(on, Logic.NOTICE_EMERGENCY, Logic.noticeLevel(on));
     }
 
+    /** A change of yesterday stayed in the shade; a notice of two days lives as long as the later one. */
+    @Test public void aChangeGoesWithTheLastDayItTellsOf() {
+        String cut = repeat('1', 40) + repeat('0', 8);
+        Logic.Note today = change(repeat('1', 48), cut, 0, true);
+        Logic.Note tomorrow = change(repeat('1', 48), cut, 0, false);
+        assertEquals(at(24, 0), Logic.scheduleNotice(home(), List.of(today)).until);
+        assertEquals(at(48, 0), Logic.scheduleNotice(home(), List.of(today, tomorrow)).until);
+    }
+
     @Test public void helpStatesTheFactsBeforeTheAdvice() {
         Logic.Place p = new Logic.Place(); p.id = "p1"; p.name = "Робота"; p.region = "kyiv_region"; p.group = "GPV3.2";
         Logic.Now on = new Logic.Now(); on.state = Logic.ON; on.big = "до 15:30"; on.since = "з 09:00";
@@ -1622,6 +1637,9 @@ public class LogicTest {
         assertEquals(2, Logic.helpFacts(on, p, Logic.NOTICE_UNTOLD, now - 600, 0, null, now).size());
         Logic.Now off = new Logic.Now(); off.state = Logic.OFF; off.big = "до 18:00"; off.since = "";
         assertArrayEquals(new String[] {"off", "За графіком світла немає до 18:00", "черга 3.2"}, Logic.helpFacts(off, p, Logic.NOTICE_UNTOLD, now, 0, null, now).get(0));
+        off.big = "до 08:00"; off.tomorrow = true;  // both lines of the panel name the day
+        assertEquals("За графіком світла немає до 08:00 завтра", Logic.helpFacts(off, p, Logic.NOTICE_UNTOLD, now, 0, null, now).get(0)[1]);
+        assertEquals("Світло можуть вимкнути будь-коли до 08:00 завтра.", Logic.helpNote(off));
         Logic.Now none = new Logic.Now(); none.big = Logic.NO_SCHEDULE;
         assertEquals("Графіка для цієї черги немає", Logic.helpFacts(none, p, Logic.NOTICE_UNTOLD, now, 0, null, now).get(0)[1]);
     }

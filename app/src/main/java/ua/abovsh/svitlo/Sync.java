@@ -314,7 +314,11 @@ final class Sync {
         int colour = reminder ? reminderColour(n) : GOLD;
         ensureChannels(c);
         long now = now();
-        if (!allowed(c, channel)) return;
+        if (!allowed(c, channel)) {
+            // the new words may not come out, and those still in the shade are no longer true
+            if (!reminder || silent) withdraw(c, id);
+            return;
+        }
         channel = routed(c, channel);
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(MainActivity.EXTRA_PLACE, place);
@@ -350,6 +354,11 @@ final class Sync {
         } catch (SecurityException ignored) {
             // notifications not allowed: the app still works
         }
+    }
+
+    private static void withdraw(Context c, int id) {
+        cancel(c.getSystemService(NotificationManager.class), id);
+        updateNotificationGroup(c);
     }
 
     private static void cancel(NotificationManager manager, int id) {
@@ -621,8 +630,7 @@ final class Sync {
         if (told.isEmpty()) return;
         if (!Prefs.alerts(c, p.id).schedule()) {
             // no new notice is wanted, but one still in the shade now says something untrue
-            cancel(c.getSystemService(NotificationManager.class), Logic.noticeSlot(p.id, false));
-            updateNotificationGroup(c);
+            withdraw(c, Logic.noticeSlot(p.id, false));
             return;
         }
         Logic.Notice notice = Logic.scheduleNotice(p, told, named.name);

@@ -144,7 +144,7 @@ final class Sources {
         if (!dated && now - checkedBefore > 2 * Logic.POLL_S) return known;  // it may have come hours ago
         java.time.ZonedDateTime at = Logic.z(dated ? Math.min(now, after.updated) : now);
         Map<LocalDate, Integer> days = publications(known);
-        days.put(today, at.getHour() * 60 + at.getMinute());
+        days.putIfAbsent(today, at.getHour() * 60 + at.getMinute());  // taken back and published again: the first time
         List<String> out = new ArrayList<>();
         for (Map.Entry<LocalDate, Integer> e : days.entrySet()) {
             if (e.getKey().isAfter(today.minusDays(KEPT_DAYS))) out.add(e.getKey() + "=" + e.getValue());

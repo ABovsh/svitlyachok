@@ -1,0 +1,6 @@
+# "Увімкнення світла" stayed for an hour although the light lasted half an hour
+start 2026-11-20
+0 07:00 publish lviv GPV1.1 0 111111111111111111110000100000111111111111111111
+0 07:05 place home lviv GPV1.1
+0 07:06 alerts home on:0
+end 1

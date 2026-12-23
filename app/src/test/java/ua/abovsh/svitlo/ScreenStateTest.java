@@ -21,6 +21,8 @@ import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
 import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Looper;
@@ -29,6 +31,7 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -316,6 +319,24 @@ public class ScreenStateTest extends AndroidRegressionFixture {
         assertNotEquals(start, later);
         clock(11, 15);
         assertNotEquals(later, widgetKey(180, 70));
+    }
+
+    /** The hour and the schedule stay, the letters grow: the picture on the launcher has to follow them. */
+    @Test
+    public void largerLettersRedrawTheWidgetAtOnce() throws Exception {
+        clock(10, 0);
+        publish(cut(20, 24), null);
+        widget(HOME);
+        Sync.renderWidgets(context, Sync.now());
+        Bitmap before = widgetPicture();
+        RuntimeEnvironment.setFontScale(1.3f);
+        Sync.renderWidgets(context, Sync.now());
+        assertFalse("the same picture in larger letters", before.sameAs(widgetPicture()));
+    }
+
+    private Bitmap widgetPicture() {
+        ImageView picture = shadowOf(AppWidgetManager.getInstance(context)).getViewFor(WIDGET).findViewById(R.id.w_img);
+        return ((BitmapDrawable) picture.getDrawable()).getBitmap();
     }
 
     @Test

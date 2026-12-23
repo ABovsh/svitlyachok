@@ -118,6 +118,27 @@ public class DaySharingGeometryTest {
         }
     }
 
+    /** "5 год 30 хв" beside the hours took the room of "05:30–11:00" in large letters. */
+    @Test
+    public void longStretchesLeaveTheirHoursWhole() throws Exception {
+        for (int narrow : new int[] {width, 320, 280}) {
+            Context context = MainScreenGeometryFixture.profile(narrow, scale, theme, DPI);
+            MainScreenGeometryFixture.seed(context, theme, Scenario.NORMAL, 15);
+            try (var host = Robolectric.buildActivity(AndroidNoticesTest.NoticeHost.class).setup()) {
+                String slots = "1".repeat(11) + "0".repeat(11) + "1".repeat(11) + "0".repeat(15);
+                DayIntervals.show(host.get(), Prefs.places(context).get(3), Logic.today(Scenario.NORMAL.now).plusDays(1), d -> slots, () -> {});
+                Dialog dialog = ShadowDialog.getLatestDialog();
+                View root = dialog.findViewById(android.R.id.content);
+                ViewGeometry.layout(root, Math.round(narrow * DPI / 160f), Ui.dp(root.getContext(), 780), View.MeasureSpec.AT_MOST);
+                List<String> failures = new ArrayList<>();
+                ViewGeometry.inspect(root, failures);
+                dialog.dismiss();
+                assertTrue(profile + " at " + narrow + " " + failures, failures.isEmpty());
+                assertEquals(3, ViewGeometry.visible(root, TextView.class, v -> "5 год 30 хв".contentEquals(v.getText())).size());
+            }
+        }
+    }
+
     private void checkIntervals(Dialog dialog) {
         View root = dialog.<View>findViewById(android.R.id.content);
         ViewGeometry.layout(root, Math.round(width * DPI / 160f), Ui.dp(root.getContext(), 780), View.MeasureSpec.AT_MOST);

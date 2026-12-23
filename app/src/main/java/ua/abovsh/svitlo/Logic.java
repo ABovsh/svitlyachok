@@ -182,7 +182,7 @@ public final class Logic {
     static List<String[]> helpFacts(Now n, Place p, int noticeLevel, long checked, long updated, String[] stale, long now) {
         List<String[]> out = new ArrayList<>();
         String q = QUEUE_WORD.toLowerCase(Locale.ROOT) + queue(p.group);
-        String until = n.big.startsWith("до ") || n.big.startsWith("понад") ? " " + n.big : "";
+        String until = n.big.startsWith("понад") ? " " + n.big : untilWords(n);
         String sub = n.since.isEmpty() ? q : q + " · " + n.since;
         switch (n.state) {
             case ON: out.add(new String[] {"on", "За графіком світло є" + until, sub}); break;
@@ -215,8 +215,13 @@ public final class Logic {
     public static String helpNote(Now n) {
         if (n.state != OFF) return "Якщо світла немає лише у вас — зверніться до електрика.";
         String text = "Світло можуть вимкнути будь-коли";
-        if (n.big.startsWith("до ")) text += " " + n.big + (n.tomorrow ? " завтра" : "");
-        return text + ".";
+        return text + untilWords(n) + ".";
+    }
+
+    /** " до 08:00 завтра", or nothing while the end is not known. */
+    private static String untilWords(Now n) {
+        if (!n.big.startsWith("до ")) return "";
+        return " " + n.big + (n.tomorrow ? " завтра" : "");
     }
 
     private static String[] helpNotice(int level) {
@@ -2067,7 +2072,7 @@ public final class Logic {
     /**
      * A reminder: a coloured mark and what happens; under it the place (when there are several)
      * and when. It is no
-     * longer true once the outage ends (or 4 hours on, end unknown), an hour after power.
+     * longer true once the outage ends (or 4 hours on, end unknown), and an hour after power or when it goes again.
      */
     public static Notice eventText(Event e, String tl, LocalDate base) {
         return eventText(e, tl, base, e.at);
@@ -2085,7 +2090,7 @@ public final class Logic {
         n.title = headed(mark(state), eventTitle(n.on, maybe, e.at == e.change));
         eventWhen(n, e, tl, base, end, now);
         if (e.at < e.change) n.until = e.change;
-        else if (n.on && !maybe) n.until = e.change + 3600;
+        else if (n.on && !maybe) n.until = end > 0 ? Math.min(end, e.change + 3600) : e.change + 3600;
         else n.until = end > 0 ? end : e.change + 4 * 3600;
         return n;
     }
@@ -2847,12 +2852,23 @@ public final class Logic {
             n.brief = named(first.display.shortDate, first.summary);
             n.text = dated(first);
         }
+        if (n.publicationDay.isEmpty()) n.until = endOf(notes);
         String line = n.brief.replace("\n", BREAK);
         if (!n.publicationDay.isEmpty()) line = named(first.display.shortDate, line);  // the group has no such title
         n.groupText = named(label, line);
         n.brief = compactPlace(label, n.brief);
         n.text = located(place, n.text);
         return n;
+    }
+
+    /** The midnight after the last day these notes tell of: from then on they are of the past. */
+    private static long endOf(List<Note> notes) {
+        LocalDate last = LocalDate.MIN;
+        for (Note note : notes) {
+            LocalDate day = LocalDate.parse(note.day);
+            if (day.isAfter(last)) last = day;
+        }
+        return last.plusDays(1).atStartOfDay(KYIV).toEpochSecond();
     }
 
     private static String compactPlace(String name, String brief) {

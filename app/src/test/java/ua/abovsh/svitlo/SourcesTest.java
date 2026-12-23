@@ -166,6 +166,8 @@ public class SourcesTest {
         assertEquals("the phone was off for hours", "", Sources.withPublication("", before, days(0, true), at(12, 0), now));
         assertEquals("", Sources.withPublication("", days(at(8, 0), true), days(at(20, 31), true), at(20, 30), now));
         assertEquals("", Sources.withPublication("", null, days(at(20, 31), true), 0, now));
+        assertEquals("taken back and published again: the first time stays", "2026-10-30=1100",
+                Sources.withPublication("2026-10-30=1100", before, days(at(20, 31), true), at(20, 30), now));
         assertEquals("the oldest days go", "2026-10-17=1200\n2026-10-30=1231",
                 Sources.withPublication("2026-10-16=1200\n2026-10-17=1200", before, days(at(20, 31), true), at(20, 30), now));
     }

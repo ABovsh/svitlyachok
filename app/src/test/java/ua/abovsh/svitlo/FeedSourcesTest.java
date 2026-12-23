@@ -25,8 +25,6 @@ import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLConnection;
-import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,14 +60,10 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
 
     @BeforeClass
     public static void wire() {
-        URL.setURLStreamHandlerFactory(protocol -> "https".equals(protocol) ? new URLStreamHandler() {
-            @Override
-            protected URLConnection openConnection(URL url) {
-                ASKED.add(url.toString());
-                String body = REPLIES.get(url.toString());
-                return new Wire(url, body);
-            }
-        } : null);
+        FakeNet.install(url -> {
+            ASKED.add(url.toString());
+            return new Wire(url, REPLIES.get(url.toString()));
+        });
     }
 
     /** Answers like GitHub: a tag for the file and another for its end, and nothing at all when the asker has it. */

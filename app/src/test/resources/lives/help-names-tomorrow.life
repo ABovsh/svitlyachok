@@ -1,0 +1,7 @@
+# the help told "немає до 08:00" in the evening, and "до 08:00 завтра" two lines below
+start 2026-11-20
+0 12:00 publish lviv GPV1.1 0 111111111111111111111111111111111111111100000000
+0 12:00 publish lviv GPV1.1 1 000000000000000011111111111111111111111111111111
+0 12:05 place home lviv GPV1.1
+0 21:00 open
+end 1

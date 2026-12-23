@@ -217,7 +217,7 @@ final class SimRules {
         for (int day = 0; day < 2; day++) {
             LocalDate date = today.plusDays(day);
             String slots = days.get(date);
-            if (slots != null && differs(watch.said.get(date), slots, day == 0 ? firstAhead() : 0)) news.put(date, slots);
+            if (slots != null && !cameWithMidnight(place, watch, date) && differs(watch.said.get(date), slots, day == 0 ? firstAhead() : 0)) news.put(date, slots);
         }
         StatusBarNotification shown = phone.notice(Logic.noticeSlot(place.id, false));
         boolean posted = shown != null && shown.getNotification().when != watch.scheduleAt;
@@ -234,6 +234,13 @@ final class SimRules {
             if (slots != null) watch.said.put(today.plusDays(day), slots);
         }
         watch.started |= !days.isEmpty();
+    }
+
+    /** One more day of an announcement "no outages" made before midnight is no news: nobody published anything. */
+    private boolean cameWithMidnight(Logic.Place place, Watch watch, LocalDate date) {
+        SimWorld.Page page = life.world.page(place.region, now());
+        long midnight = Logic.today(now()).atStartOfDay(Logic.KYIV).toEpochSecond();
+        return page != null && page.clear() && page.at() < midnight && date.isAfter(Logic.today(now())) && !watch.said.containsKey(date);
     }
 
     /** What the notice in the shade says of a day must be what the app shows of it. */

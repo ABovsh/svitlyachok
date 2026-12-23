@@ -1,0 +1,10 @@
+# "no outages" announced in the evening reaches one day further at midnight: nothing new to tell at night
+start 2026-11-20
+0 00:01 publish lviv GPV2.2 0 100000000001111111111010000000011111111111111111
+0 10:59:17 place work lviv GPV2.2
+0 10:59:17 alerts work off:15 on:10 schedule
+0 18:36:43 off
+0 19:18:23 boot
+0 21:48:49 clear lviv on
+1 08:00 look
+end 2

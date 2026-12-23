@@ -103,6 +103,7 @@ public class MainScreenGeometryTest {
             assertEquals(active + " highlight changed geometry relative to the first tile",
                     relativeGeometry(plain), relativeGeometry(lit));
             measurements.put(lit).put(plain);
+            coverage.report("lit/" + scenario.id);
         }
         if (width == 280 && scale == 2f) checkLegacyEndTime();
         String evidence = System.getenv("SVITLO_GEOMETRY_EVIDENCE");

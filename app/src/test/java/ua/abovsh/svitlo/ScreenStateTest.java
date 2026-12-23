@@ -11,7 +11,6 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlarmManager;
 import android.app.NotificationChannel;
@@ -21,17 +20,13 @@ import android.app.job.JobScheduler;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
-import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
-import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
-import android.os.SystemClock;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -43,106 +38,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import org.json.JSONObject;
-import org.junit.Before;
 import org.junit.Test;
 import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
-import org.robolectric.shadows.ShadowDialog;
-import org.robolectric.shadows.ShadowNetworkCapabilities;
 import org.robolectric.util.ReflectionHelpers;
 
 /** Screens and widgets left open while the hour, the day, the schedule or the settings change; what was chosen survives. */
 @Config(sdk = 35, instrumentedPackages = "ua.abovsh.svitlo")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-public class ScreenStateTest extends AndroidRegressionFixture {
-    private static final String HOME = "p1";
-    private static final String WORK = "p2";
-    private static final String SECOND_QUEUE = "GPV1.2";
+public class ScreenStateTest extends ScreenFixture {
     private static final int WIDGET = 101;
-    private Logic.Place home;
-
-    @Before
-    @Override
-    public void fixClock() {
-        context = RuntimeEnvironment.getApplication();
-        clock(0, 0);
-        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
-        ConnectivityManager network = context.getSystemService(ConnectivityManager.class);
-        shadowOf(network).setNetworkCapabilities(network.getActiveNetwork(), ShadowNetworkCapabilities.newInstance());
-        assertFalse(Store.online(context));
-        home = place(HOME, "Дім");
-        Prefs.savePlaces(context, List.of(home));
-        Prefs.setCurrent(context, HOME);
-        Sync.forgetWidgets();
-        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("upd_checked", at(12, 0)).commit();
-    }
-
-    private static long at(int hour, int minute) {
-        return DAY.atTime(hour, minute).atZone(Logic.KYIV).toEpochSecond();
-    }
-
-    private static void clock(int hour, int minute) {
-        clock(at(hour, minute));
-    }
-
-    private static void clock(long time) {
-        SystemClock.setCurrentTimeMillis(time * 1000);
-        assertEquals(time, Sync.now());
-    }
-
-    private static String cut(int from, int to) {
-        return "1".repeat(from) + "0".repeat(to - from) + "1".repeat(48 - to);
-    }
-
-    private void publish(String today, String tomorrow) throws Exception {
-        JSONObject days = new JSONObject().put(DAY.toString(), new JSONObject().put("1.1", today).put("1.2", ALL_LIGHT));
-        if (tomorrow != null) days.put(DAY.plusDays(1).toString(), new JSONObject().put("1.1", tomorrow).put("1.2", ALL_LIGHT));
-        keep(REGION, new JSONObject().put("region", REGION).put("updated", Long.toString(Sync.now())).put("days", days));
-    }
-
-    private void keep(String region, JSONObject file) {
-        context.getSharedPreferences(FEED, Context.MODE_PRIVATE).edit().putString("json_" + region, file.toString()).commit();
-        context.getSharedPreferences("feed_state", Context.MODE_PRIVATE).edit().putLong("checked_" + region, Sync.now()).commit();
-    }
-
-    private static <V extends View> V find(View v, Class<V> type, Predicate<V> wanted) {
-        if (type.isInstance(v) && wanted.test(type.cast(v))) return type.cast(v);
-        if (v instanceof ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) {
-            V match = find(g.getChildAt(i), type, wanted);
-            if (match != null) return match;
-        }
-        return null;
-    }
-
-    private static TextView words(View root, String part) {
-        return find(root, TextView.class, t -> t.getText().toString().contains(part));
-    }
-
-    private static View root(Activity a) {
-        return a.findViewById(android.R.id.content);
-    }
-
-    private static View sheet() {
-        return ShadowDialog.getLatestDialog().findViewById(android.R.id.content);
-    }
-
-    private static void settle(Activity a) throws Exception {
-        for (int i = 0; i < 500 && (boolean) ReflectionHelpers.getField(a, "loading"); i++) {
-            java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);  // the request runs on its own thread
-            shadowOf(Looper.getMainLooper()).idle();
-        }
-        assertFalse(ReflectionHelpers.<Boolean>getField(a, "loading"));
-    }
-
-    private Intent editor() {
-        return new Intent(context, SetupActivity.class).putExtra("id", HOME);
-    }
-
     // ---- what is open follows the clock and the settings ---------------------------------
 
     @Test
@@ -399,10 +308,6 @@ public class ScreenStateTest extends AndroidRegressionFixture {
         }
     }
 
-    private static View spoken(View root, String start) {
-        return find(root, View.class, v -> v.getContentDescription() != null && v.getContentDescription().toString().startsWith(start));
-    }
-
     @Test
     public void aPlaceAddedBeforeMidnightKeepsItsFirstDay() throws Exception {
         clock(23, 58);
@@ -462,15 +367,6 @@ public class ScreenStateTest extends AndroidRegressionFixture {
     @Test
     public void anOpenHelpFollowsTheSchedule() throws Exception {
         leftOpen(a -> AlertsSheet.help(a, home));
-    }
-
-    private static String said(View root) {
-        StringBuilder all = new StringBuilder();
-        find(root, TextView.class, t -> {
-            all.append(t.getText()).append('\n');
-            return false;
-        });
-        return all.toString();
     }
 
     @Test

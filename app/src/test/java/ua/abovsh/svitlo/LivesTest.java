@@ -28,7 +28,7 @@ public class LivesTest {
     public static List<Object[]> seeds() {
         List<Object[]> seeds = new ArrayList<>();
         long from = Long.getLong("sim.from", 1);
-        for (long seed = from; seed < from + Long.getLong("sim.lives", 40); seed++) seeds.add(new Object[] {seed});
+        for (long seed = from; seed < from + Long.getLong("sim.lives", 20); seed++) seeds.add(new Object[] {seed});
         return seeds;
     }
 

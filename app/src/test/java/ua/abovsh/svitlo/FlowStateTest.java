@@ -15,9 +15,12 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
+import android.view.View;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.Test;
 import org.robolectric.Robolectric;
@@ -88,25 +91,29 @@ public class FlowStateTest extends ScreenFixture {
     }
 
     @Test
-    public void aReminderOfTheOldQueueLeavesWithIt() throws Exception {
+    public void theNoticesOfTheOldQueueLeaveWithIt() throws Exception {
         clock(15, 20);
         publish(cut(31, 35), null);
         Prefs.setAlerts(context, HOME, Logic.newPlaceAlerts());
         Sync.fireDue(context);
         NotificationManager shade = context.getSystemService(NotificationManager.class);
-        assertEquals(1, reminders(shade));
+        Logic.Notice changed = new Logic.Notice();
+        changed.title = "Графік змінено";
+        changed.text = "18:00–19:00 · Додано вимкнення";
+        Sync.post(context, HOME, Sync.CH_SCHEDULE, changed, false);
+        assertTrue(shown(shade, true) && shown(shade, false));
         try (var host = Robolectric.buildActivity(SetupActivity.class, editor()).setup()) {
             words(root(host.get()), "1.2").performClick();
             words(root(host.get()), "Зберегти").performClick();
             press("Змінити");
             assertEquals(SECOND_QUEUE, Prefs.place(context, HOME).group);
-            assertEquals(0, reminders(shade));
+            assertFalse(shown(shade, true) || shown(shade, false));
         }
     }
 
-    private static long reminders(NotificationManager shade) {
-        int own = Logic.noticeSlot(HOME, true);
-        return java.util.Arrays.stream(shade.getActiveNotifications()).filter(n -> n.getId() == own).count();
+    private static boolean shown(NotificationManager shade, boolean reminder) {
+        int own = Logic.noticeSlot(HOME, reminder);
+        return Arrays.stream(shade.getActiveNotifications()).anyMatch(n -> n.getId() == own);
     }
 
     @Test
@@ -143,8 +150,8 @@ public class FlowStateTest extends ScreenFixture {
 
     private static final String CHANGED = "Що змінилося";
 
-    private static android.view.View link(android.view.View root, String words) {
-        return find(root, android.view.View.class, v -> v.hasOnClickListeners() && v.getContentDescription() != null
+    private static View link(View root, String words) {
+        return find(root, View.class, v -> v.hasOnClickListeners() && v.getContentDescription() != null
                 && v.getContentDescription().toString().contains(words));
     }
 
@@ -185,7 +192,7 @@ public class FlowStateTest extends ScreenFixture {
         clock(10, 0);
         publish(cut(44, 48), cut(0, 4));
         try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
-            find(root(host.get()), DayHeader.class, android.view.View::hasOnClickListeners).performClick();
+            find(root(host.get()), DayHeader.class, View::hasOnClickListeners).performClick();
             idle();
             assertNotNull(words(sheet(), "світла немає до 02:00 завтра"));
             assertNotNull(spoken(sheet(), "Сьогодні, вибрано"));
@@ -219,7 +226,7 @@ public class FlowStateTest extends ScreenFixture {
         icon.removeAllDynamicShortcuts();  // the version before had none
         try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
             assertNotNull(host.get());
-            assertEquals(List.of("place-" + HOME, "share"), icon.getDynamicShortcuts().stream().map(i -> i.getId()).sorted().toList());
+            assertEquals(List.of("place-" + HOME, "share"), icon.getDynamicShortcuts().stream().map(ShortcutInfo::getId).sorted().toList());
         }
     }
 

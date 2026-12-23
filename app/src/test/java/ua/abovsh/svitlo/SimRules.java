@@ -213,12 +213,7 @@ final class SimRules {
 
     private void schedule(Logic.Place place, Watch watch, Map<LocalDate, String> days, String why) {
         LocalDate today = Logic.today(now());
-        Map<LocalDate, String> news = new TreeMap<>();
-        for (int day = 0; day < 2; day++) {
-            LocalDate date = today.plusDays(day);
-            String slots = days.get(date);
-            if (slots != null && !cameWithMidnight(place, watch, date) && differs(watch.said.get(date), slots, day == 0 ? firstAhead() : 0)) news.put(date, slots);
-        }
+        Map<LocalDate, String> news = news(place, watch, days, today);
         StatusBarNotification shown = phone.notice(Logic.noticeSlot(place.id, false));
         boolean posted = shown != null && shown.getNotification().when != watch.scheduleAt;
         if (posted) {
@@ -234,6 +229,18 @@ final class SimRules {
             if (slots != null) watch.said.put(today.plusDays(day), slots);
         }
         watch.started |= !days.isEmpty();
+    }
+
+    /** The days whose hours ahead differ from what a person was told last. */
+    private Map<LocalDate, String> news(Logic.Place place, Watch watch, Map<LocalDate, String> days, LocalDate today) {
+        Map<LocalDate, String> news = new TreeMap<>();
+        for (int day = 0; day < 2; day++) {
+            LocalDate date = today.plusDays(day);
+            String slots = days.get(date);
+            int from = day == 0 ? firstAhead() : 0;
+            if (slots != null && !cameWithMidnight(place, watch, date) && differs(watch.said.get(date), slots, from)) news.put(date, slots);
+        }
+        return news;
     }
 
     /** One more day of an announcement "no outages" made before midnight is no news: nobody published anything. */

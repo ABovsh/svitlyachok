@@ -1,0 +1,8 @@
+# on a day without outages a calm tomorrow was shown at once, and taken for a draft and gone after an outage came for today
+start 2026-11-20
+0 00:01 publish kyiv_region GPV5.1 0 111111111111111111111111111111111111111111111111
+0 00:05 place home kyiv_region GPV5.1
+0 00:06 alerts home schedule
+0 11:13 publish kyiv_region GPV5.1 1 111111111111111111111111111111111111111111111111
+0 12:33 publish kyiv_region GPV5.1 0 111111111111111111111111111111111111111111000000
+end 1

@@ -350,7 +350,7 @@ final class SimRules {
         SimWorld.Page page = life.world.page(place.region, now());
         if (page == null || !phone.online() || life.world.slow > 0) return;
         noticed(place.region, page);
-        long calm = life.world.calmStill(place.region, now());
+        long calm = life.world.calmStill(place.region);
         if (calm > 0 && now() - calm > 50 * HOUR && days.containsKey(Logic.today(now()))) life.broke("OLD-CALM", "no archive of " + place.region + " has moved since " + when(calm) + ", and it still says «no outages»");
         LocalDate today = Logic.today(now());
         long since = Math.max(Math.max(page.at(), Math.max(healthySince, watch.widgetSince)), Math.max(watch.wantedSince, today.atStartOfDay(Logic.KYIV).toEpochSecond()));
@@ -468,7 +468,16 @@ final class SimRules {
                     widget(words, places.get(widget.getKey()), watch);
                 }
             }
+            if (why.equals("wake " + Sync.ACTION_REFRESH) && places.containsKey(widget.getKey())) picture(widget.getKey());
         }
+    }
+
+    /** A check draws a widget anew when its line has moved on or the letters have another size. */
+    private void picture(String id) {
+        long since = phone.pictured(id);
+        if (since < life.letters) life.broke("OLD-PICTURE", "the letters have had another size since " + when(life.letters) + ", the widget is of " + when(since));
+        boolean moves = Logic.progress(WidgetArt.model(phone.context, now(), id).now, now()) >= 0;
+        if (moves && now() - since > 2 * Logic.POLL_S) life.broke("OLD-PICTURE", "the line of the widget stands where it was at " + when(since));
     }
 
     private void widget(String said, Logic.Place place, Watch watch) {

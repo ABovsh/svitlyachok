@@ -113,10 +113,15 @@ final class Store {
 
     /** Remembers when the source set the days ahead, for the region that posts drafts of them. */
     private static void calm(Context c, String region, Logic.Data d) {
-        if (!Logic.DRAFT_REGION.equals(region) || calmSince(c, region, d) > 0) return;
-        String ahead = Logic.daysAhead(d, Logic.today(Sync.now()));
-        long since = d.updated > 0 ? d.updated : Sync.now();
-        if (!ahead.isEmpty()) state(c).edit().putString(CALM + region, since + " " + ahead).apply();
+        String ahead = Logic.DRAFT_REGION.equals(region) ? Logic.daysAhead(d, Logic.today(Sync.now())) : "";
+        if (ahead.isEmpty()) return;
+        long known = calmSince(c, region, d);
+        long since = known;
+        if (since == 0) since = d.updated > 0 ? d.updated : Sync.now();
+        d.calmSince = since;
+        // shown at once, on a day without outages: an outage that comes for today makes no draft of it
+        if (Logic.withoutDraft(d, region, Sync.now()) == d) since = Math.min(since, Sync.now() - Logic.DRAFT_S);
+        if (since != known) state(c).edit().putString(CALM + region, since + " " + ahead).apply();
     }
 
     private static boolean notices(String region) {

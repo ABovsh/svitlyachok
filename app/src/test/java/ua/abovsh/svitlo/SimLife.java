@@ -82,6 +82,9 @@ final class SimLife {
 
     private long stop = Long.MAX_VALUE;
 
+    /** Since when the letters have had their size. */
+    long letters;
+
     /** Lives on to this moment and leaves the phone as it is then. */
     void until(long moment) {
         stop = moment;
@@ -236,6 +239,11 @@ final class SimLife {
             case "doze" -> phone.doze = "on".equals(step.arg(0));
             case "jobs" -> phone.periodic = "on".equals(step.arg(0));
             case "lag" -> phone.lag = step.number(0);
+            case "letters" -> {
+                float scale = Float.parseFloat(step.arg(0));
+                if (phone.context.getResources().getConfiguration().fontScale != scale) letters = SimPhone.now();
+                org.robolectric.RuntimeEnvironment.setFontScale(scale);
+            }
             case "zone" -> java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(step.arg(0)));
             case "during" -> world.meanwhile = () -> {
                 SimPlan.Step inner = new SimPlan.Step(step.day(), step.time(), step.arg(0), step.args().subList(1, step.args().size()));

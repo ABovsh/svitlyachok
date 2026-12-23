@@ -36,6 +36,10 @@ final class SimButtons {
     private static final int PATIENCE = 400;
     /** Of the small quiet words too; what cannot be read at all is far below. */
     private static final double LEAST = 2.5;
+    /** What a person must not miss, however it is put. */
+    private static final List<String> STATES = List.of("вимкн", "увімкн", "світло", "можлив", "немає");
+    /** Of any letters, in sp. */
+    private static final float SMALLEST = 10;
 
     final List<String> broken = new ArrayList<>();
     int pressed;
@@ -70,6 +74,7 @@ final class SimButtons {
         try {
             settled();
             if (path.isEmpty()) readable();
+            if (path.isEmpty() && host.get() instanceof MainActivity main) rested(main);
             for (int i = 0; i < path.size(); i++) press(path.get(i), i == path.size() - 1);
             if (path.size() < DEPTH && !host.get().isFinishing()) further(path);
         } catch (RuntimeException | AssertionError e) {
@@ -102,17 +107,15 @@ final class SimButtons {
         boolean silent = button.getImportantForAccessibility() == View.IMPORTANT_FOR_ACCESSIBILITY_NO;  // for a finger only
         if (name.isBlank() && !silent) broken.add("NAMELESS " + way + button.getClass().getSimpleName());
         String before = state();
-        while (shadowOf((android.app.Application) context).getNextStartedActivity() != null) idle();
+        while (nextStarted() != null) idle();
+        boolean unasked = showing().isEmpty();
+        int places = Prefs.places(context).size();
         int toasts = ShadowToast.shownToastCount();
         button.performClick();
-        boolean changed = asks();
-        for (int i = 0; i < PATIENCE && !changed; i++) {
-            idle();
-            changed = host.get().isFinishing() || ShadowToast.shownToastCount() > toasts || !before.equals(state())
-                    || shadowOf((android.app.Application) context).peekNextStartedActivity() != null;
-            if (!changed) java.util.concurrent.locks.LockSupport.parkNanos(2_000_000);
-        }
+        boolean changed = answered(before, toasts);
         settled();
+        if (last) lent(button);
+        if (unasked && Prefs.places(context).size() < places) broken.add("UNASKED " + way + ": gone with no question");
         if (!last) return;
         pressed++;
         if (!host.get().isFinishing()) readable();
@@ -133,6 +136,47 @@ final class SimButtons {
         settled();
         String turned = content();
         if (!here.equals(turned)) broken.add("TURN " + way + ": " + apart(here, turned));
+    }
+
+    /** A minute that brings nothing leaves every view where it is: under a finger, under a reader, with its letters measured. */
+    private void rested(MainActivity main) {
+        main.onTick();
+        idle();
+        List<View> before = ViewGeometry.visible(top(), View.class, view -> true);
+        main.onTick();
+        idle();
+        if (!before.equals(ViewGeometry.visible(top(), View.class, view -> true))) broken.add("REBUILT " + way + ": a minute passed, nothing changed, and all is drawn anew");
+    }
+
+    /** Whoever got a picture may open it later: the next one shared must not take its place. */
+    private void lent(View button) {
+        String first = address();
+        if (first.isEmpty()) return;
+        button.performClick();
+        settled();
+        if (first.equals(address())) broken.add("SAME-PICTURE " + way + ": two pictures shared at one address");
+    }
+
+    /** Of the picture just given to another app; empty: none was. */
+    private String address() {
+        Intent last = null;
+        for (Intent next = nextStarted(); next != null; next = nextStarted()) last = next;
+        Intent sent = last == null ? null : last.getParcelableExtra(Intent.EXTRA_INTENT);
+        return sent == null || !sent.hasExtra(Intent.EXTRA_STREAM) ? "" : String.valueOf((Object) sent.getParcelableExtra(Intent.EXTRA_STREAM));
+    }
+
+    private Intent nextStarted() { return shadowOf((android.app.Application) context).getNextStartedActivity(); }
+
+    /** Anything at all comes of a press, at once or after an answer from the network. */
+    private boolean answered(String before, int toasts) {
+        boolean changed = asks();
+        for (int i = 0; i < PATIENCE && !changed; i++) {
+            idle();
+            changed = host.get().isFinishing() || ShadowToast.shownToastCount() > toasts || !before.equals(state())
+                    || shadowOf((android.app.Application) context).peekNextStartedActivity() != null;
+            if (!changed) java.util.concurrent.locks.LockSupport.parkNanos(2_000_000);
+        }
+        return changed;
     }
 
     // ---- what a person has before their eyes ----------------------------------------------------
@@ -199,13 +243,24 @@ final class SimButtons {
     private void readable() {
         for (TextView text : ViewGeometry.visible(top(), TextView.class, view -> view.getText().length() > 0 && view.getAlpha() > .5f)) {
             Integer behind = behind(text);
-            if (behind == null || android.graphics.Color.alpha(text.getCurrentTextColor()) < 128) continue;
-            double apart = contrast(text.getCurrentTextColor(), behind);
+            if (text.getTextSize() < SMALLEST * text.getResources().getDisplayMetrics().scaledDensity) broken.add("SMALL " + way + ": «" + text.getText() + "»");
+            if (behind == null || android.graphics.Color.alpha(text.getCurrentTextColor()) == 0) continue;
+            double apart = contrast(seen(text.getCurrentTextColor(), behind), behind);
             if (apart < LEAST) broken.add("UNREADABLE " + way + ": «" + text.getText() + "» " + Math.round(apart * 10) / 10.0);
         }
         Map<Object, List<View>> rows = new HashMap<>();
         for (View button : buttons()) if (button instanceof TextView) rows.computeIfAbsent(button.getParent(), row -> new ArrayList<>()).add(button);
         rows.values().forEach(this::named);
+        for (View card : ViewGeometry.visible(top(), View.class, view -> view instanceof android.view.ViewGroup && view.getContentDescription() != null)) spoken(card);
+    }
+
+    /** A card is told as a whole, so what its words say to the eye has to be in what is told. */
+    private void spoken(View card) {
+        String told = card.getContentDescription().toString().toLowerCase(java.util.Locale.ROOT);
+        for (TextView text : ViewGeometry.visible(card, TextView.class, view -> view.getContentDescription() == null)) {
+            String shown = text.getText().toString().toLowerCase(java.util.Locale.ROOT);
+            if (STATES.stream().anyMatch(state -> shown.contains(state) && !told.contains(state))) broken.add("UNSPOKEN " + way + ": «" + text.getText() + "» in «" + told + "»");
+        }
     }
 
     /** Of three buttons or more in a row the one of another colour is the chosen one, and it has to be told as such. */
@@ -216,6 +271,16 @@ final class SimButtons {
         for (List<View> same : colours.values()) {
             if (same.size() == 1 && !chosen(same.get(0))) broken.add("UNSAID " + way + ": only its colour tells that «" + words(same.get(0)) + "» is chosen");
         }
+    }
+
+    /** What the eye gets of a colour that lets a part of the ground through. */
+    private static int seen(int colour, int ground) {
+        int alpha = android.graphics.Color.alpha(colour);
+        int out = 255;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            out = out << 8 | ((colour >> shift & 255) * alpha + (ground >> shift & 255) * (255 - alpha)) / 255;
+        }
+        return out;
     }
 
     private static double contrast(int one, int other) {

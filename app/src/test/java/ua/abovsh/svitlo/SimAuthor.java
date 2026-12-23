@@ -56,7 +56,9 @@ final class SimAuthor {
         };
         now = plan.at(0, LocalTime.of(0, 1));
         settle(14 * 60);
-        if (dice.nextInt(12) == 0) forgotten(any());
+        int fate = dice.nextInt(12);
+        if (fate == 0) forgotten(any());
+        if (fate == 1) left(any());
         while (now < plan.end() - 2 * HOUR) {
             LocalDate day = Logic.today(now);
             long evening = plan.at((int) (day.toEpochDay() - plan.start.toEpochDay()), LocalTime.of(17, 0)) + dice.nextInt(5 * 60) * MINUTE;
@@ -121,6 +123,13 @@ final class SimAuthor {
         now += 20 * MINUTE;
         for (int which = 0; which < 2; which++) step("archive", spot.region, which, SimWorld.STILL);
         now = back;
+    }
+
+    /** The first archive is left behind for good, with days in it that go by; the second one lives on. */
+    private void left(Spot spot) {
+        if (RegionalFeed.IF.equals(spot.region) || RegionalFeed.CV.equals(spot.region) || Logic.region(spot.region).urls.length < 2) return;
+        forgotten = spot.region;
+        step("archive", spot.region, 0, SimWorld.STILL);
     }
 
     static String queue(String region, int i) {
@@ -265,7 +274,8 @@ final class SimAuthor {
     private void event(Spot spot) {
         int roll = dice.nextInt(100);
         if (roll < 34) edit(spot);
-        else if (roll < 44) step("look");
+        else if (roll < 43) step("look");
+        else if (roll < 44) step("letters", now % 2 == 0 ? "1.3" : "1.0");
         else if (roll < 50) step("kill");
         else if (roll < 56) step("swipe", spot.name, dice.nextBoolean() ? "reminder" : "schedule");
         else if (roll < 62) alerts(spot);

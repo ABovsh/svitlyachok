@@ -43,7 +43,7 @@ abstract class ScreenFixture extends AndroidRegressionFixture {
         Prefs.savePlaces(context, List.of(home));
         Prefs.setCurrent(context, HOME);
         Sync.forgetWidgets();
-        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("upd_checked", at(12, 0)).commit();
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("upd_checked", at(0, 0)).commit();
     }
 
     static long at(int hour, int minute) {

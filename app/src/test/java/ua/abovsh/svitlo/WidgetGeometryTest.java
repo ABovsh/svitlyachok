@@ -45,7 +45,7 @@ public class WidgetGeometryTest {
     private enum State {
         NORMAL, POSSIBLE_AFTER_LIGHT, POSSIBLE_AFTER_OFF, UNKNOWN, MISSING_QUEUE,
         TOMORROW_POSSIBLE, TOMORROW_PARTIAL, WAITING, CALM, EMERGENCY, LONG, FIRST_PLACE,
-        TOMORROW_CLEAR, NO_TOMORROW, EVENING
+        TOMORROW_CLEAR, NO_TOMORROW, EVENING, EVENING_OFF
     }
 
     @ParameterizedRobolectricTestRunner.Parameters(name = "{0}-{1}")
@@ -70,7 +70,7 @@ public class WidgetGeometryTest {
         for (State state : State.values()) {
             long now = switch (state) {
                 case TOMORROW_CLEAR -> Scenario.NIGHT.now;
-                case NO_TOMORROW, EVENING -> java.time.LocalDate.of(2026, 11, 1).atTime(21, 30)
+                case NO_TOMORROW, EVENING, EVENING_OFF -> java.time.LocalDate.of(2026, 11, 1).atTime(21, 30)
                         .atZone(Logic.KYIV).toEpochSecond();
                 default -> Scenario.NORMAL.now;
             };
@@ -197,6 +197,7 @@ public class WidgetGeometryTest {
             case TOMORROW_PARTIAL -> model.tl.substring(0, 48) + "1".repeat(14)
                     + "0".repeat(6) + "1".repeat(4) + "2".repeat(24);
             case WAITING -> "2".repeat(48) + "1".repeat(48);
+            case EVENING_OFF -> "1".repeat(38) + "0".repeat(16) + "3".repeat(4) + "1".repeat(38);
             default -> model.tl;
         };
         if (state == State.LONG) model.place.name = "МайстерняВеликогоБудинку";
@@ -243,6 +244,11 @@ public class WidgetGeometryTest {
                 }
                 if (state != State.LONG && text.value().contains("…")) failures.add("unexpected ellipsis " + text.value());
             }
+            String drawn = String.join(" ", frame.text.stream().map(CanvasGeometry.Text::value).toList());
+            if (model.now.tomorrow && frame.text.size() > 1 && !drawn.toLowerCase(java.util.Locale.ROOT).contains("завтра")) {
+                failures.add("the coming change is not said to be tomorrow: " + drawn);
+            }
+            failures.addAll(uneven(frame.text.stream().filter(t -> t.value().contains(":")).toList()));
             int sign = model.notice;
             float[] circle = sign == Logic.NOTICE_NONE ? null : model.sign;
             int maxAlpha = maxAlphaOutside(bitmap, circle);
@@ -260,6 +266,17 @@ public class WidgetGeometryTest {
         } finally {
             bitmap.recycle();
         }
+    }
+
+    /** Hours beside each other stand on one line. */
+    private static List<String> uneven(List<CanvasGeometry.Text> hours) {
+        List<String> out = new ArrayList<>();
+        for (CanvasGeometry.Text one : hours) for (CanvasGeometry.Text other : hours) {
+            float apart = other.baseline() - one.baseline();
+            boolean beside = other.ink().left > one.ink().right && Math.abs(apart) < one.ink().height() / 2;
+            if (beside && Math.abs(apart) > .6f) out.add(one.value() + " and " + other.value() + " stand " + apart + " px apart");
+        }
+        return out;
     }
 
     private static int bulbSignOverlap(Context context, CanvasGeometry.Frame frame, Size size, int sign, float[] at) {
@@ -447,6 +464,19 @@ public class WidgetGeometryTest {
         }
         String spoken = WidgetArt.describe(model);
         assertTrue(spoken, spoken.contains("потім без світла до 24:00") && spoken.contains("Графік на завтра ще не опубліковано"));
+    }
+
+    /** A low widget has room for half a day only: the half that goes on, from its first minute. */
+    @Test
+    public void aLowWidgetTurnsToTheSecondHalfOfTheDayAtNoon() throws Exception {
+        Context app = MainScreenGeometryFixture.profile(411, scale, theme, 160);
+        WidgetArt.Model model = midnightModel(app);
+        for (int slot : new int[] {23, 24, 25}) {
+            long now = Logic.slotStart(model.base, slot);
+            model.now = Logic.now(model.tl, model.base, now, false);
+            String drawn = String.join(" ", widgetFrame(app, model, now, 250, 110).text.stream().map(CanvasGeometry.Text::value).toList());
+            assertTrue(slot + ": " + drawn, drawn.contains(slot < 24 ? "00–11" : "12–23"));
+        }
     }
 
     private static List<String> widgetWords(Context app, WidgetArt.Model model, int width, int height) {

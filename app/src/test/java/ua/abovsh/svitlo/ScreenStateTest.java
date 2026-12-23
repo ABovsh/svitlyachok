@@ -322,6 +322,46 @@ public class ScreenStateTest extends ScreenFixture {
         assertEquals(cut(24, 26), Prefs.history(context, added.id).get(DAY));
     }
 
+    /** A file may bring tomorrow while the queue has no hours for today: both days stand there, each as it is. */
+    @Test
+    public void tomorrowIsShownWithoutAScheduleForToday() throws Exception {
+        clock(20, 0);
+        keep(REGION, new JSONObject().put("region", REGION).put("updated", Long.toString(Sync.now())).put("days", new JSONObject()
+                .put(DAY.toString(), new JSONObject().put("1.2", ALL_LIGHT))
+                .put(DAY.plusDays(1).toString(), new JSONObject().put("1.1", cut(20, 26)).put("1.2", ALL_LIGHT))));
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            assertNotNull("the name of tomorrow", find(root(host.get()), DayHeader.class, head -> DAY.plusDays(1).equals(head.getTag())));
+            assertNotNull("its hours", find(root(host.get()), BarView.class, bar -> cut(20, 26).equals(ReflectionHelpers.getField(bar, "slots"))));
+        }
+    }
+
+    /** A new version is downloaded on the app's own site, not on a page of the code. */
+    @Test
+    public void theNewVersionIsTakenFromTheSiteOfTheApp() throws Exception {
+        org.junit.Assume.assumeFalse("a test build is never updated from here", BuildConfig.IS_RC);
+        clock(10, 0);
+        publish(ALL_LIGHT, null);
+        context.getSharedPreferences("updates", android.content.Context.MODE_PRIVATE).edit().putString("upd_version", "99.0.0").commit();
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            while (shadowOf(host.get()).getNextStartedActivity() != null) shadowOf(android.os.Looper.getMainLooper()).idle();
+            words(root(host.get()), "Завантажити на сайті").performClick();
+            assertEquals(Logic.SITE, String.valueOf(shadowOf(host.get()).getNextStartedActivity().getData()));
+        }
+    }
+
+    /** The card of the state names its place, also when it is the only one. */
+    @Test
+    public void theCardOfTheStateNamesItsPlace() throws Exception {
+        clock(10, 0);
+        publish(ALL_LIGHT, null);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            assertNotNull(words(find(root(host.get()), HeroCard.class, card -> true), "Дім"));
+        }
+    }
+
     /** The last place is deleted while the main screen waits behind: a late answer must not draw a screen of no place. */
     @Test
     public void theMainScreenWithoutPlacesLeadsToTheFirstSetup() throws Exception {

@@ -147,7 +147,7 @@ final class SimWorld {
     }
 
     /** Since when every archive of the region has stood still at a file without any outages; 0: it is not so. */
-    long calmStill(String region, long now) {
+    long calmStill(String region) {
         long since = 0;
         for (String url : Logic.region(region).urls) {
             Mode mode = modes.get(url);

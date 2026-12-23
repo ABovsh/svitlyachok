@@ -252,12 +252,27 @@ final class SimPhone {
     }
 
     /** What a widget says now to someone who cannot see it, by the place it was set to. */
+    private record Picture(Object drawable, long since) {}
+
+    private final Map<Integer, Picture> pictures = new HashMap<>();
+
+    /** Since when the oldest picture of this place has been on the home screen. */
+    long pictured(String place) {
+        long since = now();
+        for (int id : Widgets.ids(context)) {
+            if (place.equals(Prefs.widgetChoice(context, id)) && pictures.containsKey(id)) since = Math.min(since, pictures.get(id).since);
+        }
+        return since;
+    }
+
     Map<String, List<String>> widgets() {
         Map<String, List<String>> out = new HashMap<>();
         for (int id : Widgets.ids(context)) {
             View view = shadowOf(launcher).getViewFor(id);
             View picture = view == null ? null : view.findViewById(R.id.w_img);
             String words = picture == null ? "" : String.valueOf(picture.getContentDescription());
+            Object drawn = picture == null ? null : ((android.widget.ImageView) picture).getDrawable();
+            if (pictures.get(id) == null || pictures.get(id).drawable != drawn) pictures.put(id, new Picture(drawn, now()));
             out.computeIfAbsent(Prefs.widgetChoice(context, id), place -> new ArrayList<>()).add(words);
         }
         return out;

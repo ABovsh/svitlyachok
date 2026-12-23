@@ -63,6 +63,7 @@ final class SimWords {
 
     /** The change it names is the change that comes. */
     void next(String rule, String words, SimTruth truth) {
+        whole(rule, words, truth);
         char state = truth.state(now());
         char next = truth.state(truth.at(now()).to());
         Matcher verb = VERB.matcher(words);
@@ -73,6 +74,15 @@ final class SimWords {
         Matcher after = AFTER.matcher(words);
         if (after.find() && next != (after.group(1).equals("світло") ? '1' : '0')) {
             life.broke(rule, "«" + after.group() + "», but after " + state + " comes " + next + ": " + words);
+        }
+    }
+
+    /** «Сьогодні й завтра вимкнень немає» is said of whole days: what has been this morning counts too. */
+    private void whole(String rule, String words, SimTruth truth) {
+        if (!words.contains("Сьогодні й завтра вимкнень немає")) return;
+        long day = Logic.today(now()).atStartOfDay(Logic.KYIV).toEpochSecond();
+        for (long at = day; at < day + 24 * 3600L; at += 1800) {
+            if (truth.state(at) != '1') life.broke(rule, "there is an outage today at " + SimTruth.clock(at) + ", but it says: " + words);
         }
     }
 

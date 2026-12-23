@@ -350,4 +350,24 @@ public class PanelsAndWordsTest {
         double ratio = Math.max(a, b) / Math.min(a, b);
         assertTrue(label + ": contrast " + ratio, ratio >= least);
     }
+
+    /** What is possible has stripes and not only a colour of its own, on the bar of a day and in a small one. */
+    @Test
+    public void aPossibleOutageIsStripedAndNotOnlyColoured() throws Exception {
+        Context app = screen(411, 1f, LIGHT, Scenario.NORMAL);
+        BarView bar = new BarView(app, Ui.pal(app));
+        int plain = colourChanges(bar, "1".repeat(48));
+        int striped = colourChanges(bar, "3".repeat(48));
+        assertTrue(plain + " changes of colour in a plain day, " + striped + " in a possible one", striped > 2 * plain);
+    }
+
+    private static int colourChanges(BarView bar, String slots) {
+        bar.set(slots, -1);
+        ViewGeometry.layout(bar, 1000, 400, View.MeasureSpec.AT_MOST);
+        android.graphics.Bitmap drawn = android.graphics.Bitmap.createBitmap(bar.getWidth(), bar.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        bar.draw(new android.graphics.Canvas(drawn));
+        int changes = 0;
+        for (int y = 0; y < drawn.getHeight(); y++) for (int x = 1; x < drawn.getWidth(); x++) if (drawn.getPixel(x, y) != drawn.getPixel(x - 1, y)) changes++;
+        return changes;
+    }
 }

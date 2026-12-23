@@ -2,6 +2,7 @@ package ua.abovsh.svitlo;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -24,8 +25,10 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,6 +46,7 @@ import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowNetworkCapabilities;
+import org.robolectric.shadows.ShadowSystemClock;
 import org.robolectric.util.ReflectionHelpers;
 
 /** Which source answers: only the wire is replaced, no connection can leave the test. */
@@ -55,6 +59,8 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
     private static final List<String> SENT = new ArrayList<>();
     private static final Set<String> TAGGED = new HashSet<>();
     private static final List<String> ASKED = new ArrayList<>();
+    /** How long an address thinks before it answers, in ms: the clock of the test moves by that. */
+    private static final Map<String, Integer> SLOW = new HashMap<>();
     private static final String NOON_CUT = "1".repeat(24) + "00" + "1".repeat(22);
     private static final String EVENING_CUT = "1".repeat(38) + "00" + "1".repeat(8);
 
@@ -89,7 +95,10 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
             return (end() ? "\"end-" : "\"file-") + body.hashCode() + "\"";
         }
 
-        @Override public int getResponseCode() {
+        @Override public int getResponseCode() throws SocketTimeoutException {
+            int wait = SLOW.getOrDefault(url.toString(), 0);
+            ShadowSystemClock.advanceBy(Duration.ofMillis(Math.min(wait, getReadTimeout())));
+            if (wait > getReadTimeout()) throw new SocketTimeoutException();
             if (body == null) return 503;
             if (code == 0) {
                 String has = getRequestProperty("If-None-Match");
@@ -117,6 +126,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         ASKED.clear();
         SENT.clear();
         TAGGED.clear();
+        SLOW.clear();
     }
 
     private static long at(int hour, int minute) {
@@ -451,6 +461,56 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         assertEquals(new Sources.Stale(true, at(12, 15)), Store.stale(context, TOWN, Sync.now()));
     }
 
+    /** The collector looked but the site gave it nothing: the schedule stays and three hours later the screen says so. */
+    @Test
+    public void aSiteThatGivesNoScheduleIsNamedUntilItWorksAgain() throws Exception {
+        String url = urls(TOWN)[0];
+        clock(at(9, 0));
+        archive(url, at(8, 58), at(8, 30), NOON_CUT);
+        fetch(TOWN);
+        assertTrue(Store.data(context, TOWN).sourceOk);
+        clock(at(9, 15));
+        String good = REPLIES.get(url);
+        REPLIES.put(url, good.replace("\"ok\":true", "\"ok\":false"));
+        assertNotEquals(good, REPLIES.get(url));
+        fetch(TOWN);
+        assertEquals("only the end is read", List.of("tail " + url), SENT);
+        assertFalse(Store.data(context, TOWN).sourceOk);
+        assertNull("one bad look is no fault yet", Store.stale(context, TOWN, Sync.now()));
+        clock(at(12, 0));
+        fetch(TOWN);
+        assertEquals(new Sources.Stale(false, at(8, 58)), Store.stale(context, TOWN, Sync.now()));
+        assertEquals(NOON_CUT, slots(TOWN));
+        clock(at(12, 15));
+        archive(url, at(12, 13), at(8, 30), NOON_CUT);
+        fetch(TOWN);
+        assertTrue(Store.data(context, TOWN).sourceOk);
+        assertNull(Store.stale(context, TOWN, Sync.now()));
+    }
+
+    /** DTEK writes of an emergency without touching the schedule: the end of the file has to show it. */
+    @Test
+    public void aNoticeAloneBringsTheWholeFileOnce() throws Exception {
+        String url = urls(TOWN)[0];
+        clock(at(9, 0));
+        archive(url, at(8, 58), at(8, 30), NOON_CUT);
+        fetch(TOWN);
+        clock(at(9, 15));
+        archive(url, at(9, 13), at(8, 30), NOON_CUT);
+        JSONObject told = new JSONObject(REPLIES.get(url)).put("attention", new JSONObject().put("text", "Діють екстрені відключення."));
+        told.getJSONObject("meta").put("attentionHash", "a".repeat(64));
+        // the end of a real file: the look at the site and the hashes
+        REPLIES.put(url, new JSONObject().put("fact", told.remove("fact")).put("attention", told.remove("attention")).toString()
+                .replaceFirst("}$", "," + told.toString().substring(1)));
+        fetch(TOWN);
+        assertEquals(List.of("tail " + url, "whole " + url), SENT);
+        assertEquals(Logic.NOTICE_EMERGENCY, Logic.noticeLevel(Store.data(context, TOWN).notice));
+        assertEquals(NOON_CUT, slots(TOWN));
+        clock(at(9, 30));
+        fetch(TOWN);
+        assertEquals("the notice is known now", List.of("tail " + url), SENT);
+    }
+
     // ---- two archives of different makes ----------------------------------------------------
 
     @Test
@@ -679,9 +739,42 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
     /** The operator's own answer for one queue: one outage of the day. */
     private static void official(String queue, String from, String to) throws Exception {
         JSONObject cut = new JSONObject().put("from", from).put("to", to).put("status", 1);
-        JSONObject day = new JSONObject().put("eventDate", DAY.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu")))
+        JSONObject day = new JSONObject().put("eventDate", dotted(DAY))
                 .put("queues", new JSONObject().put(queue, new JSONArray().put(cut)));
         REPLIES.put(RegionalFeed.API + queue, new JSONArray().put(day).toString());
+    }
+
+    /** Late in the evening the operator may answer with the next day alone: today comes from the reserve. */
+    @Test
+    public void anOperatorWithoutTodayLeavesItsTurnToTheReserve() throws Exception {
+        clock(at(21, 0));
+        Prefs.savePlaces(context, List.of(place("a", REGION, "GPV1.1")));
+        official("1.1", "22:30", "00:00");
+        REPLIES.computeIfPresent(RegionalFeed.API + "1.1", (url, body) -> body.replace(dotted(DAY), dotted(DAY.plusDays(1))));
+        REPLIES.put(urls(REGION)[1], file(at(20, 0), at(8, 0), NOON_CUT, 0));
+        assertEquals(Store.NEW, fetch(REGION));
+        assertEquals(NOON_CUT, Logic.day(Store.data(context, REGION), "GPV1.1", DAY));
+    }
+
+    /** An operator that thinks long over every queue must not use up the time of the reserve. */
+    @Test
+    public void aSlowOperatorLeavesTimeForTheReserve() throws Exception {
+        clock(at(10, 0));
+        List<Logic.Place> places = new ArrayList<>();
+        for (String queue : List.of("1.1", "1.2", "2.1", "2.2")) {
+            places.add(place(queue, REGION, "GPV" + queue));
+            official(queue, "22:30", "00:00");
+            SLOW.put(RegionalFeed.API + queue, 9_000);
+        }
+        Prefs.savePlaces(context, places);
+        REPLIES.put(urls(REGION)[1], file(at(9, 50), at(8, 0), NOON_CUT, 0));
+        assertEquals(Store.NEW, fetch(REGION));
+        assertTrue(ASKED.contains(urls(REGION)[1]));
+        assertEquals(NOON_CUT, slots(REGION));
+    }
+
+    private static String dotted(java.time.LocalDate day) {
+        return day.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"));
     }
 
     private static void settle(Activity screen) throws Exception {
@@ -771,6 +864,8 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         for (int i = 0; i < 12; i++) official(RegionalFeed.queue(i), "12:00", "13:00");
         assertEquals(Store.NEW, Sync.fetchRegion(context, REGION, new Store.Request()));
         assertNotNull(Shadows.shadowOf(context.getSystemService(NotificationManager.class)).getNotification(Logic.noticeSlot("a", true)));
+        assertNotNull("the change is told too", Shadows.shadowOf(context.getSystemService(NotificationManager.class))
+                .getNotification(Logic.noticeSlot("a", false)));
     }
 
     @Test

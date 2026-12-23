@@ -416,6 +416,23 @@ public class ScreenStateTest extends AndroidRegressionFixture {
         assertEquals(cut(24, 26), Prefs.history(context, added.id).get(DAY));
     }
 
+    /** The last place is deleted while the main screen waits behind: a late answer must not draw a screen of no place. */
+    @Test
+    public void theMainScreenWithoutPlacesLeadsToTheFirstSetup() throws Exception {
+        clock(10, 0);
+        publish(cut(24, 26), null);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            host.pause();
+            Prefs.savePlaces(context, List.of());
+            host.get().render();
+            assertFalse(host.get().isFinishing());
+            host.resume();
+            assertTrue(host.get().isFinishing());
+            assertEquals(SetupActivity.class.getName(), shadowOf(host.get()).getNextStartedActivity().getComponent().getClassName());
+        }
+    }
+
     // ---- widgets ------------------------------------------------------------------------
 
     private void widget(String place) {
@@ -489,11 +506,34 @@ public class ScreenStateTest extends AndroidRegressionFixture {
         assertEquals("dnipro", noticeOfWidget());
     }
 
+    /** A line of thanks from DTEK is no emergency: the widget has no sign for it and its touch opens the app as usual. */
+    @Test
+    public void onlyAnEmergencyIsMarkedOnTheWidget() throws Exception {
+        clock(10, 0);
+        home.region = "kyiv_region";
+        Prefs.savePlaces(context, List.of(home));
+        widget(HOME);
+        notice(home.region, "");
+        Sync.apply(context);
+        Bitmap plain = widgetPicture();
+        notice(home.region, "Дякуємо, що ощадливо споживаєте електроенергію.");
+        assertNotEquals("the notice is stored", "", Store.data(context, home.region).notice);
+        Sync.apply(context);
+        assertTrue(plain.sameAs(widgetPicture()));
+        emergency(home.region);
+        Sync.apply(context);
+        assertFalse(plain.sameAs(widgetPicture()));
+    }
+
     private void emergency(String region) throws Exception {
+        notice(region, "Діють екстрені відключення.");
+    }
+
+    private void notice(String region, String text) throws Exception {
         JSONObject hours = new JSONObject();
         for (int h = 1; h <= 24; h++) hours.put(Integer.toString(h), "yes");
         keep(region, new JSONObject().put("lastUpdated", Sync.now())
-                .put("attention", new JSONObject().put("text", "Діють екстрені відключення."))
+                .put("attention", new JSONObject().put("text", text))
                 .put("fact", new JSONObject().put("data", new JSONObject().put(Long.toString(at(0, 0)), new JSONObject().put(QUEUE, hours)))));
     }
 

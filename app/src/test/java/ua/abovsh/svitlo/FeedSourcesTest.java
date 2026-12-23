@@ -22,19 +22,26 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
+import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Before;
@@ -58,9 +65,11 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
     /** Bodies sent: "whole", "tail" or "same" (an empty 304), with the address; only files with a tag know the last two. */
     private static final List<String> SENT = new ArrayList<>();
     private static final Set<String> TAGGED = new HashSet<>();
-    private static final List<String> ASKED = new ArrayList<>();
+    private static final List<String> ASKED = Collections.synchronizedList(new ArrayList<>());
     /** How long an address thinks before it answers, in ms: the clock of the test moves by that. */
     private static final Map<String, Integer> SLOW = new HashMap<>();
+    /** An address that never answers: only closing the connection ends the wait, as with a real socket. */
+    private static final Set<String> SILENT = ConcurrentHashMap.newKeySet();
     private static final String NOON_CUT = "1".repeat(24) + "00" + "1".repeat(22);
     private static final String EVENING_CUT = "1".repeat(38) + "00" + "1".repeat(8);
 
@@ -76,6 +85,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
     private static final class Wire extends HttpURLConnection {
         private final String body;
         private int code;
+        private final CountDownLatch closed = new CountDownLatch(1);
 
         Wire(URL url, String body) {
             super(url);
@@ -83,7 +93,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         }
 
         @Override public void connect() { /* the answer is already here */ }
-        @Override public void disconnect() { /* nothing is open */ }
+        @Override public void disconnect() { closed.countDown(); }
         @Override public boolean usingProxy() { return false; }
 
         private boolean end() {
@@ -95,7 +105,18 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
             return (end() ? "\"end-" : "\"file-") + body.hashCode() + "\"";
         }
 
-        @Override public int getResponseCode() throws SocketTimeoutException {
+        private void hang() throws SocketException {
+            boolean interrupted = false;  // that alone ends no wait on a socket
+            for (int i = 0; i < 1000 && closed.getCount() > 0; i++) {
+                LockSupport.parkNanos(10_000_000);
+                interrupted |= Thread.interrupted();
+            }
+            if (interrupted) Thread.currentThread().interrupt();
+            throw new SocketException("Socket closed");
+        }
+
+        @Override public int getResponseCode() throws IOException {
+            if (SILENT.contains(url.toString())) hang();
             int wait = SLOW.getOrDefault(url.toString(), 0);
             ShadowSystemClock.advanceBy(Duration.ofMillis(Math.min(wait, getReadTimeout())));
             if (wait > getReadTimeout()) throw new SocketTimeoutException();
@@ -127,6 +148,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         SENT.clear();
         TAGGED.clear();
         SLOW.clear();
+        SILENT.clear();
     }
 
     private static long at(int hour, int minute) {
@@ -773,13 +795,33 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         assertEquals(NOON_CUT, slots(REGION));
     }
 
+    /** The phone takes its time back in the middle of a request: the connection closes at once and the cache stays. */
+    @Test
+    public void aStoppedCheckClosesItsConnection() throws Exception {
+        clock(at(10, 0));
+        online();
+        String url = urls("lviv")[0];
+        SILENT.add(url);
+        Store.Request request = new Store.Request();
+        AtomicInteger result = new AtomicInteger(Store.NEW);
+        Thread check = new Thread(() -> result.set(Sync.fetchRegion(context, "lviv", request)));
+        check.start();
+        for (int i = 0; i < 500 && !ASKED.contains(url); i++) LockSupport.parkNanos(10_000_000);
+        assertTrue(ASKED.contains(url));
+        request.cancel();
+        check.join(3_000);
+        assertFalse("the check still waits for the source", check.isAlive());
+        assertEquals(Store.FAILED, result.get());
+        assertNull(Store.data(context, "lviv"));
+    }
+
     private static String dotted(java.time.LocalDate day) {
         return day.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"));
     }
 
     private static void settle(Activity screen) throws Exception {
         for (int i = 0; i < 500 && (boolean) ReflectionHelpers.getField(screen, "loading"); i++) {
-            java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);  // the request runs on its own thread
+            LockSupport.parkNanos(10_000_000);  // the request runs on its own thread
             Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
         assertFalse(ReflectionHelpers.<Boolean>getField(screen, "loading"));

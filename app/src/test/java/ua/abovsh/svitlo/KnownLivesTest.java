@@ -3,6 +3,7 @@ package ua.abovsh.svitlo;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -38,7 +39,7 @@ public class KnownLivesTest {
 
     @Test
     public void doesNotGoWrongAgain() throws Exception {
-        SimPlan plan = SimPlan.read(Files.readString(new File(FOLDER, name).toPath()));
+        SimPlan plan = SimPlan.read(new String(Files.readAllBytes(new File(FOLDER, name).toPath()), StandardCharsets.UTF_8));
         SimLife life = new SimLife(plan);
         life.live();
         if (Boolean.getBoolean("sim.show")) System.out.println(String.join("\n", life.diary));

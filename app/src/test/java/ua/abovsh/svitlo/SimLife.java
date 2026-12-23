@@ -50,7 +50,7 @@ final class SimLife {
         if (Boolean.getBoolean("sim.on")) return;  // two versions are compared to the end, whatever the old one does wrong
         if (broken.putIfAbsent(rule, Logic.z(SimPhone.now()).format(WHEN) + " " + detail) != null) return;
         note("!! " + rule + ": " + detail);
-        world.asked.forEach((url, times) -> note("asked " + url.replaceAll(".*/(.*/.*)", "$1") + " at "
+        world.asked.forEach((url, times) -> note("asked " + url.substring(url.lastIndexOf('/', url.lastIndexOf('/') - 1) + 1) + " at "
                 + times.stream().skip(Math.max(0, times.size() - 6)).map(at -> Logic.z(at).format(WHEN).substring(6)).toList()));
     }
 
@@ -139,6 +139,7 @@ final class SimLife {
     }
 
     private void person(SimPlan.Step step) {
+        phone.taken();
         switch (step.verb()) {
             case "place", "queue" -> settle(step.arg(0), step.arg(1), step.arg(2));
             case "remove" -> remove(step.arg(0));

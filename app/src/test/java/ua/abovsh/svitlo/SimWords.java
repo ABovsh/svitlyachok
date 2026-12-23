@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 /** The small words of the screens, widgets and notices, held against the schedule and the clock one by one. */
 final class SimWords {
     private static final Pattern VERB = Pattern.compile("Можливо увімкнуть|Можливо вимкнуть|Вимкнуть|Увімкнуть|Буде світло");
+    private static final Pattern UNTIL = Pattern.compile("(?:до|о) (\\d\\d:\\d\\d)");
     private static final Pattern AFTER = Pattern.compile("потім (світло|без світла)");
     private static final Pattern SHARE = Pattern.compile("світла сьогодні (≥?\\d+%)");
     private static final Pattern LIGHTER = Pattern.compile("· 1? ?\\d* ?(?:зміна|зміни|змін) · Світла (?:на (.+?) (більше|менше)|(стільки ж))");
@@ -75,6 +76,15 @@ final class SimWords {
         }
     }
 
+    /** «до 08:00», «о 08:00»: the first hour named after the state is the end of that state. */
+    void until(String rule, String words, SimTruth truth) {
+        int at = words.indexOf("за графіком");
+        Matcher said = UNTIL.matcher(words);
+        if (at < 0 || !said.find(at)) return;
+        String end = SimTruth.clock(truth.at(now()).to());
+        if (!said.group(1).equals(end)) life.broke(rule, "it lasts until " + end + ", but it says: " + words);
+    }
+
     private static String verb(char state, char next) {
         return switch (next) {
             case '0' -> "Вимкнуть";
@@ -136,7 +146,7 @@ final class SimWords {
     /** "Світла на 1 год менше": of one day that changed and has no possible outages. */
     void lighter(String notice, String before, String after, LocalDate day) {
         Matcher said = LIGHTER.matcher(notice);
-        if (!said.find() || (before + after).matches(".*[23].*")) return;
+        if (!said.find() || (before + after).indexOf('2') >= 0 || (before + after).indexOf('3') >= 0) return;
         long more = new SimTruth(d -> after, day, day).minutes('1') - new SimTruth(d -> before, day, day).minutes('1');
         String real = more == 0 ? "стільки ж" : SimRules.lasting(Math.abs(more)) + (more > 0 ? " більше" : " менше");
         String told = said.group(3) != null ? said.group(3) : said.group(1) + " " + said.group(2);

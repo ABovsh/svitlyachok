@@ -116,6 +116,12 @@ final class SimPhone {
 
     private static Wake earlier(Wake one, Wake other) { return one == null || other.at < one.at ? other : one; }
 
+    /** A phone taken in hand sleeps no more: what its sleep has held back comes at once. */
+    void taken() {
+        if (!doze) return;
+        for (Wake wake : armed().values()) if (wake.at <= now()) wake(wake);
+    }
+
     /** What the receiver and the job do, on this thread. */
     void wake(Wake wake) {
         asking = 0;

@@ -52,12 +52,12 @@ final class SimRules {
     private final SimLife life;
     private final SimPhone phone;
     private final SimScreens screens;
-    private final SimWords words;
+    private final SimWords small;
     private final Map<String, Watch> watches = new TreeMap<>();
-    /** Since when nothing outside keeps the app from its work, and from telling of it. */
     /** A check every five minutes and a few by hand: with a good network nobody has to ask more often. */
     private static final long HURRY = 16;
     private static final long HOUR = 3600;
+    /** Since when nothing outside keeps the app from its work, and from telling of it. */
     private long healthySince;
     private long loudSince;
     /** Since when the phone has no network; 0: it has one. */
@@ -67,7 +67,7 @@ final class SimRules {
         this.life = life;
         this.phone = life.phone;
         this.screens = new SimScreens(life, this);
-        this.words = new SimWords(life);
+        this.small = new SimWords(life);
     }
 
     private static long now() { return SimPhone.now(); }
@@ -127,7 +127,7 @@ final class SimRules {
         }
         if (acted) {
             if (!why.startsWith("step")) shade();
-            words.leftovers();
+            small.leftovers();
             if (!phone.dead && watches.values().stream().noneMatch(watch -> watch.ripe > 0)) alarms();
         }
         widgets(why);
@@ -267,7 +267,7 @@ final class SimRules {
             LocalDate day = news.keySet().iterator().next();
             int from = day.equals(today) ? firstAhead() : 0;  // the hours gone by are no news
             String before = news.get(day).substring(0, from) + watch.said.get(day).substring(from);
-            words.lighter(oneLine(text(shown)), before, news.get(day), day);
+            small.lighter(oneLine(text(shown)), before, news.get(day), day);
         }
         if (watch.started && posted && news.isEmpty()) life.broke("TOLD-AGAIN", oneLine(text(shown)));
         printed(watch, shown, posted, days);
@@ -350,6 +350,8 @@ final class SimRules {
         SimWorld.Page page = life.world.page(place.region, now());
         if (page == null || !phone.online() || life.world.slow > 0) return;
         noticed(place.region, page);
+        long calm = life.world.calmStill(place.region, now());
+        if (calm > 0 && now() - calm > 50 * HOUR && days.containsKey(Logic.today(now()))) life.broke("OLD-CALM", "no archive of " + place.region + " has moved since " + when(calm) + ", and it still says «no outages»");
         LocalDate today = Logic.today(now());
         long since = Math.max(Math.max(page.at(), Math.max(healthySince, watch.widgetSince)), Math.max(watch.wantedSince, today.atStartOfDay(Logic.KYIV).toEpochSecond()));
         long time = patience(place.region);
@@ -409,7 +411,7 @@ final class SimRules {
         boolean wanted = Prefs.places(phone.context).stream().anyMatch(place -> Prefs.alerts(phone.context, place.id).any() || phone.widgets().containsKey(place.id));
         SimPhone.Wake check = armed.get(Sync.ACTION_REFRESH);
         long midnight = Logic.today(now()).plusDays(1).atStartOfDay(Logic.KYIV).toEpochSecond();
-        boolean fresh = check != null && check.at() != planned;  // how far ahead it was set, not how near it has come
+        boolean fresh = check != null && Math.abs(check.at() - planned) > 600;  // how far ahead it was set, not how near it has come or how late the phone wakes
         planned = check == null ? 0 : check.at();
         if (wanted || Prefs.places(phone.context).isEmpty()) return;
         if (fresh && check.at() < Math.min(now() + 3 * HOUR, midnight)) life.broke("NEEDLESS", "nobody waits for it, but the next check is at " + when(check.at()));
@@ -472,9 +474,9 @@ final class SimRules {
     private void widget(String said, Logic.Place place, Watch watch) {
         agrees("WIDGET", said, watch.truth);
         urgent("WIDGET", said, place.region);
-        words.next("WIDGET", said, watch.truth);
-        words.tomorrow(said, life.days(place.id));
-        words.last("WIDGET", said);
+        small.next("WIDGET", said, watch.truth);
+        small.tomorrow(said, life.days(place.id));
+        small.last("WIDGET", said);
     }
 
     /** Emergency outages, and only they, are told beside the state. */
@@ -505,15 +507,15 @@ final class SimRules {
         if (current != null) {
             for (HeroCard card : ViewGeometry.visible(root, HeroCard.class, view -> true)) {
                 agrees("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
-                words.next("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
+                small.next("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
             }
             days(root, life.days(chosen));
             buttons(root, chosen, current);
-            words.blocked(root, chosen);
-            words.icon();
-            for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, view -> true)) words.last("MAIN-CARD", line.getText().toString());
+            small.blocked(root, chosen);
+            small.icon();
+            for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, view -> true)) small.last("MAIN-CARD", line.getText().toString());
             for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, view -> view.getText().toString().startsWith("перевірено "))) {
-                words.times(line.getText().toString(), Prefs.place(phone.context, chosen).region);
+                small.times(line.getText().toString(), Prefs.place(phone.context, chosen).region);
             }
             stale(root, Prefs.place(phone.context, chosen).region);
         }
@@ -525,7 +527,7 @@ final class SimRules {
     private void stale(android.view.View root, String region) {
         boolean said = !ViewGeometry.visible(root, android.widget.TextView.class, view -> view.getText().toString().startsWith("не оновлюється з")).isEmpty();
         long silent = Math.max(offline, life.world.silent(region));
-        boolean works = offline == 0 && life.world.slow == 0 && SimWorld.WORKS.equals(life.world.mode(region, 0)) && now() - healthySince > HOUR;
+        boolean works = offline == 0 && life.world.slow == 0 && life.world.confirmed(region) && now() - healthySince > HOUR;
         boolean refused = RegionalFeed.IF.equals(region) && !life.world.page(region, now()).days().containsKey(Logic.today(now()));  // a file without today, see fresh()
         if (said && works && !refused) life.broke("STALE", "everything works since " + when(healthySince) + ", it says that nothing is renewed");
         if (!said && silent > 0 && now() - silent > 4 * HOUR && Store.data(phone.context, region) != null) life.broke("STALE", "nothing has come since " + when(silent) + ", and it does not say so");
@@ -537,7 +539,7 @@ final class SimRules {
         if (places.size() > 1 && tiles.size() != places.size()) life.broke("TILE", tiles.size() + " tiles for " + places.size() + " places");
         for (int i = 0; i < tiles.size() && i < places.size(); i++) {
             agrees("TILE", String.valueOf(tiles.get(i).getContentDescription()), watches.get(places.get(i).id).truth);
-            words.share(String.valueOf(tiles.get(i).getContentDescription()), life.days(places.get(i).id).get(Logic.today(now())), Logic.today(now()));
+            small.share(String.valueOf(tiles.get(i).getContentDescription()), life.days(places.get(i).id).get(Logic.today(now())), Logic.today(now()));
             urgent("TILE", String.valueOf(tiles.get(i).getContentDescription()), places.get(i).region);
         }
     }
@@ -631,6 +633,7 @@ final class SimRules {
         char said = state(words);
         if (said != real) life.broke(rule, "the schedule has " + real + " at " + when(now()) + ", it says: " + words);
         else clocks(rule, words, truth);
+        small.until(rule, words, truth);
         dated(rule, words, truth);
     }
 

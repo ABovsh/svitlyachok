@@ -1,0 +1,10 @@
+# no outages were announced, and then the archives stood still for two days and a half
+start 2026-11-20
+0 00:01 publish poltava GPV3.1 0 111111111100000000001111111111111111111111111111
+0 01:00 place home poltava GPV3.1
+0 02:00 clear poltava on
+0 02:20 archive poltava 0 still
+0 02:20 archive poltava 1 still
+1 12:00 look
+2 12:00 look
+end 3

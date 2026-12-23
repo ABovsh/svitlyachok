@@ -56,6 +56,7 @@ final class SimAuthor {
         };
         now = plan.at(0, LocalTime.of(0, 1));
         settle(14 * 60);
+        if (dice.nextInt(12) == 0) forgotten(any());
         while (now < plan.end() - 2 * HOUR) {
             LocalDate day = Logic.today(now);
             long evening = plan.at((int) (day.toEpochDay() - plan.start.toEpochDay()), LocalTime.of(17, 0)) + dice.nextInt(5 * 60) * MINUTE;
@@ -106,6 +107,19 @@ final class SimAuthor {
         for (String region : spots.stream().map(Spot::region).distinct().toList()) {
             for (int which = 0; which < 2; which++) step("archive", region, which, SimWorld.WORKS);
         }
+        now = back;
+    }
+
+    private String forgotten = "";
+
+    /** The oblenergo has no outages, and then every archive of it stands still for days: the calm must not last for ever. */
+    private void forgotten(Spot spot) {
+        if (RegionalFeed.IF.equals(spot.region) || RegionalFeed.CV.equals(spot.region)) return;
+        step("clear", spot.region, "on");
+        forgotten = spot.region;
+        long back = now;
+        now += 20 * MINUTE;
+        for (int which = 0; which < 2; which++) step("archive", spot.region, which, SimWorld.STILL);
         now = back;
     }
 
@@ -279,6 +293,7 @@ final class SimAuthor {
     }
 
     void gone(Spot spot) {
+        if (spot.region.equals(forgotten)) return;
         if (RegionalFeed.IF.equals(spot.region) || RegionalFeed.CV.equals(spot.region)) return;  // these sites have no such word
         step("clear", spot.region, "on");
         long back = now;
@@ -315,6 +330,7 @@ final class SimAuthor {
     }
 
     private void archive(Spot spot) {
+        if (spot.region.equals(forgotten)) return;
         String[] modes = {SimWorld.DOWN, SimWorld.STILL, SimWorld.BLIND, SimWorld.WORKS};
         int which = dice.nextInt(4) == 0 ? 1 : 0;
         step("archive", spot.region, which, modes[dice.nextInt(modes.length)]);

@@ -203,6 +203,19 @@ final class SimButtons {
             double apart = contrast(text.getCurrentTextColor(), behind);
             if (apart < LEAST) broken.add("UNREADABLE " + way + ": «" + text.getText() + "» " + Math.round(apart * 10) / 10.0);
         }
+        Map<Object, List<View>> rows = new HashMap<>();
+        for (View button : buttons()) if (button instanceof TextView) rows.computeIfAbsent(button.getParent(), row -> new ArrayList<>()).add(button);
+        rows.values().forEach(this::named);
+    }
+
+    /** Of three buttons or more in a row the one of another colour is the chosen one, and it has to be told as such. */
+    private void named(List<View> row) {
+        Map<Integer, List<View>> colours = new HashMap<>();
+        for (View button : row) colours.computeIfAbsent(java.util.Objects.requireNonNullElse(behind(button), 0), colour -> new ArrayList<>()).add(button);
+        if (row.size() < 3 || colours.size() != 2) return;
+        for (List<View> same : colours.values()) {
+            if (same.size() == 1 && !chosen(same.get(0))) broken.add("UNSAID " + way + ": only its colour tells that «" + words(same.get(0)) + "» is chosen");
+        }
     }
 
     private static double contrast(int one, int other) {

@@ -89,8 +89,9 @@ final class SimWorld {
         long since = 0;
         Map<String, String> last = null;
         for (Page page : pages.getOrDefault(region, List.of())) {
-            if (page.at > now || java.util.Objects.equals(last, page.days.get(day))) continue;
-            last = page.days.get(day);
+            Map<String, String> said = page.days.get(day);
+            if (page.at > now || said == null || said.equals(last)) continue;  // gone for minutes and back is the same day
+            last = said;
             since = page.at;
         }
         return since;
@@ -100,7 +101,7 @@ final class SimWorld {
     boolean daytime(String region, LocalDate day, long now) {
         Page page = page(region, now);
         return page != null && !page.clear && page.days.containsKey(day)
-                && page.days.get(day).values().stream().anyMatch(slots -> slots.substring(12).matches(".*[03].*"));
+                && page.days.get(day).values().stream().anyMatch(slots -> slots.indexOf('0', 12) >= 0 || slots.indexOf('3', 12) >= 0);
     }
 
     /** Whether the site changed at this minute of any day. */
@@ -145,6 +146,18 @@ final class SimWorld {
         return which < urls.length ? modes.getOrDefault(urls[which], new Mode(0, WORKS)).name : DOWN;
     }
 
+    /** Since when every archive of the region has stood still at a file without any outages; 0: it is not so. */
+    long calmStill(String region, long now) {
+        long since = 0;
+        for (String url : Logic.region(region).urls) {
+            Mode mode = modes.get(url);
+            if (mode == null || !STILL.equals(mode.name)) return 0;
+            since = Math.max(since, mode.since);
+        }
+        Page page = page(region, since);
+        return page != null && page.clear ? since : 0;
+    }
+
     /** Whether the file at which the first archive stands still says anything of today or of later. */
     boolean stillCurrent(String region, long now) {
         Mode mode = modes.get(Logic.region(region).urls[0]);
@@ -154,6 +167,9 @@ final class SimWorld {
 
     /** Whether any archive gives no answer now: then one check asks twice, and the other archive as well. */
     boolean down() { return modes.values().stream().anyMatch(mode -> DOWN.equals(mode.name)); }
+
+    /** Whether somebody can say that nothing has changed: a file written with a change only does not. */
+    boolean confirmed(String region) { return WORKS.equals(mode(region, 0)) && (!restful(region, 0) || WORKS.equals(mode(region, 1))); }
 
     /** Since when no source of the region answers; 0: one does. */
     long silent(String region) {

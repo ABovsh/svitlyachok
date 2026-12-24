@@ -492,7 +492,7 @@ public final class Logic {
 
     private static final long WHOLE_FILE_S = 6 * 3600L;
     private static final java.util.Set<String> CACHE_KEYS = new java.util.HashSet<>(java.util.Arrays.asList("json", "checked", "etag", "url", "full", "source", "down", "notice", "noticed",
-            "tail", "passed", "calm", "first", "second", "fault", "came"));
+            "tail", "passed", "calm", "first", "second", "fault", "came", "expired"));
 
     /** The stored keys of regions no place uses ("json_kyiv"); a region id may itself contain "_". */
     static List<String> cacheKeysOutside(java.util.Set<String> keys, java.util.Set<String> regions) {

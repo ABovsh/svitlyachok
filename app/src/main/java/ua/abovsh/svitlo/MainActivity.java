@@ -106,7 +106,7 @@ public class MainActivity extends Base {
         }
         // the source answered moments ago (the alarm, the job): the cache is fresh, no network
         // a refresh already running draws when it ends; this screen may have to show another place now
-        if (!loading && Logic.dueOnOpen(Sync.checkedAt(this), Sync.now())) refresh(false);
+        if (!loading && Logic.dueOnOpen(Sync.countedFrom(this), Sync.now())) refresh(false);
         else onTick();
         Sync.deliverDue(getApplicationContext());
         offerWidgetOfNewPlace();

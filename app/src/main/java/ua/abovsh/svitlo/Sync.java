@@ -136,7 +136,7 @@ final class Sync {
     private static List<String> fetchAndApply(Context c, boolean always, long deadlineMs, Store.Request request) {
         long now = now();
         request.poll = pollS(c);
-        if (!always && !request.due(checkedAt(c), now)) {
+        if (!always && !request.due(countedFrom(c), now)) {
             apply(c);
             return List.of();
         }
@@ -230,6 +230,13 @@ final class Sync {
     static long checkedAt(Context c) {
         long t = Long.MAX_VALUE;
         for (String r : Prefs.regions(c)) t = Math.min(t, Store.checkedAt(c, r));
+        return t == Long.MAX_VALUE ? 0 : t;
+    }
+
+    /** The oldest check from which the next one is counted; 0: it is due now. */
+    static long countedFrom(Context c) {
+        long t = Long.MAX_VALUE;
+        for (String r : Prefs.regions(c)) t = Math.min(t, Store.countedFrom(c, r));
         return t == Long.MAX_VALUE ? 0 : t;
     }
 
@@ -875,7 +882,7 @@ final class Sync {
             consumers |= alerts.any();
             redraw = Math.min(redraw, Logic.nextRedraw(timeline(c, place, base), base, now, alerts));
         }
-        long checked = checkedAt(c);
+        long checked = countedFrom(c);
         long every = pollS(c);
         long poll = checked > 0 && checked + every > now ? checked + every : now + every;
         long at = now + 6 * 3600;

@@ -917,7 +917,7 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
         }
         assertNotNull(context.getSystemService(JobScheduler.class).getPendingJob(Sync.JOB_NOW));
-        assertTrue(Logic.dueOnOpen(Sync.checkedAt(context), Sync.now()));
+        assertEquals("the screen says when somebody was really asked", at(11, 48), Store.checkedAt(context, REGION));
         clock(at(11, 50));
         ASKED.clear();
         assertTrue(Sync.refreshInBackground(context));

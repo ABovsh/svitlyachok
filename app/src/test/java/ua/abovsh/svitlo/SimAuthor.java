@@ -18,7 +18,8 @@ final class SimAuthor {
     static final long MINUTE = 60;
     private static final long HOUR = 3600;
     private static final String[] REGIONS = {"kyiv_region", "lviv", "vinnytsia", "dnipro", RegionalFeed.IF, "zaporizhzhia",
-        RegionalFeed.CV, "poltava", "kyiv", "mykolaiv"};
+        RegionalFeed.CV, "poltava", "kyiv", "mykolaiv",
+        RegionalFeed.IF, RegionalFeed.CV};  // twice: each has a format and a source of its own
     private static final String[] NAMES = {"home", "work", "parents"};
     private static final String[] LEADS = {"0", "10", "15", "30", "60"};
 
@@ -323,7 +324,8 @@ final class SimAuthor {
     private void event(Spot spot) {
         int roll = dice.nextInt(100);
         if (roll < 34) edit(spot);
-        else if (roll < 40) step("look");
+        else if (roll < 37) step("look");
+        else if (roll < 40) watched(spot);
         else if (roll < 43) step("choose", spot.name);
         else if (roll < 44) step("letters", now % 2 == 0 ? "1.3" : "1.0");
         else if (roll < 50) step("kill");
@@ -341,6 +343,13 @@ final class SimAuthor {
         else if (roll < 96) step("pull");
         else if (roll < 97) site(spot);
         else step("widget", 3 + dice.nextInt(3), spot.name, dice.nextBoolean() ? "large" : "small");
+    }
+
+    /** The app lies open before a person when the schedule changes. */
+    private void watched(Spot spot) {
+        step("stay", List.of("hours", "hours", "help", "alerts", "main").get(dice.nextInt(5)));
+        now += (1 + dice.nextInt(20)) * MINUTE;
+        edit(spot);
     }
 
     /** The site of the oblenergo itself: a word above the schedule, no schedules at all, a day gone and back. */

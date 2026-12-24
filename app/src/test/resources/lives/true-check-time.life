@@ -1,0 +1,8 @@
+# lives.py: a queue chosen while no source answers; the screen says when somebody was really asked
+start 2026-11-20
+0 07:58:40 publish ivano_frankivsk GPV4.2 0 111111110000000001111111111111111111111111111111
+0 08:04:40 place guest1 ivano_frankivsk GPV4.2
+0 23:50:30 archive ivano_frankivsk 0 down
+0 23:50:30 archive ivano_frankivsk 1 down
+0 23:58:56 place guest2 ivano_frankivsk GPV5.1
+end 1

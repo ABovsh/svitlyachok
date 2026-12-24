@@ -39,6 +39,7 @@ final class Store {
     private static final int WAITS = 4;
     private static final String JSON = "json_";
     private static final String CHECKED = "checked_";
+    private static final String EXPIRED = "expired_";  // the check after which another one is due at once
     private static final String ETAG = "etag_";
     private static final String URL_OF = "url_";
     private static final String WHOLE = "full_";
@@ -132,6 +133,12 @@ final class Store {
     /** Versions before 1.7.1 kept these with the schedule: they are read there until the next check. */
     static long checkedAt(Context c, String region) {
         return state(c).getLong(CHECKED + region, prefs(c).getLong(CHECKED + region, 0));
+    }
+
+    /** The check from which the next one is counted; 0: it is due now. */
+    static long countedFrom(Context c, String region) {
+        long checked = checkedAt(c, region);
+        return state(c).getLong(EXPIRED + region, -1) == checked ? 0 : checked;
     }
     private static String saved(Context c, String key) {
         return state(c).getString(key, prefs(c).getString(key, null));
@@ -231,7 +238,7 @@ final class Store {
         } finally { request.workers.remove(Thread.currentThread()); if (locked) lock.unlock(); }
     }
     private static int fetchLocked(Context c, String region, long end, boolean always, Request request) {
-        if (!always && !request.due(checkedAt(c, region), Sync.now())) return SAME;
+        if (!always && !request.due(countedFrom(c, region), Sync.now())) return SAME;
         Logic.Region source = Logic.region(region);
         if (source == null) return FAILED;
         int best = ask(c, source, end, request);
@@ -439,8 +446,7 @@ final class Store {
 
     /** The next check of this region is due now, whatever the last one brought. */
     static void expire(Context c, String region) {
-        long checked = Math.min(checkedAt(c, region), Sync.now() - Logic.POLL_S);
-        state(c).edit().putLong(CHECKED + region, Math.max(0, checked)).apply();
+        state(c).edit().putLong(EXPIRED + region, checkedAt(c, region)).apply();
     }
 
     private static boolean hasToday(Logic.Data data) {

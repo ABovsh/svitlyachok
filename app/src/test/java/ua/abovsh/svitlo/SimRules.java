@@ -21,6 +21,7 @@ final class SimRules {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d.MM");
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("dd.MM HH:mm");
     private static final Pattern CLOCK = Pattern.compile("\\d{2}:\\d{2}");
+    private static final Pattern SPAN = Pattern.compile("(\\d{2}:\\d{2})–(?:\\d{1,2}\\.\\d{2} |завтра )?(\\d{2}:\\d{2})");
     private static final int SLOTS = 48;
     /** The longest the app may take to notice what the oblenergo changed: an archive's round, a check, a late alarm. */
     private static final long NOTICED = 25 * 60L;
@@ -38,7 +39,6 @@ final class SimRules {
         final Map<Long, Boolean> told = new HashMap<>();
         Map<LocalDate, String> said = new HashMap<>();
         final Map<LocalDate, String> printed = new HashMap<>();
-        /** Tomorrow as the app has shown it for as long as the site has said it; empty: it has not. */
         /** The day ahead that is on the screen, and since when. */
         LocalDate ahead;
         long aheadAt;
@@ -52,6 +52,8 @@ final class SimRules {
         long widgetSince;
         boolean started;
         long reminderAt;
+        /** When it came first: new words of it do not count. */
+        long rungAt;
         long reminderOf;
         long scheduleAt;
         boolean swiped;
@@ -226,6 +228,8 @@ final class SimRules {
             if (watch.reminderOf != change) {  // new words of the same one never ring
                 channel(shown.getNotification());
                 late(place, watch, change, before + Logic.READ_S);
+                read(watch, change);
+                watch.rungAt = now();
             }
         }
         watch.reminderOf = change;
@@ -233,7 +237,20 @@ final class SimRules {
         SimTruth truth = watch.truth;
         if (!truth.changesAt(change)) life.broke("FALSE-REMINDER", oneLine(words) + ", but nothing changes at " + when(change));
         else if (change <= now() && truth.at(now()).from() != change && truth.state(now()) != SimTruth.UNKNOWN) ended(words, truth, change);
-        else clocks("REMINDER-WORDS", words + " " + extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""), truth);
+        else {
+            clocks("REMINDER-WORDS", words + " " + extras.getCharSequence(Notification.EXTRA_BIG_TEXT, ""), truth);
+            whole(words, truth, change);
+        }
+    }
+
+    /** «12:00–14:30 · 2 год 30 хв»: from this very change to the end of what it brings, and how long that is. */
+    private void whole(String words, SimTruth truth, long change) {
+        long end = truth.lasts(change);
+        Matcher span = SPAN.matcher(words);
+        if (!span.find()) life.broke("REMINDER-LASTS", "no span of time: " + oneLine(words));
+        else if (!span.group(1).equals(SimTruth.time(change)) || !span.group(2).replace("24:00", "00:00").equals(SimTruth.time(end)) || !words.endsWith(lasting((end - change) / 60))) {
+            life.broke("REMINDER-LASTS", when(change) + " till " + when(end) + ", it says: " + oneLine(words));
+        }
     }
 
     private void ended(String words, SimTruth truth, long change) {
@@ -259,6 +276,14 @@ final class SimRules {
         }
         long ready = Math.max(Math.max(due, watch.known.get(change)), Math.max(Math.max(watch.wantedSince, loudSince), healthySince));
         if (now() - ready > 3 * MOMENT + phone.lag) life.broke("LATE-REMINDER", "of " + when(change) + " came at " + when(now()) + ", it could come at " + when(ready));
+    }
+
+    /** What has just begun is told long enough to be read: another reminder does not take its place at once. */
+    private void read(Watch watch, long next) {
+        long begun = watch.reminderOf;
+        if (begun == 0 || watch.rungAt < begun || now() - watch.rungAt >= Logic.READ_S - MOMENT) return;
+        if (watch.wantedSince > watch.rungAt || !watch.truth.changesAt(begun) || watch.truth.lasts(begun) <= now()) return;
+        life.broke("NOT-READ", "of " + when(begun) + " came at " + when(watch.rungAt) + ", and the one of " + when(next) + " took its place");
     }
 
     /** Around a change: whoever asked for a reminder and could get it has got it. */

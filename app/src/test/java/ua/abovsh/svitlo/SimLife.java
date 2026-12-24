@@ -185,7 +185,8 @@ final class SimLife {
         Logic.Place before = ids.get(name) == null ? null : Prefs.place(phone.context, ids.get(name));
         boolean same = before != null && before.region.equals(region) && before.group.equals(queue);
         boolean nameless = name.equals(NAMELESS);
-        chosen.name = !nameless ? name : before == null ? "" : before.name;  // the form shows the name it has, and nobody types another one
+        chosen.name = nameless ? "" : name;
+        if (nameless && before != null) chosen.name = before.name;  // the form shows the name it has, and nobody types another one
         phone.save(ids.get(name), chosen);
         for (Logic.Place place : Prefs.places(phone.context)) if (!ids.containsValue(place.id)) ids.put(name, place.id);
         String called = Prefs.place(phone.context, ids.get(name)).name;

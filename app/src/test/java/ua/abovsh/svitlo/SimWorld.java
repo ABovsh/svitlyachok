@@ -222,9 +222,9 @@ final class SimWorld {
         for (Logic.Region region : Logic.regions()) {
             for (int i = 0; i < region.urls.length; i++) {
                 if (!region.urls[i].equals(source(url))) continue;
-                boolean asked = url.startsWith(RegionalFeed.API);
-                String file = asked ? official(region.id, url.substring(RegionalFeed.API.length()), until, now) : archived(region, i, until, now, mode.name);
-                return down && file != null ? spoiled(file, now) : file;
+                boolean itself = url.startsWith(RegionalFeed.API);
+                String file = itself ? official(region.id, url.substring(RegionalFeed.API.length()), until, now) : archived(region, i, until, now, mode.name);
+                return down && file != null ? spoiled(file, now, mode.since / 180 % 2 == 0) : file;
             }
         }
         return null;
@@ -234,10 +234,16 @@ final class SimWorld {
     private static String source(String url) { return url.startsWith(RegionalFeed.API) ? RegionalFeed.API : url; }
 
     /** A file that is no schedule: cut short, without half of its queues, with a word nobody knows, or without today. */
-    private static String spoiled(String file, long now) throws JSONException {
+    private static String spoiled(String file, long now, boolean strange) throws JSONException {
         if (file.startsWith("[")) {
-            if (file.contains("\"status\":1")) return file.replace("\"status\":1", "\"status\":7");
             JSONArray days = new JSONArray(file);
+            if (strange) {  // whatever this word means, it is not the schedule
+                for (int i = 0; i < days.length(); i++) {
+                    JSONObject queues = days.getJSONObject(i).getJSONObject("queues");
+                    queues.put(queues.keys().next(), new JSONArray().put(new JSONObject().put("from", "00:00").put("to", "00:00").put("status", 7)));
+                }
+                return days.toString();
+            }
             JSONArray left = new JSONArray();
             for (int i = 0; i < days.length(); i++) {
                 if (!days.getJSONObject(i).getString("eventDate").equals(Logic.today(now).format(DATE))) left.put(days.get(i));

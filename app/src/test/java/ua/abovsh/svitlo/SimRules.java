@@ -37,6 +37,7 @@ final class SimRules {
     private static final class Watch {
         SimTruth truth;
         Map<Long, Long> known = new HashMap<>();
+        long freed;
         Map<Long, Boolean> brings = new HashMap<>();
         final Map<Long, Boolean> told = new HashMap<>();
         Map<LocalDate, String> said = new HashMap<>();
@@ -194,6 +195,8 @@ final class SimRules {
             boolean same = brings.get(change).equals(watch.brings.get(change));  // an outage in place of light is another change
             known.put(change, same ? watch.known.get(change) : now());
         }
+        // the reminder of a change that stood before the others made them wait, until that change was taken back
+        if (watch.known.keySet().stream().anyMatch(change -> change >= now() && !known.containsKey(change))) watch.freed = now();
         watch.known = known;
         watch.brings = brings;
     }
@@ -276,7 +279,7 @@ final class SimRules {
         for (long before : watch.truth.changes()) {  // a place has one reminder: the next one waits for the change before it
             if (before < change && (watch.truth.brings(before) ? wanted.on : wanted.off)) due = Math.max(due, before + Logic.READ_S);
         }
-        long ready = Math.max(Math.max(due, watch.known.get(change)), Math.max(Math.max(watch.wantedSince, loudSince), healthySince));
+        long ready = Math.max(Math.max(Math.max(due, watch.freed), watch.known.get(change)), Math.max(Math.max(watch.wantedSince, loudSince), healthySince));
         if (now() - ready > 3 * MOMENT + phone.lag) life.broke("LATE-REMINDER", "of " + when(change) + " came at " + when(now()) + ", it could come at " + when(ready));
     }
 
@@ -527,7 +530,9 @@ final class SimRules {
         if (any && armed.isEmpty()) life.broke("ASLEEP", "nothing is going to wake the app");
         needless(armed);
         long asked = life.world.hurry(now());
-        if (asked > HURRY && !life.world.down() && life.world.slow == 0 && now() - healthySince > HOUR) life.broke("HURRY", "one source was asked " + asked + " times within an hour");
+        // an answer without today is a failed check, and a failed one is tried again whenever the phone is awake
+        boolean refused = Prefs.places(phone.context).stream().map(place -> life.world.page(place.region, now())).anyMatch(page -> page == null || !page.days().containsKey(Logic.today(now())));
+        if (asked > (refused ? HURRY * 3 / 2 : HURRY) && !life.world.down() && life.world.slow == 0 && now() - healthySince > HOUR) life.broke("HURRY", "one source was asked " + asked + " times within an hour");
         List<Object[]> coming = phone.lets(Sync.CH_REMIND) && lets() ? Sync.upcoming(phone.context, now()) : List.of();
         if (coming.isEmpty()) return;
         long due = ((Logic.Event) coming.get(0)[0]).at;
@@ -606,6 +611,7 @@ final class SimRules {
 
     /** The main screen, as it stands after the app was opened. */
     void screen(MainActivity screen) {
+        if (phone.asked > 1) life.broke("ASKED-TWICE", "the app has asked for its permission " + phone.asked + " times");
         look("screen");
         surfaces(screen);
     }

@@ -196,7 +196,11 @@ final class SimAuthor {
         for (int i = outages ? 1 + dice.nextInt(4) : dice.nextInt(2); i > 0 && at < SLOTS; i--) {
             int to = Math.min(SLOTS, at + 1 + dice.nextInt(10));
             Arrays.fill(slots, at, to, dice.nextInt(6) == 0 ? '3' : dice.nextInt(40) == 0 ? SimTruth.UNKNOWN : '0');
-            at = to + (dice.nextInt(4) == 0 ? 0 : 1 + dice.nextInt(14));  // a possible one may follow an outage at once
+            at = to + switch (dice.nextInt(4)) {
+                case 0 -> 0;  // a possible one may follow an outage at once
+                case 1 -> 1 + dice.nextInt(2);  // half an hour of light: every reminder of it stands beside another one
+                default -> 1 + dice.nextInt(14);
+            };
         }
         return real(spot, slots);
     }
@@ -401,12 +405,18 @@ final class SimAuthor {
 
     private void archive(Spot spot) {
         if (spot.region.equals(left)) return;
+        boolean site = dice.nextInt(3) == 0;  // the site itself is out of reach: every archive of it says so for hours
         String[] modes = {SimWorld.DOWN, SimWorld.STILL, SimWorld.BLIND, SimWorld.WORKS};
-        int which = dice.nextInt(4) == 0 ? 1 : 0;
-        step("archive", spot.region, which, modes[dice.nextInt(modes.length)]);
+        String mode = site ? SimWorld.BLIND : modes[dice.nextInt(modes.length)];
+        int first = !site && dice.nextInt(4) == 0 ? 1 : 0;
+        int last = site ? Logic.region(spot.region).urls.length - 1 : first;
+        for (int i = first; i <= last; i++) step("archive", spot.region, i, mode);
         long back = now;
         now += (10 + dice.nextInt(9 * 60)) * MINUTE;
-        if (now < plan.end()) step("archive", spot.region, which, SimWorld.WORKS);
+        if (now < plan.end()) {
+            if (site) step("look");
+            for (int i = first; i <= last; i++) step("archive", spot.region, i, SimWorld.WORKS);
+        }
         now = back;
     }
 
@@ -426,7 +436,9 @@ final class SimAuthor {
         boolean all = dice.nextInt(3) == 0;
         if (all) step("allow", "off");
         else step("channel", channel, "off");
+        if (all) step("look");
         now += (3 + dice.nextInt(120)) * MINUTE;
+        if (all) step("look");
         if (all) step("allow", "on");
         else step("channel", channel, "on");
     }

@@ -50,6 +50,8 @@ final class SimPhone {
     private final AppWidgetManager launcher;
     String network = "wifi";
     boolean dead;
+    /** How many times the app has asked for its permission by itself. */
+    int asked;
     boolean doze;
     boolean periodic;
     /** How late an alarm that is not exact may come, in seconds. */
@@ -283,8 +285,15 @@ final class SimPhone {
     /** Opens the app as a person does, waits for its own check, and lets `look` see the screen. */
     void open(java.util.function.Consumer<MainActivity> look) {
         context.getSharedPreferences("updates", Context.MODE_PRIVATE).edit().putLong("upd_checked", now()).commit();
+        android.app.Dialog before = org.robolectric.shadows.ShadowDialog.getLatestDialog();
         try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
             settle(host.get());
+            android.app.Dialog panel = org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            if (panel != before && panel != null && !ViewGeometry.visible(panel.findViewById(android.R.id.content), android.widget.TextView.class,
+                    text -> text.getText().toString().equals("Сповіщення про світло")).isEmpty()) {
+                asked++;
+                panel.dismiss();  // "later"
+            }
             look.accept(host.get());
         }
         shadowOf(Looper.getMainLooper()).idle();

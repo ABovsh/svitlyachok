@@ -1,0 +1,13 @@
+# Kyiv region: tomorrow is shown, another queue gets another night, and the day is gone for three hours
+start 2026-11-20
+0 08:00 publish kyiv_region GPV1.1 0 111111111111111100000000111111111111111111111111
+0 08:05 place home kyiv_region GPV1.1
+0 08:05 alerts home schedule
+0 13:00 publish kyiv_region GPV1.1 1 110000111111111111111111111111111111111111111111
+0 17:00 look
+0 17:30 publish kyiv_region GPV2.1 1 111100001111111111111111111111111111111111111111
+0 18:00 look
+0 19:00 publish kyiv_region GPV1.1 1 110000001111111111111111111111111111111111111111
+0 19:30 look
+0 22:30 look
+end 1

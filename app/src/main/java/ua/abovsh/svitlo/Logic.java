@@ -578,6 +578,11 @@ public final class Logic {
         return ahead.isEmpty() ? "" : Integer.toHexString(ahead.toString().hashCode());
     }
 
+    /** Whether every day ahead of this file is on the screen already, as it is or as it was. */
+    static boolean sameDaysAhead(Data d, Data shown, LocalDate today) {
+        return shown != null && d.days.keySet().stream().filter(day -> day.isAfter(today)).allMatch(shown.days::containsKey);
+    }
+
     /** The same schedule before this day was known. */
     static Data withoutDay(Data d, LocalDate day) {
         Data out = new Data();

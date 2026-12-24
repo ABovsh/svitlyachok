@@ -411,6 +411,42 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         assertEquals(EVENING_CUT, slots(TOWN));
     }
 
+    /** The twin that gave the schedule is gone, and the first archive, behind it, says that the site lets it see nothing. */
+    @Test
+    public void anArchiveThatSeesNothingIsNoProofThatNothingChanged() throws Exception {
+        String[] urls = urls(TOWN);
+        clock(at(9, 0));
+        archive(urls[0], at(8, 58), at(8, 30), NOON_CUT);
+        fetch(TOWN);
+        clock(at(10, 0));
+        archive(urls[1], at(9, 57), at(9, 50), EVENING_CUT);
+        fetch(TOWN);
+        REPLIES.remove(urls[1]);
+        for (int minutes = 75; minutes <= 5 * 60; minutes += 15) {
+            clock(at(9, minutes));
+            blind(urls[0], at(9, minutes - 3));
+            fetch(TOWN);
+            assertEquals(EVENING_CUT, slots(TOWN));
+        }
+        Sources.Stale stale = Store.stale(context, TOWN, Sync.now());
+        assertNotNull("nobody has seen the site for four hours", stale);
+        List<Sources.Answer> answers = List.of(Store.answer(context, TOWN, 0), Store.answer(context, TOWN, 1));
+        String why = Sources.facts(stale, Logic.region(TOWN), Store.data(context, TOWN), answers, Store.tried(context, TOWN), Sync.now()).get(0)[1];
+        assertEquals("Сайт ДТЕК не віддає графік", why);
+        // it sees the site again, and there is nothing new
+        clock(at(14, 15));
+        archive(urls[0], at(8, 58), at(8, 30), NOON_CUT);
+        fetch(TOWN);
+        assertNull(Store.stale(context, TOWN, Sync.now()));
+        assertEquals(EVENING_CUT, slots(TOWN));
+    }
+
+    /** The last look of this archive at the site brought nothing: its schedule stands as it was. */
+    private static void blind(String url, long at) throws Exception {
+        JSONObject file = new JSONObject(REPLIES.get(url));
+        REPLIES.put(url, file.put("lastUpdateStatus", new JSONObject().put("ok", false).put("at", Long.toString(at))).toString());
+    }
+
     /** The twin looked later but still shows what stood before: the two must not take turns. */
     @Test
     public void aTwinThatLagsNeverTakesANewerScheduleAway() throws Exception {

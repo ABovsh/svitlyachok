@@ -12,8 +12,10 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -168,18 +170,41 @@ final class SimWorld {
     /** Whether any archive gives no answer now: then one check asks twice, and the other archive as well. */
     boolean down() { return modes.values().stream().anyMatch(mode -> DOWN.equals(mode.name)); }
 
+    private static final long NEVER = 24 * 3600L;
+
+    private static final int HANGS = 0;
+    private static final int SPOILED = 1;
+
+    /** A source that is down takes the call and never says a word, or gives a file that is none, or refuses at once: its first minute tells. */
+    static int kind(Mode mode) { return (int) (mode.since / 60 % 3); }
+
+    boolean hangs(String url) {
+        Mode mode = modes.get(source(url));
+        return mode != null && DOWN.equals(mode.name) && kind(mode) == HANGS;
+    }
+
     /** Whether somebody can say that nothing has changed: a file written with a change only does not. */
     boolean confirmed(String region) { return WORKS.equals(mode(region, 0)) && (!restful(region, 0) || WORKS.equals(mode(region, 1))); }
 
-    /** Since when no source of the region answers; 0: one does. */
+    /** Since when no source of the region answers or sees the site, and says so; 0: one does. */
     long silent(String region) {
         long since = 0;
         for (String url : Logic.region(region).urls) {
             Mode mode = modes.get(url);
-            if (mode == null || !DOWN.equals(mode.name)) return 0;
+            if (mode == null || !DOWN.equals(mode.name) && !(BLIND.equals(mode.name) && TWINS.contains(region))) return 0;
             since = Math.max(since, mode.since);
         }
         return since;
+    }
+
+    /** The one trouble that every source of the region has for at least this long; empty: they differ, or one works. */
+    String trouble(String region, long now, long lasting) {
+        Set<String> names = new HashSet<>();
+        for (String url : Logic.region(region).urls) {
+            Mode mode = modes.get(url);
+            names.add(mode == null || now - mode.since < lasting ? "" : mode.name);
+        }
+        return names.size() == 1 ? names.iterator().next() : "";
     }
 
     /** These are written with a change only; the others all the time. */
@@ -189,18 +214,43 @@ final class SimWorld {
 
     private static long look(long now) { return now - now % 300; }
 
-    private String file(String url, long now) throws JSONException {
-        Mode mode = modes.getOrDefault(url, new Mode(0, WORKS));
-        if (DOWN.equals(mode.name)) return null;
+    String file(String url, long now) throws JSONException {
+        Mode mode = modes.getOrDefault(source(url), new Mode(0, WORKS));
+        boolean down = DOWN.equals(mode.name);
+        if (down && kind(mode) != SPOILED) return null;
+        long until = down || WORKS.equals(mode.name) ? now : Math.min(now, mode.since);
         for (Logic.Region region : Logic.regions()) {
             for (int i = 0; i < region.urls.length; i++) {
-                if (region.urls[i].equals(RegionalFeed.API) && url.startsWith(RegionalFeed.API)) {
-                    return official(region.id, url.substring(RegionalFeed.API.length()), now);
-                }
-                if (region.urls[i].equals(url)) return archived(region, i, WORKS.equals(mode.name) ? now : Math.min(now, mode.since), now, mode.name);
+                if (!region.urls[i].equals(source(url))) continue;
+                boolean asked = url.startsWith(RegionalFeed.API);
+                String file = asked ? official(region.id, url.substring(RegionalFeed.API.length()), until, now) : archived(region, i, until, now, mode.name);
+                return down && file != null ? spoiled(file, now) : file;
             }
         }
         return null;
+    }
+
+    /** The operator that is asked itself has an address for every queue. */
+    private static String source(String url) { return url.startsWith(RegionalFeed.API) ? RegionalFeed.API : url; }
+
+    /** A file that is no schedule: cut short, without half of its queues, with a word nobody knows, or without today. */
+    private static String spoiled(String file, long now) throws JSONException {
+        if (file.startsWith("[")) {
+            if (file.contains("\"status\":1")) return file.replace("\"status\":1", "\"status\":7");
+            JSONArray days = new JSONArray(file);
+            JSONArray left = new JSONArray();
+            for (int i = 0; i < days.length(); i++) {
+                if (!days.getJSONObject(i).getString("eventDate").equals(Logic.today(now).format(DATE))) left.put(days.get(i));
+            }
+            return left.toString();
+        }
+        JSONObject whole = new JSONObject(file);
+        if (!whole.has("days")) return file.substring(0, file.length() * 2 / 3);
+        for (java.util.Iterator<String> day = whole.getJSONObject("days").keys(); day.hasNext();) {
+            JSONObject queues = whole.getJSONObject("days").getJSONObject(day.next());
+            for (int queue = 1; queue <= 6; queue++) queues.remove(Integer.toString(queue));
+        }
+        return whole.toString();
     }
 
     private String archived(Logic.Region region, int which, long until, long now, String mode) throws JSONException {
@@ -258,9 +308,9 @@ final class SimWorld {
     }
 
     /** The answer of the oblenergo that is asked itself, one queue at a time. */
-    private String official(String region, String queue, long now) throws JSONException {
+    private String official(String region, String queue, long until, long now) throws JSONException {
         JSONArray days = new JSONArray();
-        Page page = page(region, now);
+        Page page = page(region, until);
         if (page == null) return days.toString();
         for (Map.Entry<LocalDate, Map<String, String>> day : kept(page, now).entrySet()) {
             String slots = full(region, day.getValue()).get("GPV" + queue);
@@ -316,10 +366,11 @@ final class SimWorld {
         @Override public int getResponseCode() throws IOException {
             if (code != 0) return code;
             if (!schedule(url)) return HTTP_UNAVAILABLE;
-            if (slow > 0) {
-                long wait = Math.min(slow, getReadTimeout() / 1000L);
+            long answers = hangs(url.toString()) ? NEVER : slow;
+            if (answers > 0) {
+                long wait = Math.min(answers, getReadTimeout() / 1000L);
                 pass.accept(Math.max(0, began + wait - Sync.now()));  // two requests of one moment wait side by side
-                if (wait < slow) throw new SocketTimeoutException("slow");
+                if (wait < answers) throw new SocketTimeoutException("slow");
             }
             Runnable during = meanwhile;
             meanwhile = null;

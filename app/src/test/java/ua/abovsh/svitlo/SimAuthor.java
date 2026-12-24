@@ -25,6 +25,7 @@ final class SimAuthor {
     private static final String[] ZONES = {"America/New_York", "Asia/Tokyo", "Europe/London", "Pacific/Auckland"};
     private static final String EMERGENCY = "Застосовано екстрені відключення.";
     private static final String CALM = "Діють графіки погодинних відключень.";
+    private static final String OVER = "Екстрені відключення скасовано, діють графіки погодинних відключень.";
 
     record Spot(String name, String region, String queue) {}
 
@@ -52,6 +53,7 @@ final class SimAuthor {
         plan.start = switch (dice.nextInt(12)) {
             case 0 -> LocalDate.of(2026, 10, 24);  // the clock goes back on the second day
             case 1 -> LocalDate.of(2027, 3, 27);   // and forward
+            case 2, 3 -> LocalDate.of(2026, 12, 30);  // a new month and a new year
             default -> LocalDate.of(2026, 11, 20);
         };
         now = plan.at(0, LocalTime.of(0, 1));
@@ -59,6 +61,7 @@ final class SimAuthor {
         int fate = dice.nextInt(6);
         if (fate == 0) forgotten();
         if (fate == 1) left();
+        if (fate == 2) dead();
         while (now < plan.end() - 2 * HOUR) {
             LocalDate day = Logic.today(now);
             long evening = plan.at((int) (day.toEpochDay() - plan.start.toEpochDay()), LocalTime.of(17, 0)) + dice.nextInt(5 * 60) * MINUTE;
@@ -78,12 +81,15 @@ final class SimAuthor {
         nobody = dice.nextInt(8) == 0;
         int count = 1 + dice.nextInt(NAMES.length);
         String shared = REGIONS[dice.nextInt(REGIONS.length)];
+        int first = dice.nextInt(NAMES.length);  // one of the three stays without a name of its own, see SimLife
         for (int i = 0; i < count; i++) {
             String region = i > 0 && dice.nextInt(3) > 0 ? shared : REGIONS[dice.nextInt(REGIONS.length)];
             if (i == 0) region = shared;
-            spots.add(new Spot(NAMES[i], region, queue(region, i)));
+            spots.add(new Spot(NAMES[(first + i) % NAMES.length], region, queue(region, i)));
         }
         for (Spot spot : spots) publish(spot, 0, day(spot, true));
+        // the site of DTEK is hardly ever without a word above its schedule
+        for (String region : spots.stream().map(Spot::region).distinct().toList()) if (dice.nextInt(3) > 0) step("notice", region, words());
         if (dice.nextInt(10) == 0) firstDayAlone();
         if (dice.nextBoolean()) step("jobs", "on");
         if (dice.nextInt(3) == 0) step("net", "mobile");
@@ -98,6 +104,8 @@ final class SimAuthor {
         if (dice.nextInt(4) == 0) step("quiet", "on");
         if (dice.nextInt(8) == 0) step("zone", ZONES[dice.nextInt(ZONES.length)]);  // the phone is abroad
     }
+
+    private String words() { return List.of(CALM, OVER, EMERGENCY).get(dice.nextInt(3)); }
 
     /** The app is new, and nobody answers it for a while. */
     private void firstDayAlone() {
@@ -130,6 +138,17 @@ final class SimAuthor {
     private Spot archived() {
         return spots.stream().filter(spot -> !RegionalFeed.IF.equals(spot.region) && !RegionalFeed.CV.equals(spot.region)
                 && Logic.region(spot.region).urls.length > 1).findFirst().orElse(null);
+    }
+
+    /** From some hour on nobody sees the site any more: the archives answer and say so, or are gone. */
+    void dead() {
+        Spot spot = archived();
+        if (spot == null) return;
+        long back = now;
+        now += (2 + dice.nextInt(30)) * HOUR;
+        for (int which = 0; which < 2; which++) step("archive", spot.region, which, dice.nextInt(3) == 0 ? SimWorld.DOWN : SimWorld.BLIND);
+        now = back;
+        left = spot.region;
     }
 
     /** The first archive is left behind for good, with days in it that go by; the second one lives on. */
@@ -175,8 +194,8 @@ final class SimAuthor {
         int at = dice.nextInt(12);
         for (int i = outages ? 1 + dice.nextInt(4) : dice.nextInt(2); i > 0 && at < SLOTS; i--) {
             int to = Math.min(SLOTS, at + 1 + dice.nextInt(10));
-            Arrays.fill(slots, at, to, dice.nextInt(8) == 0 ? '3' : dice.nextInt(40) == 0 ? SimTruth.UNKNOWN : '0');
-            at = to + 1 + dice.nextInt(14);
+            Arrays.fill(slots, at, to, dice.nextInt(6) == 0 ? '3' : dice.nextInt(40) == 0 ? SimTruth.UNKNOWN : '0');
+            at = to + (dice.nextInt(4) == 0 ? 0 : 1 + dice.nextInt(14));  // a possible one may follow an outage at once
         }
         return real(spot, slots);
     }
@@ -235,6 +254,24 @@ final class SimAuthor {
         now = back;
     }
 
+    /** The coming change is taken off the schedule and put back soon after: whoever was told of it is told again. */
+    private void flicker(Spot spot) {
+        String old = truth.get(key(spot, Logic.today(now)));
+        if (old == null) return;
+        int at = slot() + 1;
+        while (at < SLOTS && old.charAt(at) == old.charAt(at - 1)) at++;
+        int to = at;
+        while (to < SLOTS && old.charAt(to) == old.charAt(at)) to++;
+        if (at >= SLOTS) return;
+        char[] slots = old.toCharArray();
+        Arrays.fill(slots, at, to, slots[at - 1]);
+        long back = now;
+        publish(spot, 0, real(spot, slots));
+        now += (8 + dice.nextInt(25)) * MINUTE;
+        if (Logic.today(now).equals(Logic.today(back))) publish(spot, 0, old);
+        now = back;
+    }
+
     int slot() {
         var local = Logic.z(now);
         return local.getHour() * 2 + local.getMinute() / 30;
@@ -272,7 +309,8 @@ final class SimAuthor {
 
     private void race(Spot spot) {
         switch (dice.nextInt(10)) {
-            case 0, 1, 2, 3 -> change(spot, 0, slot() + 1 + dice.nextInt(3), 1 + dice.nextInt(3));
+            case 0, 1, 2 -> change(spot, 0, slot() + 1 + dice.nextInt(3), 1 + dice.nextInt(3));
+            case 3 -> flicker(spot);
             case 4 -> step("swipe", spot.name, "reminder");
             case 5 -> alerts(spot);
             case 6 -> step("kill");
@@ -285,7 +323,8 @@ final class SimAuthor {
     private void event(Spot spot) {
         int roll = dice.nextInt(100);
         if (roll < 34) edit(spot);
-        else if (roll < 43) step("look");
+        else if (roll < 40) step("look");
+        else if (roll < 43) step("choose", spot.name);
         else if (roll < 44) step("letters", now % 2 == 0 ? "1.3" : "1.0");
         else if (roll < 50) step("kill");
         else if (roll < 56) step("swipe", spot.name, dice.nextBoolean() ? "reminder" : "schedule");
@@ -295,7 +334,7 @@ final class SimAuthor {
         else if (roll < 79) reboot();
         else if (roll < 83) doze();
         else if (roll < 86) mute();
-        else if (roll < 88) step("quiet", dice.nextBoolean() ? "on" : "off");
+        else if (roll < 87) step("quiet", dice.nextBoolean() ? "on" : "off");
         else if (roll < 91) move(spot);
         else if (roll < 93) step("lag", dice.nextInt(3) * 240);
         else if (roll < 95) step("slow", dice.nextInt(3) * 8);
@@ -307,7 +346,7 @@ final class SimAuthor {
     /** The site of the oblenergo itself: a word above the schedule, no schedules at all, a day gone and back. */
     private void site(Spot spot) {
         int what = dice.nextInt(4);
-        if (what == 0) step("notice", spot.region, dice.nextBoolean() ? EMERGENCY : CALM);
+        if (what == 0) step("notice", spot.region, words());
         else if (what == 1) gone(spot);
         else if (what == 2) away(spot);
         else remove(spot);
@@ -348,6 +387,7 @@ final class SimAuthor {
         online = !online;
         String kind = dice.nextBoolean() ? "wifi" : "mobile";
         step("net", online ? kind : "off");
+        if (online && dice.nextInt(3) == 0) step("choose", any().name);
     }
 
     private void archive(Spot spot) {

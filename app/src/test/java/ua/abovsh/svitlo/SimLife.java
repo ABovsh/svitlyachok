@@ -122,7 +122,7 @@ final class SimLife {
         if (!SEEN_OPEN.contains(step.verb())) phone.leave();
         switch (step.verb()) {
             case "publish", "drop", "clear", "notice", "archive", "slow" -> outside(step);
-            case "place", "queue", "remove", "alerts", "quiet", "widget", "open", "pull", "look", "stay", "leave", "form" -> person(step);
+            case "place", "queue", "remove", "alerts", "quiet", "widget", "open", "pull", "look", "stay", "leave", "form", "choose" -> person(step);
             default -> device(step);
         }
     }
@@ -161,6 +161,7 @@ final class SimLife {
                 rules.stay(phone.held(), step.args().isEmpty() ? "" : step.arg(0));
             }
             case "leave" -> { /* closed already */ }
+            case "choose" -> phone.choose(ids.get(step.arg(0)));
             case "form" -> form(ids.get(step.arg(0)), step.arg(1));
             default -> phone.open(rules::screen);
         }
@@ -174,21 +175,28 @@ final class SimLife {
         if (!before.equals(Prefs.place(phone.context, id).group)) broke("FORM", "never saved, but the queue is another one");
     }
 
+    /** This place gets no name of its own: the app calls it by its queue. */
+    private static final String NAMELESS = "parents";
+
     private void settle(String name, String region, String queue) {
         Logic.Place chosen = new Logic.Place();
-        chosen.name = name;
         chosen.region = region;
         chosen.group = queue;
         Logic.Place before = ids.get(name) == null ? null : Prefs.place(phone.context, ids.get(name));
         boolean same = before != null && before.region.equals(region) && before.group.equals(queue);
+        boolean nameless = name.equals(NAMELESS);
+        chosen.name = !nameless ? name : before == null ? "" : before.name;  // the form shows the name it has, and nobody types another one
         phone.save(ids.get(name), chosen);
-        for (Logic.Place place : Prefs.places(phone.context)) if (place.name.equals(name)) ids.put(name, place.id);
+        for (Logic.Place place : Prefs.places(phone.context)) if (!ids.containsValue(place.id)) ids.put(name, place.id);
+        String called = Prefs.place(phone.context, ids.get(name)).name;
+        if (!called.equals(nameless ? "Черга " + Logic.queue(queue) : name)) broke("NAME", "a place of the queue " + queue + " is called " + called);
         Logic.Alerts alerts = Prefs.alerts(phone.context, ids.get(name));
         if (before == null && !(alerts.off && alerts.on && alerts.schedule())) broke("DEFAULTS", name + " is new, but not every notification is on");
         if (same) rules.wanted(ids.get(name));  // saved as it was: what is known of it stays
         else rules.chosen(ids.get(name));
         // the main screen follows the form, and asks for a region it does not have
         phone.open(rules::screen);
+        rules.first(Prefs.place(phone.context, ids.get(name)));
     }
 
     private void remove(String name) {
@@ -224,8 +232,14 @@ final class SimLife {
     private void device(SimPlan.Step step) {
         switch (step.verb()) {
             case "net" -> phone.connect(step.arg(0));
-            case "allow" -> allow("on".equals(step.arg(0)));
-            case "channel" -> channel(step.arg(0), "on".equals(step.arg(1)));
+            case "allow" -> {
+                rules.loud();
+                allow("on".equals(step.arg(0)));
+            }
+            case "channel" -> {
+                rules.loud();
+                channel(step.arg(0), "on".equals(step.arg(1)));
+            }
             case "swipe" -> swipe(step.arg(0), "reminder".equals(step.arg(1)));
             case "kill" -> phone.forgetProcess();
             case "off" -> {

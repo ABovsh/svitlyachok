@@ -21,6 +21,7 @@ final class SimScreens {
     private static final String NOW = "Зараз, ";
     /** The statistics are a screen of their own: every such opening of the app looks into them. */
     private static final int STATISTICS = 3;
+    private static final long HOUR = 3600;
 
     private final SimLife life;
     private final SimRules rules;
@@ -147,6 +148,32 @@ final class SimScreens {
             default -> "Немає світла";
         };
         if (all.indexOf(title + "\n") < 0) life.broke("HELP", "no «" + title + "» in " + all);
+        rest(all.toString(), truth);
+    }
+
+    /** The other lines of the help: what the oblenergo says, and whether the schedule is being renewed. */
+    private void rest(String words, SimTruth truth) {
+        String region = Prefs.place(life.phone.context, Prefs.current(life.phone.context)).region;
+        boolean dark = truth.state(SimPhone.now()) == '0';
+        if (words.contains("будь-коли") != dark) life.broke("HELP", "the last line is of another state: " + words);
+        boolean stale = Store.stale(life.phone.context, region, SimPhone.now()) != null;
+        if (words.contains("Графік свіжий") && stale) life.broke("HELP", "nothing is renewed, but it says: " + words);
+        Logic.Data data = Store.data(life.phone.context, region);
+        boolean urgent = data != null && data.notice.contains("Застосовано екстрені");
+        if (words.contains("Діють екстрені") != urgent) life.broke("HELP", "emergency outages now: " + urgent + ", it says: " + words);
+    }
+
+    /** The panel behind «не оновлюється» names what is wrong: no answer, or an archive that itself gets nothing from the site. */
+    void cause(String region) {
+        String trouble = life.world.trouble(region, SimPhone.now(), 5 * HOUR);
+        boolean blind = SimWorld.BLIND.equals(trouble) && SimWorld.TWINS.contains(region);
+        Sources.Stale stale = Store.stale(life.phone.context, region, SimPhone.now());
+        if (stale == null || !blind && !SimWorld.DOWN.equals(trouble)) return;
+        String real = blind ? "не віддає графік" : "не відповідає";
+        List<Sources.Answer> answers = List.of(Store.answer(life.phone.context, region, 0), Store.answer(life.phone.context, region, 1));
+        List<String> said = Sources.facts(stale, Logic.region(region), Store.data(life.phone.context, region), answers, Store.tried(life.phone.context, region), SimPhone.now())
+                .stream().map(fact -> fact[1]).toList();
+        if (said.stream().noneMatch(title -> title.contains(real))) life.broke("CAUSE", "every source " + real + ", but it says: " + said);
     }
 
     // ---- the hours of a day ------------------------------------------------------------------

@@ -324,6 +324,14 @@ final class SimPhone {
         }
     }
 
+    /** The form of a place opened over the network and closed as it was: it asks for the queues of the region. */
+    void choose(String id) {
+        if (id == null) return;
+        try (var host = Robolectric.buildActivity(SetupActivity.class, new Intent(context, SetupActivity.class).putExtra("id", id)).setup()) {
+            settle(host.get());
+        }
+    }
+
     /** The place form saved with these choices, as its button does. */
     void save(String id, Logic.Place chosen) {
         String before = network;

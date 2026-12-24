@@ -42,10 +42,12 @@ final class SimScenes {
         plan.start = LocalDate.of(2026, 11, 20);
         if (number % 9 == 4) plan.start = LocalDate.of(2026, 10, 24);
         if (number % 9 == 8) plan.start = LocalDate.of(2027, 3, 27);
+        if (number % 9 == 0) plan.start = LocalDate.of(2026, 12, 30);
         author.now = plan.at(0, LocalTime.of(0, 1));
         author.settle(40);
         if (number % 9 == 2) author.forgotten();
         if (number % 9 == 6) author.left();
+        if (number % 9 == 7) author.dead();
         for (int day = 0; day < DAYS; day++) {
             long midnight = plan.at(day, LocalTime.MIDNIGHT);
             if (author.now < midnight) author.now = midnight + 60;

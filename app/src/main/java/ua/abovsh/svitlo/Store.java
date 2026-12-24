@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -112,15 +113,15 @@ final class Store {
     }
 
     /** Remembers when the source set the days ahead, for the region that posts drafts of them. */
-    private static void calm(Context c, String region, Logic.Data d) {
-        String ahead = Logic.DRAFT_REGION.equals(region) ? Logic.daysAhead(d, Logic.today(Sync.now())) : "";
+    private static void calm(Context c, String region, Logic.Data d, Logic.Data shown) {
+        LocalDate today = Logic.today(Sync.now());
+        String ahead = Logic.DRAFT_REGION.equals(region) ? Logic.daysAhead(d, today) : "";
         if (ahead.isEmpty()) return;
         long known = calmSince(c, region, d);
         long since = known;
         if (since == 0) since = d.updated > 0 ? d.updated : Sync.now();
-        d.calmSince = since;
-        // shown at once, on a day without outages: an outage that comes for today makes no draft of it
-        if (Logic.withoutDraft(d, region, Sync.now()) == d) since = Math.min(since, Sync.now() - Logic.DRAFT_S);
+        // on the screen already: no change of it or of today makes it a draft
+        if (Logic.sameDaysAhead(d, shown, today)) since = Math.min(since, Sync.now() - Logic.DRAFT_S);
         if (since != known) state(c).edit().putString(CALM + region, since + " " + ahead).apply();
     }
 
@@ -464,8 +465,11 @@ final class Store {
         }
         String from = saved(c, URL_OF + region);
         if (from != null && !from.equals(url) && covers(c, region, previous)
-                && !Logic.preferSource(candidate, previous, Logic.region(region), url, Sync.now())) return OLDER;
-        calm(c, region, candidate);
+                && !Logic.preferSource(candidate, previous, Logic.region(region), url, Sync.now())) {
+            looked(c, Logic.region(region), url, candidate.sourceOk);
+            return OLDER;
+        }
+        calm(c, region, candidate, previous);
         String kept = Logic.compactFile(raw);
         boolean same = kept.equals(prefs(c).getString(JSON + region, null));
         if (!same) prefs(c).edit().putString(JSON + region, kept).remove(CHECKED + region).remove(ETAG + region).remove(URL_OF + region).apply();
@@ -474,6 +478,13 @@ final class Store {
                 .putLong(CHECKED + region, Sync.now()).putLong(WHOLE + region, Sync.now()).remove(SOURCE + region).remove(DOWN + region)
                 .remove(TAIL + region).remove(PASSED + region).apply();
         return same ? SAME : NEW;
+    }
+
+    /** The first of two twins, behind the other one, still says whether it sees the site; the other one speaks after it. */
+    private static void looked(Context c, Logic.Region source, String url, boolean ok) {
+        if (!source.twins() || !source.urls[0].equals(url) || ok != state(c).getBoolean(DOWN + source.id, false)) return;
+        state(c).edit().putBoolean(DOWN + source.id, !ok).apply();
+        forgetParsed(source.id);  // the schedule in memory remembers the last word
     }
 
     /** A file without a usable schedule may still carry a newer notice of the oblenergo: the schedule stays, the notice is told. */

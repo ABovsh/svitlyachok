@@ -220,11 +220,12 @@ final class SimRules {
         long change = extras.getLong("reminder_change");
         String words = SimPhone.words(shown.getNotification());
         if (shown.getPostTime() != watch.reminderAt) {
+            long before = watch.reminderAt / 1000;
             watch.reminderAt = shown.getPostTime();
             life.note("reminder: " + oneLine(words));
             if (watch.reminderOf != change) {  // new words of the same one never ring
                 channel(shown.getNotification());
-                late(place, watch, change);
+                late(place, watch, change, before + Logic.READ_S);
             }
         }
         watch.reminderOf = change;
@@ -249,10 +250,10 @@ final class SimRules {
     }
 
     /** A reminder comes as many minutes ahead as was asked, or at once when it could not come then. */
-    private void late(Logic.Place place, Watch watch, long change) {
+    private void late(Logic.Place place, Watch watch, long change, long read) {
         if (Boolean.TRUE.equals(watch.told.get(change)) || !watch.known.containsKey(change) || phone.doze) return;
         Logic.Alerts wanted = Prefs.alerts(phone.context, place.id);
-        long due = change - 60L * (watch.truth.brings(change) ? wanted.leadOn : wanted.leadOff);
+        long due = Math.max(read, change - 60L * (watch.truth.brings(change) ? wanted.leadOn : wanted.leadOff));  // the one before it is left on the screen to be read
         for (long before : watch.truth.changes()) {  // a place has one reminder: the next one waits for the change before it
             if (before < change && (watch.truth.brings(before) ? wanted.on : wanted.off)) due = Math.max(due, before + Logic.READ_S);
         }

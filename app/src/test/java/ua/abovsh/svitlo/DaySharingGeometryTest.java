@@ -231,6 +231,33 @@ public class DaySharingGeometryTest {
         }
     }
 
+    /** The queue, its region and the hour of the check share a line only where there is room for all three. */
+    @Test
+    public void everyRegionsPictureKeepsItsWordsApart() throws Exception {
+        Context context = MainScreenGeometryFixture.profile(width, scale, theme, DPI);
+        MainScreenGeometryFixture.seed(context, theme, Scenario.NORMAL, 15);
+        long now = Scenario.NORMAL.now;
+        for (Logic.Region region : Logic.regions()) {
+            Logic.Place place = AndroidRegressionFixture.place("p1", PLACE_NAME);
+            place.region = region.id;
+            place.group = "GPV10.2";
+            for (long checked : new long[] {now, now - 26 * 3600}) {
+                context.getSharedPreferences("feed_state", 0).edit().putLong("checked_" + region.id, checked).commit();
+                List<CanvasGeometry.Frame> frames;
+                CanvasGeometry.start();
+                try {
+                    Share.draw(context, place, Logic.today(now), now).recycle();
+                } finally {
+                    frames = CanvasGeometry.stop();
+                }
+                CanvasGeometry.Frame frame = frames.get(1);
+                assertTrue(region.name + " tells the check", frame.text.stream().anyMatch(text -> text.value().startsWith("перевірено ")));
+                assertEquals(region.name + " words over words", List.of(), CanvasGeometry.onEachOther(frame.text));
+                for (CanvasGeometry.Text text : frame.text) assertTrue(region.name + " " + text, text.ink().right <= frame.width);
+            }
+        }
+    }
+
     private void assertOutagesAndFooter(Bitmap png, CanvasGeometry.Frame frame, List<Logic.Outage> expected) {
         for (Logic.Outage outage : expected) assertPngText(png, frame, Logic.shareChip(outage));
         CanvasGeometry.Text signature = assertPngText(png, frame, Logic.SHARE_SIGNATURE);

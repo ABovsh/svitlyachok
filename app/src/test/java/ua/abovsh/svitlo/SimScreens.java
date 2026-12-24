@@ -51,6 +51,7 @@ final class SimScreens {
             panel(head, "hours", panel -> {
                 hours(panel, days.get(day), day.equals(today) ? truth : null);
                 if (day.equals(today)) beyond(panel, days.get(day), days.get(day.plusDays(1)));
+                other(panel, day.equals(today) ? today.plusDays(1) : today, days, truth);
             });
         }
         if (opened % ALERTS == 0) {
@@ -216,6 +217,17 @@ final class SimScreens {
         String count = dark > 0 ? "вимкнень: " + dark : slots.indexOf('3') >= 0 ? "лише можливі вимкнення" : "без вимкнень";
         if (slots.indexOf(SimTruth.UNKNOWN) < 0 && ViewGeometry.visible(panel, TextView.class, text -> text.getText().toString().endsWith("· " + count)).isEmpty()) life.broke("HOURS", "no «" + count + "» for " + slots);
         running(rows, truth);
+    }
+
+    /** The switch above the hours leads to the other day, with its date and its hours. */
+    private void other(View panel, LocalDate day, Map<LocalDate, String> days, SimTruth truth) {
+        View choice = first(ViewGeometry.visible(panel, View.class, view -> String.valueOf(view.getContentDescription()).endsWith(", показати")));
+        if (choice == null) return;
+        choice.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        String date = day.getDayOfMonth() + " " + Ui.MONTHS[day.getMonthValue() - 1];
+        if (ViewGeometry.visible(panel, TextView.class, text -> text.getText().toString().startsWith(date + " ·")).isEmpty()) life.broke("HOURS", "after the switch nothing is of " + date);
+        hours(panel, days.get(day), day.equals(Logic.today(SimPhone.now())) ? truth : null);
     }
 
     /** Light or an outage that goes on past midnight: the last hours of today say till when. */

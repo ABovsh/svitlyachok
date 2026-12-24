@@ -4,10 +4,14 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
 import android.os.Looper;
+import android.service.notification.StatusBarNotification;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -60,9 +64,40 @@ final class SimButtons {
     }
 
     void pressAll() {
+        if (screen == MainActivity.class) doors();
         paths.add(List.of());
         while (!paths.isEmpty() && (broken.isEmpty() || !Boolean.getBoolean("sim.first"))) walk(paths.poll());
         restore();
+    }
+
+    // ---- the ways into the app from outside -------------------------------------------------------
+
+    /** A shortcut under the app's icon and a notice in the shade open what they name. */
+    private void doors() {
+        for (ShortcutInfo item : context.getSystemService(ShortcutManager.class).getDynamicShortcuts()) {
+            String id = item.getIntent().getStringExtra(MainActivity.EXTRA_PLACE);
+            enter("shortcut " + item.getShortLabel(), item.getIntent(), id);
+        }
+        for (StatusBarNotification notice : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+            String id = notice.getNotification().extras.getString("notice_place");
+            if (id != null) enter("notice", shadowOf(notice.getNotification().contentIntent).getSavedIntent(), id);
+        }
+    }
+
+    /** `place`: whose schedule it opens; null: it shares a picture. */
+    private void enter(String name, Intent door, String place) {
+        restore();
+        way = name;
+        while (nextStarted() != null) idle();
+        host = Robolectric.buildActivity(screen, door).setup();
+        settled();
+        String where = place == null ? "" : Base.where(Prefs.place(context, place));
+        if (place == null && address().isEmpty()) broken.add("DOOR " + way + ": nothing is shared");
+        if (ViewGeometry.visible(host.get().findViewById(android.R.id.content), HeroCard.class, card -> words(card).contains(where)).isEmpty()) broken.add("DOOR " + way + ": no card of " + where);
+        for (Dialog dialog : showing()) dialog.dismiss();
+        host.close();
+        idle();
+        pressed++;
     }
 
     // ---- one way through the buttons ------------------------------------------------------------

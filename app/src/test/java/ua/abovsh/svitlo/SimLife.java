@@ -178,6 +178,18 @@ final class SimLife {
     /** This place gets no name of its own: the app calls it by its queue. */
     private static final String NAMELESS = "parents";
 
+    private void named(String name, String queue) {
+        String called = Prefs.place(phone.context, ids.get(name)).name;
+        String wanted = name.equals(NAMELESS) ? "Черга " + Logic.queue(queue) : name;
+        if (!called.equals(wanted)) broke("NAME", "a place of the queue " + queue + " is called " + called);
+    }
+
+    /** Two lives in one may ask for what the app does not give: the same queue twice, or a fifth place. */
+    private static boolean refused(List<Logic.Place> places, Logic.Place before, Logic.Place chosen) {
+        boolean twin = places.stream().anyMatch(place -> (before == null || !place.id.equals(before.id)) && place.region.equals(chosen.region) && place.group.equals(chosen.group));
+        return twin || before == null && places.size() == Prefs.MAX_PLACES;
+    }
+
     private void settle(String name, String region, String queue) {
         Logic.Place chosen = new Logic.Place();
         chosen.region = region;
@@ -187,11 +199,15 @@ final class SimLife {
         boolean nameless = name.equals(NAMELESS);
         chosen.name = nameless ? "" : name;
         if (nameless && before != null) chosen.name = before.name;  // the form shows the name it has, and nobody types another one
-        phone.save(ids.get(name), chosen);
+        List<Logic.Place> places = Prefs.places(phone.context);
+        phone.save(before == null ? null : ids.get(name), chosen);
+        if (refused(places, before, chosen)) {
+            if (Prefs.places(phone.context).size() != places.size()) broke("PLACES", name + " is one place too many");
+            return;
+        }
         for (Logic.Place place : Prefs.places(phone.context)) if (!ids.containsValue(place.id)) ids.put(name, place.id);
         if (!ids.get(name).equals(Prefs.current(phone.context))) broke("CURRENT", name + " is saved, and the main screen is of another place");
-        String called = Prefs.place(phone.context, ids.get(name)).name;
-        if (!called.equals(nameless ? "Черга " + Logic.queue(queue) : name)) broke("NAME", "a place of the queue " + queue + " is called " + called);
+        named(name, queue);
         Logic.Alerts alerts = Prefs.alerts(phone.context, ids.get(name));
         if (before == null && !(alerts.off && alerts.on && alerts.schedule())) broke("DEFAULTS", name + " is new, but not every notification is on");
         if (same) rules.wanted(ids.get(name));  // saved as it was: what is known of it stays

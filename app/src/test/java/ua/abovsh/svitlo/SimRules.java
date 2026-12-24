@@ -52,6 +52,8 @@ final class SimRules {
         /** Since when a draft has stood long enough while the app slept; 0: none. */
         long ripe;
         long wantedSince;
+        /** Since when it follows this queue. */
+        long born;
         long widgetSince;
         boolean started;
         long reminderAt;
@@ -110,6 +112,7 @@ final class SimRules {
     void chosen(String id) {
         Watch watch = new Watch();
         watch.wantedSince = now();
+        watch.born = now();
         watches.put(id, watch);
     }
 
@@ -166,6 +169,7 @@ final class SimRules {
         watch.truth = new SimTruth(days::get, today.minusDays(1), today.plusDays(1));
         if (days.get(today) != null) watch.past.put(today, days.get(today));
         learn(watch);
+        former(place, watch);
         reminder(place, watch);
         if (!phone.dead) judge(place, watch);
         if (acted) {
@@ -179,12 +183,19 @@ final class SimRules {
     /** A draft becomes the schedule with time alone, and the app says so at its next wake, not at a step of the life. */
     private boolean ripened(Logic.Place place, Watch watch, Map<LocalDate, String> days, String why) {
         LocalDate tomorrow = Logic.today(now()).plusDays(1);
-        SimWorld.Page page = life.world.page(place.region, now());
         boolean ripe = why.startsWith("step") && Logic.DRAFT_REGION.equals(place.region) && days.containsKey(tomorrow) && !watch.said.containsKey(tomorrow)
-                && page != null && now() - page.at() >= 3 * 3600L && (watch.ripe == 0 || now() - watch.ripe < 3600);
+                && (watch.ripe == 0 || now() - watch.ripe < 3600);
         if (!ripe) watch.ripe = 0;
         else if (watch.ripe == 0) watch.ripe = now();
         return ripe;
+    }
+
+    /** Nothing in the shade is of the queue this place had before. */
+    private void former(Logic.Place place, Watch watch) {
+        for (boolean reminder : new boolean[] {true, false}) {
+            StatusBarNotification notice = phone.notice(Logic.noticeSlot(place.id, reminder));
+            if (notice != null && notice.getPostTime() / 1000 < watch.born) life.broke("OLD-NOTICE", oneLine(SimPhone.words(notice.getNotification())) + " is of another queue");
+        }
     }
 
     private static void learn(Watch watch) {
@@ -433,10 +444,12 @@ final class SimRules {
     private void vanished(Logic.Place place, Watch watch, Map<LocalDate, String> days) {
         LocalDate tomorrow = Logic.today(now()).plusDays(1);
         boolean gone = life.world.day(place.region, place.group, tomorrow, now()) == null;
-        if (gone || !tomorrow.equals(watch.ahead)) watch.ahead = null;
+        Logic.Data data = Store.data(phone.context, place.region);
+        boolean announced = data != null && data.none;  // «no outages» until further notice is no schedule of tomorrow, and it ends with the notice
+        if (gone || announced || !tomorrow.equals(watch.ahead)) watch.ahead = null;
         if (days.get(tomorrow) == null) {
             if (watch.ahead != null && phone.online() && !life.world.down()) life.broke("VANISHED", place.region + " " + tomorrow + " was shown, the site has it, and it is gone from the app");
-        } else if (watch.ahead == null && !gone) {
+        } else if (watch.ahead == null && !gone && !announced) {
             watch.ahead = tomorrow;
             watch.aheadAt = now();
         }
@@ -572,7 +585,7 @@ final class SimRules {
                 Watch watch = watches.get(widget.getKey());
                 if (!places.containsKey(widget.getKey()) || watch == null) {
                     if (!words.contains("видалено")) life.broke("WIDGET", "its place is gone, but it says: " + words);
-                } else if ((acted || watch.truth.changesAt(now() - MOMENT)) && !calmEnds(places.get(widget.getKey()).region)) {
+                } else if (watch.ripe == 0 && (acted || watch.truth.changesAt(now() - MOMENT)) && !calmEnds(places.get(widget.getKey()).region)) {
                     widget(words, places.get(widget.getKey()), watch);
                 }
             }

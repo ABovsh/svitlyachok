@@ -199,6 +199,9 @@ final class SimScreens {
             from = to;
         }
         if (at != rows.size()) life.broke("HOURS", rows + " for " + slots);
+        int dark = SimWords.stretches(slots, '0').size();
+        String count = dark > 0 ? "вимкнень: " + dark : slots.indexOf('3') >= 0 ? "лише можливі вимкнення" : "без вимкнень";
+        if (slots.indexOf(SimTruth.UNKNOWN) < 0 && ViewGeometry.visible(panel, TextView.class, text -> text.getText().toString().endsWith("· " + count)).isEmpty()) life.broke("HOURS", "no «" + count + "» for " + slots);
         running(rows, truth);
     }
 
@@ -214,7 +217,7 @@ final class SimScreens {
         }
     }
 
-    private static String clock(int slot) { return String.format(Locale.ROOT, "%02d:%02d", slot / 2, slot % 2 * 30); }
+    static String clock(int slot) { return String.format(Locale.ROOT, "%02d:%02d", slot / 2, slot % 2 * 30); }
 
     private static String title(char state) {
         return switch (state) {
@@ -236,7 +239,21 @@ final class SimScreens {
             for (StatsChart chart : ViewGeometry.visible(root, StatsChart.class, view -> true)) {
                 chart(String.valueOf(chart.getContentDescription()), past);
             }
+            week(root, SimRules.week(past));
         }
+    }
+
+    /** The words under the chart: the same share as on the main screen, and how many days it is of. */
+    private void week(View root, List<SimTruth> days) {
+        List<String> words = ViewGeometry.visible(root, TextView.class, view -> true).stream().map(view -> view.getText().toString()).toList();
+        String share = SimRules.share(days);
+        long possible = days.stream().mapToLong(day -> day.minutes('3')).sum();
+        boolean average = words.stream().anyMatch(line -> line.startsWith("┄ у середньому ") && line.endsWith("· " + share + " зі світлом"));
+        boolean counted = words.stream().anyMatch(line -> line.startsWith("Днів із графіком на всі 24 години: " + days.size() + " із 7."));
+        boolean maybe = words.stream().anyMatch(line -> line.startsWith("Можливе вимкнення · "));
+        if (average == share.isEmpty()) life.broke("STATS", "an average of " + share + " in " + words);
+        if (counted != days.size() < 7) life.broke("STATS", days.size() + " whole days in " + words);
+        if (maybe != possible > 0) life.broke("STATS", possible + " minutes of possible outages in " + words);
     }
 
     private void chart(String words, Map<LocalDate, String> past) {

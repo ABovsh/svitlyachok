@@ -9,8 +9,10 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,8 +44,8 @@ final class SimRules {
         /** The day ahead that is on the screen, and since when. */
         LocalDate ahead;
         long aheadAt;
-        /** A day that came with midnight, of an announcement made before: it was shown and not told. */
-        LocalDate silent;
+        /** Days shown and never told: those of the first look, and one that came with midnight, of an announcement made before. */
+        final Set<LocalDate> silent = new HashSet<>();
         /** Every day as it was last known while it went on. */
         final Map<LocalDate, String> past = new TreeMap<>();
         /** Since when a draft has stood long enough while the app slept; 0: none. */
@@ -332,11 +334,12 @@ final class SimRules {
         if (watch.started && posted && news.isEmpty() && !calm) life.broke("TOLD-AGAIN", oneLine(text(shown)));
         if (watch.started && posted) opened(watch, shown, news, days);
         printed(watch, shown, posted, days);
+        if (posted) watch.silent.removeIf(days::containsKey);
         for (int day = 0; day < 2; day++) {
             LocalDate date = today.plusDays(day);
-            if (cameWithMidnight(place, watch, date)) watch.silent = date;
+            if (cameWithMidnight(place, watch, date) || !watch.started && !posted && days.get(date) != null) watch.silent.add(date);
             if (days.get(date) != null) watch.said.put(date, days.get(date));
-            else if (date.equals(watch.silent)) watch.said.remove(date);  // taken back before anybody was told of it
+            else if (watch.silent.contains(date)) watch.said.remove(date);  // taken back before anybody was told of it
         }
         watch.started |= !days.isEmpty();
     }
@@ -360,7 +363,7 @@ final class SimRules {
         // Robolectric keeps the words of the notice before in the intent of this one; a phone replaces them
         for (; change != null && change.at >= shown.getNotification().when / 1000 - MOMENT; change = change.next) carried.put(LocalDate.parse(change.day), change.neu);
         for (LocalDate day : news.keySet()) {
-            if (watch.said.containsKey(day) && !carried.containsKey(day)) life.broke("OPENED", oneLine(text(shown)) + ", but a tap says nothing of " + day);
+            if (watch.said.containsKey(day) && !watch.silent.contains(day) && !carried.containsKey(day)) life.broke("OPENED", oneLine(text(shown)) + ", but a tap says nothing of " + day);
         }
         for (Map.Entry<LocalDate, String> day : carried.entrySet()) {
             if (!day.getValue().equals(days.get(day.getKey()))) life.broke("OPENED", day + " opens after a tap, but that day is " + days.get(day.getKey()));
@@ -369,7 +372,7 @@ final class SimRules {
 
     /** One more day of an announcement "no outages" made before midnight is no news: nobody published anything. */
     private boolean cameWithMidnight(Logic.Place place, Watch watch, LocalDate date) {
-        SimWorld.Page page = life.world.page(place.region, now());
+        SimWorld.Page page = life.world.page(place.region, offline > 0 ? offline : now());
         long midnight = Logic.today(now()).atStartOfDay(Logic.KYIV).toEpochSecond();
         return page != null && page.clear() && page.at() < midnight && date.isAfter(Logic.today(now())) && !watch.said.containsKey(date);
     }
@@ -623,6 +626,7 @@ final class SimRules {
             for (HeroCard card : ViewGeometry.visible(root, HeroCard.class, view -> true)) {
                 agrees("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
                 small.next("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
+                for (android.widget.TextView line : ViewGeometry.visible(card, android.widget.TextView.class, view -> true)) small.lasted(line.getText().toString(), current.truth);
             }
             days(root, life.days(chosen));
             buttons(root, chosen, current);
@@ -728,19 +732,27 @@ final class SimRules {
         if (first > now() && !words.endsWith(SimTruth.time(first))) life.broke("NEXT-ALERT", words + ", but the first one is due at " + when(first));
     }
 
-    private void week(String words, Watch watch) {
-        long on = 0;
-        long all = 0;
-        LocalDate today = Logic.today(now());
+    /** The last seven days that were known whole. */
+    static List<SimTruth> week(Map<LocalDate, String> past) {
+        List<SimTruth> days = new ArrayList<>();
         for (int back = 0; back < 7; back++) {
-            String slots = watch.past.get(today.minusDays(back));
-            if (slots == null || slots.indexOf(SimTruth.UNKNOWN) >= 0) continue;
-            LocalDate day = today.minusDays(back);
-            SimTruth truth = new SimTruth(d -> slots, day, day);
-            on += truth.minutes('1');
-            all += truth.minutes('1') + truth.minutes('0') + truth.minutes('3');
+            LocalDate day = Logic.today(now()).minusDays(back);
+            String slots = past.get(day);
+            if (slots != null && slots.indexOf(SimTruth.UNKNOWN) < 0) days.add(new SimTruth(d -> slots, day, day));
         }
-        String wanted = all == 0 ? "" : Math.round(on * 100.0 / all) + "% за тиждень";
+        return days;
+    }
+
+    /** "77%" of these days are with light; empty: there are none. */
+    static String share(List<SimTruth> days) {
+        long on = days.stream().mapToLong(day -> day.minutes('1')).sum();
+        long all = on + days.stream().mapToLong(day -> day.minutes('0') + day.minutes('3')).sum();
+        return all == 0 ? "" : Math.round(on * 100.0 / all) + "%";
+    }
+
+    private void week(String words, Watch watch) {
+        String share = share(week(watch.past));
+        String wanted = share.isEmpty() ? "" : share + " за тиждень";
         if (!words.equals(wanted)) life.broke("WEEK", words + " instead of " + wanted + " for " + watch.past);
     }
 
@@ -751,6 +763,7 @@ final class SimRules {
         if (said != real) life.broke(rule, "the schedule has " + real + " at " + when(now()) + ", it says: " + words);
         else clocks(rule, words, truth);
         small.until(rule, words, truth);
+        small.began(rule, words, truth);
         dated(rule, words, truth);
     }
 

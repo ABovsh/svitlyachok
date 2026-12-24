@@ -10,6 +10,8 @@ import java.util.regex.Pattern;
 final class SimWords {
     private static final Pattern VERB = Pattern.compile("Можливо увімкнуть|Можливо вимкнуть|Вимкнуть|Увімкнуть|Буде світло");
     private static final Pattern UNTIL = Pattern.compile("(?:до|о) (\\d\\d:\\d\\d)");
+    private static final Pattern SINCE = Pattern.compile("за графіком.*?, з (\\d\\d:\\d\\d(?: учора)?)");
+    private static final Pattern TOMORROW = Pattern.compile("Завтра без світла ([\\d:–, ]+)");
     private static final Pattern AFTER = Pattern.compile("потім (світло|без світла)");
     private static final Pattern SHARE = Pattern.compile("світла сьогодні (≥?\\d+%)");
     private static final Pattern LIGHTER = Pattern.compile("· 1? ?\\d* ?(?:зміна|зміни|змін) · Світла (?:на (.+?) (більше|менше)|(стільки ж))");
@@ -86,6 +88,26 @@ final class SimWords {
         }
     }
 
+    /** «уже 3 год 05 хв», «через 40 хв»: since the state began and until it ends, in real hours. */
+    void lasted(String words, SimTruth truth) {
+        SimTruth.Run run = truth.at(now());
+        boolean since = words.startsWith("уже ") || words.startsWith("щойно");
+        boolean until = words.startsWith("через ") || words.startsWith("менш ніж за хвилину");
+        long edge = since ? run.from() : run.to();
+        boolean known = truth.state(since ? edge - 1 : edge) != SimTruth.UNKNOWN && run.state() != SimTruth.UNKNOWN;
+        if (!since && !until || !known || Math.abs(edge - now()) >= 24 * 3600L - 60) return;
+        String said = words.split("\n")[0];
+        List<String> real = List.of(span(since, edge, now()), span(since, edge, now() - 60));  // an open screen is drawn once a minute
+        if (!real.contains(said)) life.broke("LASTED", (since ? "it began at " : "it ends at ") + SimTruth.clock(edge) + ": " + real.get(0) + ", but it says: " + said);
+    }
+
+    private static String span(boolean since, long edge, long at) {
+        long minutes = Math.abs(at - edge) / 60;
+        if (minutes == 0) return since ? "щойно" : "менш ніж за хвилину";
+        String words = minutes < 60 ? minutes + " хв" : minutes / 60 + " год " + (minutes % 60 < 10 ? "0" : "") + minutes % 60 + " хв";
+        return (since ? "уже " : "через ") + words;
+    }
+
     /** «до 08:00», «о 08:00»: the first hour named after the state is the end of that state. */
     void until(String rule, String words, SimTruth truth) {
         int at = words.indexOf("за графіком");
@@ -124,6 +146,32 @@ final class SimWords {
         if (days.get(today) == null) return;
         boolean known = days.get(today.plusDays(1)) != null;
         if (words.contains(UNPUBLISHED) == known) life.broke("WIDGET", (known ? "tomorrow is known" : "nothing is known of tomorrow") + ", it says: " + words);
+        if (!known) return;
+        Matcher said = TOMORROW.matcher(words);
+        String dark = String.join(", ", stretches(days.get(today.plusDays(1)), '0'));
+        if (!dark.equals(said.find() ? said.group(1) : "")) life.broke("WIDGET", "without light tomorrow: " + dark + ", it says: " + words);
+    }
+
+    /** «01:00–05:30» for every stretch of this state in the 48 half hours of a day. */
+    static List<String> stretches(String slots, char state) {
+        List<String> out = new java.util.ArrayList<>();
+        int from = slots.indexOf(state);
+        while (from >= 0) {
+            int to = from;
+            while (to < slots.length() && slots.charAt(to) == state) to++;
+            out.add(SimScreens.clock(from) + "–" + SimScreens.clock(to));
+            from = slots.indexOf(state, to);
+        }
+        return out;
+    }
+
+    /** «з 06:30 учора»: the very moment this state began, and the day of it. */
+    void began(String rule, String words, SimTruth truth) {
+        long from = truth.at(now()).from();
+        Matcher said = SINCE.matcher(words);
+        if (truth.state(from - 1) == SimTruth.UNKNOWN || truth.state(now()) == SimTruth.UNKNOWN || !said.find()) return;
+        String real = SimTruth.time(from) + (Logic.today(from).equals(Logic.today(now())) ? "" : " учора");
+        if (!said.group(1).equals(real)) life.broke(rule, "since " + real + ", but it says: " + words);
     }
 
     /** «перевірено 03:09 · отримано 03:03»: somebody was asked then, and the site changed then. */

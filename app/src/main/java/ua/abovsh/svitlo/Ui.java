@@ -107,6 +107,11 @@ final class Ui {
             return gridSlot(c);
         }
 
+        /** The words beside the name of a day: green counts hours of light, so a day without them or not known whole is quiet. */
+        int dayTotal(String slots) {
+            return slots == null || slots.indexOf('2') >= 0 ? muted : onText;
+        }
+
         /** Only the hour grids have white digits over these fills. */
         int gridSlot(char c) {
             if (c == '1') return dark ? 0xFF157B50 : 0xFF12794E;

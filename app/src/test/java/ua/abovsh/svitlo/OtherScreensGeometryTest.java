@@ -235,6 +235,7 @@ public class OtherScreensGeometryTest {
             bitmap.recycle();
         }
         assertEquals(1, frames.size());
+        assertEquals("words over words", List.of(), CanvasGeometry.onEachOther(frames.get(0).text));
         return frames.get(0);
     }
 

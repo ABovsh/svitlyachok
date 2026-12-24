@@ -3084,6 +3084,7 @@ public final class Logic {
     }
 
     private static final float CAP = .74f;  // the height of a capital against the font size
+    private static final float LEG = .36f;  // how far a letter hangs under its line, with a little air
 
     /** Sizes of a small widget {name, event, clock, gap}: the words keep their size, the clock takes what the width gives. */
     public static float[] widgetRowSizes(float rowHeight, float clockFit) {
@@ -3094,7 +3095,7 @@ public final class Logic {
         float word = Math.max(9f, rowHeight * .21f) * scale;
         float clock = Math.min(clockFit, rowHeight * .5f);
         float grownClock = Math.min(clockFit, clock * scale);
-        float clockRoom = rowHeight / CAP - word * 1.97f - (scale - 1f) * rowHeight * .2f;
+        float clockRoom = (rowHeight - 2 * LEG * word) / CAP - word * 1.97f;  // «у» of the event hangs over the clock, not into it
         float[] sized = {word, word * .97f, Math.max(clock, Math.min(grownClock, clockRoom)), 0f};
         float caps = widgetRowBlock(sized);
         if (caps > rowHeight) {
@@ -3662,9 +3663,11 @@ public final class Logic {
         return new String[] {event(n) + (n.tomorrow ? TOMORROW_SUFFIX : ""), n.changeClock.isEmpty() ? hm(n.change) : n.changeClock, n.endDetail};
     }
 
-    /** The event in a word or two, when the widget has no room for its full name. */
+    /** The event in a word or two, when the widget has no room for its full name; empty: it has no shorter one. */
     static String compactEvent(Now now) {
-        return now.next == MAYBE ? POSSIBLE_SHORT : event(now);
+        if (now.currentGap) return INCOMPLETE;
+        if (now.next == UNKNOWN) return "";
+        return (now.next == MAYBE ? POSSIBLE_SHORT : event(now)) + (now.tomorrow ? TOMORROW_SUFFIX : "");
     }
 
     /** The coming change by name. After an outage, possible or not, power can only come back. */
@@ -3796,22 +3799,5 @@ public final class Logic {
             text.append(". ");
         }
         return text.toString().trim();
-    }
-
-    /** Where a run of an outage begins (OFF or MAYBE) and where the power comes back after it (ON). */
-    private static List<int[]> changes(String day) {
-        List<int[]> ch = new ArrayList<>();  // slot, kind
-        int i = 0;
-        while (i < day.length()) {
-            char c = day.charAt(i);
-            int j = i;
-            while (j < day.length() && day.charAt(j) == c) j++;
-            if (c == '0' || c == '3') {
-                ch.add(new int[] {i, state(c)});
-                if (j >= day.length() || day.charAt(j) == '1') ch.add(new int[] {j, ON});
-            }
-            i = j;
-        }
-        return ch;
     }
 }

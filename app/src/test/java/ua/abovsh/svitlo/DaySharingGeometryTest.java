@@ -234,6 +234,7 @@ public class DaySharingGeometryTest {
         CanvasGeometry.Text signature = assertPngText(png, frame, Logic.SHARE_SIGNATURE);
         assertTrue(profile + " footer follows final time",
                 signature.ink().top >= assertPngText(png, frame, Logic.shareChip(expected.get(23))).ink().bottom);
+        assertEquals(profile + " words over words", List.of(), CanvasGeometry.onEachOther(frame.text));
         for (CanvasGeometry.Text text : frame.text) {
             RectF box = text.ink();
             assertTrue(profile + " " + text, box.left >= 0 && box.top >= 0

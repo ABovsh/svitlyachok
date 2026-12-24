@@ -10,7 +10,9 @@ import static org.junit.Assert.assertTrue;
 
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.Test;
 
 /** Every text and state of the app, on fixed clocks (Kyiv, winter time, UTC+2). */
@@ -2693,6 +2695,24 @@ public class LogicTest {
 
     static Logic.Place queue(String group) {
         Logic.Place p = home(); p.group = group; return p;
+    }
+
+    @Test public void aChangeOfTodayIsNoChangeOfTheDaysAhead() {
+        Logic.Data before = twoDays("1".repeat(48), "0".repeat(48));
+        Logic.Data today = twoDays("0".repeat(48), "0".repeat(48));
+        Logic.Data tomorrow = twoDays("1".repeat(48), "1".repeat(48));
+        assertEquals(Logic.daysAhead(before, NOV7), Logic.daysAhead(today, NOV7));
+        assertNotEquals(Logic.daysAhead(before, NOV7), Logic.daysAhead(tomorrow, NOV7));
+        assertEquals("nothing is known of the days ahead", "", Logic.daysAhead(before, NOV8));
+        assertTrue("another schedule of a day on the screen", Logic.sameDaysAhead(tomorrow, before, NOV7));
+        assertFalse("a day not shown yet", Logic.sameDaysAhead(before, Logic.withoutDay(before, NOV8), NOV7));
+        assertFalse("nothing was shown", Logic.sameDaysAhead(before, null, NOV7));
+    }
+
+    private static Logic.Data twoDays(String today, String tomorrow) {
+        Logic.Data d = new Logic.Data();
+        d.days = new HashMap<>(Map.of(NOV7, Map.of("GPV1.1", today), NOV8, Map.of("GPV1.1", tomorrow)));
+        return d;
     }
 
     @Test public void dtekDraftOfTomorrowIsNotASchedule() throws Exception {

@@ -8,6 +8,9 @@ import android.content.Context;
 import android.os.SystemClock;
 import java.lang.reflect.Method;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONObject;
 import org.junit.Test;
 
 public class AndroidStoreTest extends AndroidRegressionFixture {
@@ -51,6 +54,35 @@ public class AndroidStoreTest extends AndroidRegressionFixture {
         long official = RegionalFeed.officialEnd(start, start + total);
         assertEquals(20_000, official - start);
         assertTrue(official < start + total);
+    }
+
+    @Test
+    public void aCheckThatIsDueKeepsTheHourOfTheLastOne() throws Exception {
+        Prefs.savePlaces(context, List.of(place("home", "Дім")));
+        long now = Sync.now();
+        assertEquals(Store.NEW, save(feed(Logic.today(now), ALL_LIGHT, now), SystemClock.elapsedRealtime() + 1000));
+        long checked = Store.checkedAt(context, REGION);
+        assertEquals(checked, Sync.countedFrom(context));
+        Store.expire(context, REGION);
+        assertEquals("due now", 0, Store.countedFrom(context, REGION));
+        assertEquals("due now", 0, Sync.countedFrom(context));
+        assertEquals("the screen tells the hour of the real one", checked, Store.checkedAt(context, REGION));
+    }
+
+    @Test
+    public void aDayTakenBackLeavesTheHistoryToo() throws Exception {
+        Prefs.savePlaces(context, List.of(place("home", "Дім")));
+        long now = Sync.now();
+        LocalDate today = Logic.today(now);
+        LocalDate tomorrow = today.plusDays(1);
+        JSONObject both = new JSONObject(feed(today, ALL_LIGHT, now));
+        both.getJSONObject("days").put(tomorrow.toString(), new JSONObject().put("1.1", "0".repeat(8) + "1".repeat(40)));
+        assertEquals(Store.NEW, save(both.toString(), SystemClock.elapsedRealtime() + 1000));
+        Sync.rememberDays(context, now);
+        assertTrue(Prefs.history(context, "home").containsKey(tomorrow));
+        assertEquals(Store.NEW, save(feed(today, ALL_LIGHT, now + 60), SystemClock.elapsedRealtime() + 1000));
+        Sync.rememberDays(context, now);
+        assertEquals(Set.of(today), Prefs.history(context, "home").keySet());
     }
 
     private String stored() {

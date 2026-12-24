@@ -18,7 +18,7 @@ import org.robolectric.util.reflector.Reflector;
 /** Records the geometry sent to Skia, while retaining the real bitmap drawing path. */
 @Implements(value = Canvas.class, isInAndroidSdk = false, callNativeMethodsByDefault = true)
 public class CanvasGeometry extends ShadowNativeCanvas {
-    record Text(String value, RectF ink, float baseline, int color, float strokeWidth, int order) {}
+    record Text(String value, float size, RectF ink, float baseline, int color, float strokeWidth, int order) {}
     interface BulbStroke { void draw(Canvas canvas); }
     record Shape(RectF bounds, int color, int order) {}
 
@@ -41,6 +41,21 @@ public class CanvasGeometry extends ShadowNativeCanvas {
 
     @RealObject private Canvas canvas;
     private Frame frame;
+
+    /** No words lie over other words. */
+    static List<String> onEachOther(List<Text> drawn) {
+        List<Text> words = drawn.stream().filter(text -> text.strokeWidth() == 0).toList();  // an outline is the clearing under its own word
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < words.size(); i++) for (int j = i + 1; j < words.size(); j++) {
+            RectF one = words.get(i).ink();
+            RectF other = words.get(j).ink();
+            boolean twice = one.equals(other) && words.get(i).value().equals(words.get(j).value());  // an hour of two colours is drawn by halves
+            float wide = Math.min(one.right, other.right) - Math.max(one.left, other.left);
+            float tall = Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top);
+            if (!twice && wide > 1 && tall > 1) out.add(words.get(i).value() + " lies over " + words.get(j).value());
+        }
+        return out;
+    }
 
     static void start() {
         recording.set(new ArrayList<>());
@@ -87,7 +102,7 @@ public class CanvasGeometry extends ShadowNativeCanvas {
             };
             RectF ink = new RectF(glyph);
             ink.offset(origin, y);
-            frame().text.add(new Text(value, ink, y, paint.getColor(),
+            frame().text.add(new Text(value, paint.getTextSize(), ink, y, paint.getColor(),
                     paint.getStyle() == Paint.Style.FILL ? 0 : paint.getStrokeWidth(), frame().order++));
         }
         Reflector.reflector(RealCanvas.class, canvas).drawText(value, x, y, paint);

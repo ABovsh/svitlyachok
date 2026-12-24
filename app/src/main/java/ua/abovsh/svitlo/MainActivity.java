@@ -663,7 +663,7 @@ public class MainActivity extends Base {
         }
         String aloud = noData ? title : Logic.describe(title, null);
         DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
-                : java.util.Collections.singletonList(noSchedule), slots != null ? pal.onText : pal.muted, button);
+                : java.util.Collections.singletonList(noSchedule), pal.dayTotal(slots), button);
         if (slots == null) head.setContentDescription(noSchedule.isEmpty() ? aloud : title + ": " + noSchedule);
         else intervals(head, p, date);
         return head;

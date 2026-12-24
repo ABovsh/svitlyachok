@@ -321,6 +321,16 @@ public class PanelsAndWordsTest {
     }
 
     @Test
+    public void onlyKnownLightIsCountedInGreen() {
+        for (boolean dark : new boolean[] {true, false}) {
+            Ui.Pal pal = new Ui.Pal(dark);
+            assertEquals(pal.onText, pal.dayTotal("0".repeat(20) + "1".repeat(28)));
+            assertEquals("a part of the day is not known", pal.muted, pal.dayTotal("1".repeat(40) + "2".repeat(8)));
+            assertEquals("no schedule", pal.muted, pal.dayTotal(null));
+        }
+    }
+
+    @Test
     public void theHourOfAPossibleOutageIsReadable() {
         for (boolean dark : new boolean[] {true, false}) {
             Ui.Pal pal = new Ui.Pal(dark);

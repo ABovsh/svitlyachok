@@ -427,7 +427,7 @@ public class SetupActivity extends Base {
     private void previewDay(String title, String slots, LocalDate date, Map<LocalDate, String> before, float nowRel) {
         String none = nowRel < 0 ? "графік ще не опубліковано" : "графіка немає";
         DayHeader head = new DayHeader(this, pal, title, slots != null ? Logic.daySummaries(slots, date)
-                : java.util.Collections.singletonList(none), slots != null ? pal.onText : pal.muted, null);
+                : java.util.Collections.singletonList(none), pal.dayTotal(slots), null);
         head.setContentDescription(Logic.describe(title, slots, date, before));
         LinearLayout.LayoutParams hl = fill();
         hl.topMargin = Ui.dp(this, 10);

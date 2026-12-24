@@ -189,8 +189,9 @@ final class WidgetArt {
             float tw = f.w - tx - pad * .8f;
             Paint main = text(Ui.heavy(c), rowH * .22f * scale, b.pal.accentText, Paint.Align.LEFT);
             if (!Logic.widgetSmallWords(rowH / s)) {  // too low for three lines: the words that matter
-                String only = NONE_YET;
-                fit(main, only, tw).setTextSize(Math.min(main.getTextSize(), rowH * .42f));
+                main.setTextSize(rowH * .42f);
+                String only = sizeToFit(main, NONE_YET, tw) < 9 * s ? Logic.NO_SCHEDULE : NONE_YET;
+                fit(main, only, tw);
                 b.cv.drawText(only, tx, f.h / 2f - (main.ascent() + main.descent()) / 2, main);
                 return;
             }
@@ -418,9 +419,12 @@ final class WidgetArt {
         Paint name = text(Ui.heavy(c), sized[0], m.lit ? lit : pal.text, Paint.Align.LEFT);
         String place = readable(name, widgetName(m), Math.max(1, tw - share.measureText(percent) - 4 * s), 9.5f * s);
         int eventInk = pal.status(Logic.futureTitleState(n));
-        Paint event = fit(text(Ui.heavy(c), sized[1], m.lit ? lit : eventInk, Paint.Align.LEFT), next[0], tw);
+        Paint event = text(Ui.heavy(c), sized[1], m.lit ? lit : eventInk, Paint.Align.LEFT);
+        String brief = Logic.compactEvent(n);
+        String coming = brief.isEmpty() || sizeToFit(event, next[0], tw) >= 9 * s ? next[0] : brief;
+        fit(event, coming, tw);
         float original = Logic.widgetRowSizes(rowH, Float.MAX_VALUE)[1];
-        String eventLabel = smallEvent(n, next[0], event, tw, original);
+        String eventLabel = smallEvent(n, coming, event, tw, original);
         float block = Logic.widgetRowBlock(sized);
         float y = (f.h - block) / 2f;
         smallNow(c, b, n, new float[] {left, y, y + block, sized[1], s});
@@ -598,7 +602,7 @@ final class WidgetArt {
         float font = (partial ? 10f : 11f) * s * scale;
         Paint label = text(Ui.heavy(c), font, b.pal.text, Paint.Align.LEFT);
         String total = day.slots == null ? "графіка ще немає" : Logic.daySummaries(day.slots, day.date).get(2);
-        Paint side = text(Ui.bold(c), font, day.slots == null ? b.pal.muted : b.pal.onText, Paint.Align.RIGHT);
+        Paint side = text(Ui.bold(c), font, b.pal.dayTotal(day.slots), Paint.Align.RIGHT);
         String scope = partial && total.endsWith("%") ? "За добу" : "";
         float margin = 5 * s;
         float width = label.measureText(day.title) + side.measureText(total) + margin;
@@ -865,9 +869,8 @@ final class WidgetArt {
             BulbView.plain(b, now.state, lx + bulb / 2, y + rowHeight / 2, bulb);
             drawCentred(b, state, lx + bulb * 1.16f, y, rowHeight, title);
             String event = next[0];
-            if (sizeToFit(label, event, width) < 12 * s && now.next != Logic.UNKNOWN) {
-                event = Logic.compactEvent(now) + (now.tomorrow ? " завтра" : "");
-            }
+            String brief = Logic.compactEvent(now);
+            if (!brief.isEmpty() && sizeToFit(label, event, width) < 12 * s) event = brief;
             scaleHeading(label, event, width, rowHeight);
             drawCentred(b, event, rightX + (width - label.measureText(event)) / 2, y, rowHeight, label);
         }
@@ -930,8 +933,11 @@ final class WidgetArt {
     }
 
     private static Paint fit(Paint p, String s, float max) {
-        float wd = p.measureText(s);
-        if (wd > max && max > 0) p.setTextSize(p.getTextSize() * max / wd);
+        for (int i = 0; i < 3; i++) {  // small letters do not narrow in step with their size
+            float wd = p.measureText(s);
+            if (wd <= max || max <= 0) break;
+            p.setTextSize(p.getTextSize() * max / wd);
+        }
         return p;
     }
 }

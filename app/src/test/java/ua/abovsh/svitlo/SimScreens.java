@@ -21,6 +21,7 @@ final class SimScreens {
     private static final String NOW = "Зараз, ";
     /** The statistics are a screen of their own: every such opening of the app looks into them. */
     private static final int STATISTICS = 3;
+    private static final int ALERTS = 2;
     private static final long HOUR = 3600;
 
     private final SimLife life;
@@ -47,7 +48,13 @@ final class SimScreens {
         LocalDate today = Logic.today(SimPhone.now());
         for (DayHeader head : ViewGeometry.visible(root, DayHeader.class, View::hasOnClickListeners)) {
             LocalDate day = (LocalDate) head.getTag();
-            panel(head, "hours", panel -> hours(panel, days.get(day), day.equals(today) ? truth : null));
+            panel(head, "hours", panel -> {
+                hours(panel, days.get(day), day.equals(today) ? truth : null);
+                if (day.equals(today)) beyond(panel, days.get(day), days.get(day.plusDays(1)));
+            });
+        }
+        if (opened % ALERTS == 0) {
+            for (ActionButton alerts : ViewGeometry.visible(root, ActionButton.class, button -> button.getText().toString().startsWith("Сповіщення"))) panel(alerts, "alerts", this::alerts);
         }
         if (opened++ % STATISTICS == 0) statistics(past);
     }
@@ -82,7 +89,7 @@ final class SimScreens {
         read(keptName, panel);
         if (keptName.equals("help")) help(panel, truth);
         else if (keptName.equals("hours")) keptHours(panel, days, truth);
-        else for (TextView text : ViewGeometry.visible(panel, TextView.class, view -> view.getText().toString().startsWith("Наступне сповіщення"))) rules.next(text.getText().toString());
+        else alerts(panel);
     }
 
     private void keptHours(View panel, Map<LocalDate, String> days, SimTruth truth) {
@@ -176,6 +183,12 @@ final class SimScreens {
         if (said.stream().noneMatch(title -> title.contains(real))) life.broke("CAUSE", "every source " + real + ", but it says: " + said);
     }
 
+    /** The settings of the notifications name what the phone does not let through, as the main screen does. */
+    private void alerts(View panel) {
+        rules.blocked(panel);
+        for (TextView text : ViewGeometry.visible(panel, TextView.class, view -> view.getText().toString().startsWith("Наступне сповіщення"))) rules.next(text.getText().toString());
+    }
+
     // ---- the hours of a day ------------------------------------------------------------------
 
     private record Row(String time, String words) {}
@@ -203,6 +216,17 @@ final class SimScreens {
         String count = dark > 0 ? "вимкнень: " + dark : slots.indexOf('3') >= 0 ? "лише можливі вимкнення" : "без вимкнень";
         if (slots.indexOf(SimTruth.UNKNOWN) < 0 && ViewGeometry.visible(panel, TextView.class, text -> text.getText().toString().endsWith("· " + count)).isEmpty()) life.broke("HOURS", "no «" + count + "» for " + slots);
         running(rows, truth);
+    }
+
+    /** Light or an outage that goes on past midnight: the last hours of today say till when. */
+    private void beyond(View panel, String slots, String next) {
+        char last = slots.charAt(SLOTS - 1);
+        boolean goes = next != null && (last == '0' || last == '1') && next.charAt(0) == last;
+        List<String> said = ViewGeometry.visible(panel, TextView.class, view -> true).stream().map(view -> view.getText().toString()).filter(words -> words.startsWith("світло є ") || words.startsWith("світла немає ")).toList();
+        int end = 0;
+        while (goes && end < SLOTS && next.charAt(end) == last) end++;
+        String till = (last == '1' ? "світло є " : "світла немає ") + (end == SLOTS ? "і весь завтрашній день" : "до " + clock(end) + " завтра");
+        if (!said.equals(goes ? List.of(till) : List.of())) life.broke("HOURS", "after midnight: " + said + (goes ? " instead of " + till : ", but the last hours end there"));
     }
 
     /** One row is going on, and says how long it still lasts: tomorrow's hours count too. */

@@ -176,7 +176,7 @@ final class Share {
         float day(String title, String slots, LocalDate date, int cur, float nowRel, float top) {
             Paint head = text(Ui.heavy(c), 15, pal.text);
             if (slots == null) return pair(title, head, "графік ще не опубліковано", text(Ui.bold(c), 14, pal.muted), true, top);
-            float y = pair(title, head, Logic.daySummaries(slots, date).get(0), text(Ui.heavy(c), 14, pal.onText), true, top);
+            float y = pair(title, head, Logic.daySummaries(slots, date).get(0), text(Ui.heavy(c), 14, pal.dayTotal(slots)), true, top);
             RectF cells = new RectF(left, y + 8 * S, right, y + 8 * S + 55 * S);
             BarView.grid(b, slots, nowRel, cells, text(Ui.heavy(c), 14, pal.text), -1, -1);
             return tray(Logic.outages(slots, cur, date), cells.bottom + 8 * S);

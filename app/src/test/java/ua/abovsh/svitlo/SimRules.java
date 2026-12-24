@@ -624,6 +624,8 @@ final class SimRules {
         if (life.broken.isEmpty()) screens.keep(screen, panel);
     }
 
+    void blocked(android.view.View panel) { small.blocked(panel, Prefs.current(phone.context)); }
+
     private void surfaces(MainActivity screen) {
         android.view.View root = screen.findViewById(android.R.id.content);
         String chosen = Prefs.current(phone.context);
@@ -632,6 +634,8 @@ final class SimRules {
             for (HeroCard card : ViewGeometry.visible(root, HeroCard.class, view -> true)) {
                 agrees("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
                 small.next("MAIN-CARD", String.valueOf(card.getContentDescription()), current.truth);
+                String where = Base.where(Prefs.place(phone.context, chosen));
+                if (ViewGeometry.visible(card, android.widget.TextView.class, view -> view.getText().toString().endsWith(where)).isEmpty()) life.broke("MAIN-CARD", "nothing says that it is of " + where);
                 for (android.widget.TextView line : ViewGeometry.visible(card, android.widget.TextView.class, view -> true)) small.lasted(line.getText().toString(), current.truth);
             }
             days(root, life.days(chosen));
@@ -643,6 +647,10 @@ final class SimRules {
                 small.times(line.getText().toString(), Prefs.place(phone.context, chosen).region);
             }
             for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, ViewGeometry::deadLink)) life.broke("DEAD-LINK", "nothing opens «" + line.getText() + "»");
+            Ui.Pal pal = Ui.pal(screen);
+            for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, view -> view.getText().toString().contains("неповний") && view.getCurrentTextColor() == pal.onText)) {
+                life.broke("GREEN", "«" + line.getText() + "» is of the colour of light");
+            }
             stale(root, Prefs.place(phone.context, chosen).region);
         }
         tiles(root);

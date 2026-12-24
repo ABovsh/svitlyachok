@@ -34,6 +34,7 @@ public class WidgetGeometryTest {
     private record Size(String provider, int width, int height) {}
 
     // Checks.widgets() in screens.py and rc7-widgets.py, including both providers' extra sizes.
+    private static final float LEAST = 7.4f;  // the picture is measured at one pixel for one dp
     private static final List<Size> SIZES = List.of(
             new Size("LightWidget", 110, 40), new Size("LightWidget", 150, 70),
             new Size("LightWidget", 180, 80), new Size("LightWidget", 300, 70),
@@ -242,12 +243,15 @@ public class WidgetGeometryTest {
                 if (r.left < -1 || r.top < -1 || r.right > size.width + 1 || r.bottom > size.height + 1) {
                     failures.add("text outside card " + text.value() + " " + r);
                 }
+                if (cutByTheCorner(r, size)) failures.add("the corner cuts " + text.value() + " " + r);
+                if (text.size() < LEAST && text.value().length() > 3) failures.add("too small to read: " + text.value() + " " + text.size());
                 if (state != State.LONG && text.value().contains("…")) failures.add("unexpected ellipsis " + text.value());
             }
             String drawn = String.join(" ", frame.text.stream().map(CanvasGeometry.Text::value).toList());
             if (model.now.tomorrow && frame.text.size() > 1 && !drawn.toLowerCase(java.util.Locale.ROOT).contains("завтра")) {
                 failures.add("the coming change is not said to be tomorrow: " + drawn);
             }
+            failures.addAll(CanvasGeometry.onEachOther(frame.text));
             failures.addAll(uneven(frame.text.stream().filter(t -> t.value().contains(":")).toList()));
             int sign = model.notice;
             float[] circle = sign == Logic.NOTICE_NONE ? null : model.sign;
@@ -266,6 +270,14 @@ public class WidgetGeometryTest {
         } finally {
             bitmap.recycle();
         }
+    }
+
+    /** The card is rounded, so a line near its top or bottom has less room than the card is wide. */
+    private static boolean cutByTheCorner(RectF ink, Size size) {
+        double radius = Math.min(24, size.height / 2.6);
+        double down = Math.max(radius - ink.top, ink.bottom - (size.height - radius));
+        double aside = Math.max(radius - ink.left, ink.right - (size.width - radius));
+        return down > 0 && aside > 0 && Math.hypot(down, aside) > radius + 1;
     }
 
     /** Hours beside each other stand on one line. */

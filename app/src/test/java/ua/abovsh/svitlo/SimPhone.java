@@ -51,7 +51,7 @@ final class SimPhone {
     String network = "wifi";
     boolean dead;
     /** How many times the app has asked for its permission by itself. */
-    int asked;
+    int questions;
     boolean doze;
     boolean periodic;
     /** How late an alarm that is not exact may come, in seconds. */
@@ -291,7 +291,7 @@ final class SimPhone {
             android.app.Dialog panel = org.robolectric.shadows.ShadowDialog.getLatestDialog();
             if (panel != before && panel != null && !ViewGeometry.visible(panel.findViewById(android.R.id.content), android.widget.TextView.class,
                     text -> text.getText().toString().equals("Сповіщення про світло")).isEmpty()) {
-                asked++;
+                questions++;
                 panel.dismiss();  // "later"
             }
             look.accept(host.get());

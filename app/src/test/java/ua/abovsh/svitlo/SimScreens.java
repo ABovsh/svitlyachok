@@ -165,7 +165,7 @@ final class SimScreens {
 
     /** The panel behind «не оновлюється» names what is wrong: no answer, or an archive that itself gets nothing from the site. */
     void cause(String region) {
-        String trouble = life.world.trouble(region, SimPhone.now(), 5 * HOUR);
+        String trouble = life.world.trouble(region, SimPhone.now(), HOUR);
         boolean blind = SimWorld.BLIND.equals(trouble) && SimWorld.TWINS.contains(region);
         Sources.Stale stale = Store.stale(life.phone.context, region, SimPhone.now());
         if (stale == null || !blind && !SimWorld.DOWN.equals(trouble)) return;

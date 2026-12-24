@@ -37,7 +37,6 @@ public final class Logic {
     public static final int OFF = 0;
     private static final String TOMORROW = "Завтра";
     static final long HALF_HOUR_S = 30 * 60L;
-    private static final String TOMORROW_LABEL = "Завтра: ";
     private static final String OUTAGE_WORD = "вимкнення";
     private static final String POSSIBLE_OUTAGE = "Можливе вимкнення";
     private static final String POSSIBLE_SWITCH_ON = "Можливе увімкнення";
@@ -1462,30 +1461,11 @@ public final class Logic {
         return o;
     }
 
-    public static String dayTotal(String day) {
-        if (day == null) return NOT_PUBLISHED;
-        int off = 0;
-        for (int i = 0; i < day.length(); i++) if (day.charAt(i) == '0') off++;
-        if (off == 0) return NO_OUTAGES;
-        return NO_POWER + length(off);
-    }
-
     static final int HISTORY_DAYS = 31;
     private static final String OF_LIGHT = " світла";
     private static final String LIGHT_SHARE = OF_LIGHT + " · ";
     /** The last line of a shared picture: where the app comes from. */
     public static final String SHARE_SIGNATURE = "Світлячок · abovsh.github.io/svitlyachok";
-
-    /**
-     * "очікується 18 год світла · 75%": the positive side of a day, as a share of all 24 hours;
-     * "очікується", so nobody reads the schedule as a record of what happened.
-     */
-    public static String dayLight(String day) {
-        if (day == null) return NOT_PUBLISHED;
-        int on = count(day, '1');
-        if (on == day.length()) return NO_OUTAGES;
-        return "очікується " + length(on) + LIGHT_SHARE + Math.round(on * 100f / day.length()) + "%";
-    }
 
     private static int count(String day, char c) {
         int n = 0;
@@ -1674,11 +1654,6 @@ public final class Logic {
     }
 
     private static final String BLOCKED_HERE = "Вимкнено в налаштуваннях телефона";
-
-    /** The day's share on a place tile: "50%", the sign with its number. */
-    public static String tilePercent(String day) {
-        return dayPercent(day);
-    }
 
     /** Only a complete known day has a precise daily percentage; possible outages are not counted as power. */
     public static String dayPercent(String day) {
@@ -2204,9 +2179,6 @@ public final class Logic {
         n.until = until;
         return n;
     }
-
-    /** A calendar first: a schedule, not a change of power. */
-    static final String SCHEDULE_MARK = "\uD83D\uDCC5 ";
 
     public static final class Note {
         public static final int PUBLISHED = 0;
@@ -2958,37 +2930,6 @@ public final class Logic {
         return state.resumes > now ? state.resumes : Long.MAX_VALUE;
     }
 
-    /** When some text on screen next changes by itself: a "soon" threshold, a change, midnight, a poll. */
-    public static long nextRefresh(List<String> tls, LocalDate base, long now, long fetchedAt) {
-        long best = fetchedAt > 0 && fetchedAt + POLL_S > now ? fetchedAt + POLL_S : now + POLL_S;
-        long midnight = base.plusDays(1).atStartOfDay(KYIV).toEpochSecond();
-        if (midnight > now && midnight < best) best = midnight;
-        for (String tl : tls) {
-            for (ClockChange c : clockChanges(tl, base, now)) {
-                long t = c.time;
-                for (long x : new long[] {t - SOON_S, t - HIGHLIGHT_S, t}) if (x > now && x < best) best = x;
-            }
-        }
-        return best;
-    }
-
-    /**
-     * A poll may wait for the system to batch it with other wake-ups; a moment when the text
-     * itself changes (a "soon" threshold, a change, midnight) needs an exact alarm, and so does
-     * a poll that such a moment follows within POLL_S: a late poll would redraw it late.
-     */
-    public static boolean exactRefresh(List<String> tls, LocalDate base, long now, long at) {
-        long midnight = base.plusDays(1).atStartOfDay(KYIV).toEpochSecond();
-        if (midnight >= at && midnight - at < POLL_S) return true;
-        for (String tl : tls) {
-            for (ClockChange c : clockChanges(tl, base, now)) {
-                long t = c.time;
-                for (long x : new long[] {t - SOON_S, t - HIGHLIGHT_S, t}) if (x >= at && x - at < POLL_S) return true;
-            }
-        }
-        return false;
-    }
-
     // ---- updates ---------------------------------------------------------------
 
     public static final class Release {
@@ -3142,27 +3083,6 @@ public final class Logic {
         return large ? new int[] {250, 150} : new int[] {180, 70};
     }
 
-    /** Layout in dp: every full widget keeps both current and future information visible. */
-    public static final class WidgetLayout {
-        public boolean twoParts;
-        public float pad;
-        public float columnWidth;
-        public float rowTop;
-        public float rowHeight;
-        public float barTop;
-        public float barHeight;
-        public float labelHeight;
-        public float headerSize;
-        public float labelSize;
-        public float tomorrowHeight;
-        public float tomorrowTop;
-        public float tomorrowBarTop;
-        public float tomorrowBarHeight;
-        /** Tall enough for both days as on the card: a title, a bar and the times of its changes each. */
-        public boolean sections;
-        public float tomorrowTitleTop;
-    }
-
     private static final float CAP = .74f;  // the height of a capital against the font size
 
     /** Sizes of a small widget {name, event, clock, gap}: the words keep their size, the clock takes what the width gives. */
@@ -3231,74 +3151,10 @@ public final class Logic {
         return sentences.isEmpty() ? "Завтра без вимкнень" : String.join(". ", sentences);
     }
 
-    /** Tomorrow in one line, the fullest form first and the shorter one when it does not fit. */
-    public static String[] widgetTomorrow(String day) {
-        String none = "Завтра: графіка ще немає";
-        if (widgetTomorrowMissing(day)) return new String[] {none, none};
-        List<String> labels = new ArrayList<>();
-        for (Outage o : outages(day, -1)) labels.add(o.label.replace(RANGE_SPACED, "–"));
-        if (labels.isEmpty()) {
-            String clear = count(day, '2') > 0 ? "Завтра: графік неповний" : "Завтра без вимкнень";
-            return new String[] {clear, clear};
-        }
-        int certain = offCount(day);
-        if (certain == 0) {
-            return new String[] {"Завтра можливо: " + String.join(", ", labels), "Завтра можливо: " + length(count(day, '3'))};
-        }
-        return new String[] {TOMORROW_LABEL + String.join(", ", labels), TOMORROW_LABEL + outagesWord(certain) + " · " + length(count(day, '0'))};
-    }
-
-    /** "без світла 10 год" for a day with an outage, otherwise nothing: the bar says the rest. */
-    public static String widgetToday(String day) {
-        return day == null ? "" : daySummaries(day).get(1);
-    }
-
     /** The event of a reminder already on screen, for as long as the schedule keeps it. */
     public static Event shownEvent(Place p, String tl, LocalDate base, Alerts a, long change, int kind, long planned) {
         for (Event e : events(p, tl, base, planned, a)) if (e.change == change && e.kind == kind) return e;
         return null;
-    }
-
-    private static float widgetBarHeight(int height) {
-        if (height < 130) return 10;
-        if (height < 160) return 14;
-        return height < 200 ? 18f : 22f;
-    }
-
-    /** Every dp of a large widget has a job: name, two panes, tomorrow when it fits, today's bar. */
-    public static WidgetLayout widgetLayout(int width, int height, boolean titled) {
-        WidgetLayout w = new WidgetLayout();
-        w.twoParts = widgetForm(width, height) == W_FULL;
-        w.pad = Math.max(8f, Math.min(10f, 8 + (height - 110) * .05f));
-        w.headerSize = Math.max(11, Math.min(13, height * .08f));
-        w.labelSize = Math.max(10, Math.min(13, height * .07f));
-        w.columnWidth = (width - 2 * w.pad - 8) / 2;
-        w.labelHeight = w.labelSize + 4;
-        w.barHeight = widgetBarHeight(height);
-        w.tomorrowHeight = height >= 135 && width >= 250 ? Math.min(20, height * .11f) : 0;
-        w.tomorrowTop = height - w.pad - w.tomorrowHeight;
-        w.barTop = w.tomorrowTop - w.labelHeight - w.barHeight;
-        w.tomorrowBarTop = w.barTop + w.barHeight + 2;
-        w.tomorrowBarHeight = w.tomorrowHeight - 2;
-        w.rowTop = w.pad + (titled ? w.headerSize * 1.45f : 0);
-        w.rowHeight = w.barTop - 2 - w.rowTop;
-        if (height >= SECTIONS_FROM && w.twoParts) sections(w, height);
-        return w;
-    }
-
-    private static final int SECTIONS_FROM = 185;  // lower, the halves would have to give up their size
-
-    private static void sections(WidgetLayout w, int height) {
-        w.sections = true;
-        w.barHeight = height < 200 ? 14f : 22f;
-        w.tomorrowBarHeight = w.barHeight;
-        w.labelHeight = w.labelSize + 4;
-        w.tomorrowHeight = w.headerSize + 3;
-        w.tomorrowTop = height - w.pad - w.tomorrowHeight;
-        w.tomorrowBarTop = height - w.pad - w.labelHeight - w.barHeight;
-        w.tomorrowTitleTop = w.tomorrowBarTop - w.tomorrowHeight;
-        w.barTop = w.tomorrowTitleTop - w.labelHeight - w.barHeight;
-        w.rowHeight = w.barTop - 2 - w.rowTop;
     }
 
     // ---- the place card and the bar of a day ---------------------------------------
@@ -3363,11 +3219,6 @@ public final class Logic {
         return rowHeight >= 34;
     }
 
-    /** Whether now stands in this run: its number reads as the window that is going on. */
-    public static boolean barHoursActive(int from, int to, float now) {
-        return now >= from && now < to;
-    }
-
     /** Milliseconds to the next whole minute: every change and every "через N хв" falls on one. */
     public static long toNextMinute(long nowMs) {
         return 60_000L - nowMs % 60_000L;
@@ -3412,30 +3263,6 @@ public final class Logic {
         return CAP * name + (block - CAP * (name + event + value)) / 2;
     }
 
-    /** Where the hours of a window stand, in slots: the middle of all of it, so they read as its whole length. */
-    public static float barHoursCentre(int from, int to) {
-        return (from + to) / 2f;
-    }
-
-    public static final int INK_WHITE = 0;
-    public static final int INK_QUIET = 1;
-    public static final int INK_DARK = 2;
-
-    /**
-     * The colour of the hours in a run of the bar. White, and on the dark theme a window that is over
-     * steps back; a possible outage is pale amber, where white would not read.
-     */
-    public static int barHoursInk(char slot, boolean past, boolean active, boolean dark) {
-        if (past && !active && dark) return INK_QUIET;
-        return slot == '3' ? INK_DARK : INK_WHITE;
-    }
-
-    /** "69% · 16,5 год": the share and the hours on equal terms, to the half hour the schedule is made of. */
-    public static String statLine(int share, int minutes) {
-        if (share < 0 || minutes < 0) return "—";
-        return share + "% · " + barHours(Math.round(minutes / 30f)) + " год";
-    }
-
     /** Hours inside a run of the bar, digits only: "3,5", "4". */
     public static String barHours(int halves) {
         return halves % 2 == 0 ? String.valueOf(halves / 2) : halves / 2 + ",5";
@@ -3461,79 +3288,6 @@ public final class Logic {
 
     private static int highlightDirection(Now n) {
         return n.next == MAYBE && n.state == OFF ? ON : n.next;
-    }
-
-    /** A clock time under the bar: its slot (0..48), what begins there, its centre. */
-    public static final class Label {
-        public int slot;
-        public int kind;  // OFF, ON, MAYBE
-        public float x;
-        public int row;   // 0, or 1 when the day has more changes than one line holds
-    }
-
-    /**
-     * The clock times under the bar of a day, `width` wide, each label `labelW` wide with `gap`
-     * between: the next change and the next outage with its end always (moved aside if they are close),
-     * then the later changes and the past ones where there is room. Midnight is no change.
-     * `cur` is the slot of now, -1 for a day that is not today.
-     */
-    public static List<Label> barLabels(String day, int cur, float width, float labelW, float gap) {
-        List<int[]> ch = changesInside(day);
-        List<int[]> order = new ArrayList<>();
-        int must = mustShow(ch, cur, order);
-        for (int[] c : ch) if (c[0] > cur && !order.contains(c)) order.add(c);
-        for (int k = ch.size() - 1; k >= 0; k--) if (ch.get(k)[0] <= cur) order.add(ch.get(k));
-        List<Label> out = new ArrayList<>();
-        float half = labelW / 2;
-        float sw = width / 48f;
-        for (int k = 0; k < order.size(); k++) {
-            int[] c = order.get(k);
-            float x = clampX(c[0] * sw, half, width);
-            if (k < must) x = aside(out, x, labelW + gap, half, width);
-            if (!has(out, c[0]) && free(out, x, labelW + gap)) {
-                Label l = new Label();
-                l.slot = c[0];
-                l.kind = c[1];
-                l.x = x;
-                out.add(l);
-            }
-        }
-        return out;
-    }
-
-    private static List<int[]> changesInside(String day) {
-        List<int[]> ch = changes(day);
-        ch.removeIf(c -> c[0] == 0);
-        return ch;
-    }
-
-    /** All the changes when they fit one line; otherwise outages on one line and returns of power on another. */
-    public static List<Label> barLabelRows(String day, int cur, float width, float labelW, float gap) {
-        List<Label> one = barLabels(day, cur, width, labelW, gap);
-        List<int[]> ch = changesInside(day);
-        if (one.size() >= ch.size()) return one;
-        List<Label> off = new ArrayList<>();
-        List<Label> on = new ArrayList<>();
-        for (int[] c : ch) {
-            List<Label> line = c[1] == ON ? on : off;
-            float x = clampX(c[0] * width / 48f, labelW / 2, width);
-            if (!free(line, x, labelW + gap)) continue;
-            Label l = new Label();
-            l.slot = c[0];
-            l.kind = c[1];
-            l.x = x;
-            l.row = c[1] == ON ? 1 : 0;
-            line.add(l);
-        }
-        off.addAll(on);
-        return off;
-    }
-
-    /** How many lines of times stand under a bar. */
-    public static int barLabelLines(List<Label> labels) {
-        int lines = 0;
-        for (Label l : labels) lines = Math.max(lines, l.row + 1);
-        return lines;
     }
 
     /** The whole run a touch falls in: its first slot and the slot after its last. */
@@ -3743,11 +3497,6 @@ public final class Logic {
         return clock(from) + "–" + clock(to) + BREAK + word + BREAK + hoursMinutes(intervalMinutes(date, from, to));
     }
 
-    /** Hours of a run with the word, where it fits: "4 год". */
-    public static String barHoursWord(int halves) {
-        return barHours(halves) + " год";
-    }
-
     /** "через 2 год 29 хв": how long until the event of the card, in words a person would say. */
     public static String heroCountdown(Now n) {
         String text = n.hintIn;
@@ -3893,11 +3642,6 @@ public final class Logic {
         if (n.next == ON && !n.endDetail.isEmpty())
             detail += (detail.isEmpty() ? "" : ". ") + "Світло " + n.endDetail + (n.endUnpublished ? ", " + NO_TOMORROW : "");
         return describeNow(n, detail);
-    }
-
-    /** A coming change with its clock; anything else is a statement about the schedule. */
-    public static boolean hintIsEvent(Now n) {
-        return n.next != UNKNOWN && n.change != 0;
     }
 
     /** Secondary line without brackets, with the known end of the next outage when available. */
@@ -4069,44 +3813,5 @@ public final class Logic {
             i = j;
         }
         return ch;
-    }
-
-    /** The next change, the next outage and its end, into `order`; how many they are. */
-    private static int mustShow(List<int[]> ch, int cur, List<int[]> order) {
-        int[] next = null;
-        int[] nextOff = null;
-        for (int[] c : ch) {
-            if (c[0] > cur && next == null) next = c;
-            if (c[0] > cur && nextOff == null && c[1] != ON) nextOff = c;
-        }
-        if (next != null) order.add(next);
-        if (nextOff != null && nextOff != next) order.add(nextOff);
-        int off = ch.indexOf(nextOff);
-        if (off >= 0 && off + 1 < ch.size() && ch.get(off + 1)[1] == ON) order.add(ch.get(off + 1));
-        return order.size();
-    }
-
-    private static float clampX(float x, float half, float width) {
-        return Math.max(half, Math.min(width - half, x));
-    }
-
-    private static boolean has(List<Label> l, int slot) {
-        for (Label x : l) if (x.slot == slot) return true;
-        return false;
-    }
-
-    private static boolean free(List<Label> l, float x, float span) {
-        for (Label o : l) if (Math.abs(o.x - x) < span - 0.01f) return false;
-        return true;
-    }
-
-    /** A label that must be shown, moved away from the one it touches, by at most its own width. */
-    private static float aside(List<Label> l, float x, float span, float half, float width) {
-        for (Label o : l) {
-            if (Math.abs(o.x - x) >= span) continue;
-            float moved = clampX(x >= o.x ? o.x + span : o.x - span, half, width);
-            if (Math.abs(moved - x) <= span && free(l, moved, span)) return moved;
-        }
-        return x;
     }
 }

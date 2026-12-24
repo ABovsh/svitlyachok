@@ -258,10 +258,6 @@ final class Prefs {
                 .putInt("reminder_delay",(int)Math.max(0,actual-planned)).apply();
     }
 
-    static void setInt(Context c, String key, int v) {
-        p(c).edit().putInt(key, v).apply();
-    }
-
     static boolean flag(Context c, String key, boolean def) {
         return p(c).getBoolean(key, def);
     }

@@ -244,6 +244,7 @@ final class SimButtons {
         for (TextView text : ViewGeometry.visible(top(), TextView.class, view -> view.getText().length() > 0 && view.getAlpha() > .5f)) {
             Integer behind = behind(text);
             if (text.getTextSize() < SMALLEST * text.getResources().getDisplayMetrics().scaledDensity) broken.add("SMALL " + way + ": «" + text.getText() + "»");
+            if (ViewGeometry.deadLink(text)) broken.add("DEAD-LINK " + way + ": «" + text.getText() + "»");
             if (behind == null || android.graphics.Color.alpha(text.getCurrentTextColor()) == 0) continue;
             double apart = contrast(seen(text.getCurrentTextColor(), behind), behind);
             if (apart < LEAST) broken.add("UNREADABLE " + way + ": «" + text.getText() + "» " + Math.round(apart * 10) / 10.0);

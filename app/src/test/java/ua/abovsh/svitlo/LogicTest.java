@@ -220,14 +220,6 @@ public class LogicTest {
     }
 
     @Test
-    public void dayTotals() {
-        assertEquals("без світла 6 год", Logic.dayTotal(DAY_11));
-        assertEquals("без світла 1 год 30 хв", Logic.dayTotal("000" + repeat('1', 45)));
-        assertEquals("без вимкнень", Logic.dayTotal(repeat('1', 48)));
-        assertEquals("ще не опубліковано", Logic.dayTotal(null));
-    }
-
-    @Test
     public void remindersBeforeChanges() throws Exception {
         Logic.Alerts a = new Logic.Alerts();
         List<Logic.Event> ev = Logic.events(home(), tl(TODAY_ONLY), OCT30, at(10, 0), a);
@@ -561,16 +553,6 @@ public class LogicTest {
     // ---- light in hours, history, statistics ---------------------------------
 
     @Test
-    public void aDaySaysHowLongThereIsLight() {
-        // a forecast, not a record: "очікується"
-        assertEquals("очікується 18 год світла · 75%", Logic.dayLight(DAY_11));  // off 06-08 and 14:30-18:30
-        assertEquals("очікується 22 год 30 хв світла · 94%", Logic.dayLight("000" + repeat('1', 45)));
-        assertEquals("без вимкнень", Logic.dayLight(repeat('1', 48)));
-        assertEquals("ще не опубліковано", Logic.dayLight(null));
-        assertEquals("очікується 0 год світла · 0%", Logic.dayLight(repeat('0', 48)));
-    }
-
-    @Test
     public void historyKeepsAMonthAndTomorrow() {
         java.util.Map<LocalDate, String> h = new java.util.HashMap<>();
         h = Logic.remember(h, OCT30, DAY_11, OCT30);
@@ -705,23 +687,17 @@ public class LogicTest {
     }
 
     @Test
-    public void nextRefreshIsTheNearestThresholdOrPoll() throws Exception {
-        String t = tl(TODAY_ONLY);
-        // 14:30 change: the "soon" threshold at 14:00 comes before the 15 min poll from 13:50
-        assertEquals(at(14, 0), Logic.nextRefresh(Arrays.asList(t), OCT30, at(13, 50), at(13, 50)));
-        assertEquals(at(10, 15), Logic.nextRefresh(Arrays.asList(t), OCT30, at(10, 0), at(10, 0)));
-        assertEquals(at(10, 15), Logic.nextRefresh(Arrays.asList(t), OCT30, at(10, 0), 0));
-    }
-
-    @Test
-    public void onlyThresholdsNeedAnExactAlarm() throws Exception {
-        List<String> t = Arrays.asList(tl(TODAY_ONLY));
-        assertTrue(Logic.exactRefresh(t, OCT30, at(13, 50), at(14, 0)));    // "soon" before 14:30
-        assertTrue(Logic.exactRefresh(t, OCT30, at(14, 20), at(14, 30)));   // the change itself
-        assertTrue(Logic.exactRefresh(t, OCT30, at(23, 50), D31));          // midnight
-        assertFalse(Logic.exactRefresh(t, OCT30, at(10, 0), at(10, 15)));  // a plain poll
-        // a poll just before a change must not drift past it
-        assertTrue(Logic.exactRefresh(t, OCT30, at(13, 40), at(13, 55)));
+    public void theScreenIsDrawnAnewWhenItsWordsChange() throws Exception {
+        String t = tl(TODAY_ONLY);  // without light 06:00–08:00 and 14:30–18:30, tomorrow is not known
+        Logic.Alerts none = new Logic.Alerts();
+        assertEquals("half an hour ahead", at(14, 0), Logic.nextRedraw(t, OCT30, at(13, 50), none));
+        assertEquals("lit a quarter ahead", at(14, 15), Logic.nextRedraw(t, OCT30, at(14, 0), none));
+        assertEquals("the change itself", at(14, 30), Logic.nextRedraw(t, OCT30, at(14, 15), none));
+        Logic.Alerts early = new Logic.Alerts();
+        early.off = true;
+        early.leadOff = 60;
+        assertEquals("lit with its reminder", at(13, 30), Logic.nextRedraw(t, OCT30, at(13, 0), early));
+        assertEquals("nothing is known at all", Long.MAX_VALUE, Logic.nextRedraw(repeat('2', 96), OCT30, at(20, 0), none));
     }
 
     @Test
@@ -904,32 +880,6 @@ public class LogicTest {
     }
 
     @Test
-    public void barLabelsAlwaysShowTheNextChangeAndTheNextOutage() {
-        // today: off 02-05:30, 09-13, 15:30-17, 18:30-22; now 10:30; 318 dp wide, labels 30 dp
-        String day = repeat('1', 4) + repeat('0', 7) + repeat('1', 7) + repeat('0', 8) + repeat('1', 5)
-                + repeat('0', 3) + repeat('1', 3) + repeat('0', 7) + repeat('1', 4);
-        List<Logic.Label> l = Logic.barLabels(day, 21, 318, 30, 5);
-        assertEquals(26, l.get(0).slot);  // 13:00, the next change
-        assertEquals(Logic.ON, l.get(0).kind);
-        assertEquals(31, l.get(1).slot);  // 15:30, the next outage: shown even 2.5 hours after 13:00
-        assertEquals(Logic.OFF, l.get(1).kind);
-        assertTrue(has(l, 34));           // 17:00, when it ends
-        assertTrue(has(l, 4));            // 02:00, past: shown while there is room
-        for (int i = 0; i < l.size(); i++) {  // never on top of each other, never past the edges
-            assertTrue(l.get(i).x >= 15 && l.get(i).x <= 318 - 15);
-            for (int j = i + 1; j < l.size(); j++) assertTrue(Math.abs(l.get(i).x - l.get(j).x) >= 35 - 0.01f);
-        }
-        // an outage to the end of the day: power back at 24:00; midnight itself is no change
-        List<Logic.Label> t = Logic.barLabels(repeat('0', 4) + repeat('1', 36) + repeat('3', 8), -1, 318, 30, 5);
-        assertFalse(has(t, 0));
-        assertEquals(Logic.ON, kind(t, 4));
-        assertEquals(Logic.MAYBE, kind(t, 40));
-        assertEquals(Logic.ON, kind(t, 48));
-        // no outages: nothing to say under the bar
-        assertTrue(Logic.barLabels(repeat('1', 48), 10, 318, 30, 5).isEmpty());
-    }
-
-    @Test
     public void compactLinesPreserveStateAndKnownEnd() throws Exception {
         Logic.Now n = Logic.now(tl(TODAY_ONLY), OCT30, at(10, 0), false);
         assertEquals("Є до 14:30", Logic.tileLine(n));
@@ -1080,64 +1030,6 @@ public class LogicTest {
     }
 
     @Test
-    public void everyFullWidgetUsesTheTwoPartLayoutEvenWithALowLauncherHeight() {
-        for (int[] size : new int[][] {{200,110},{250,120},{300,130},{300,160},{360,180},{420,220}}) {
-            Logic.WidgetLayout w = Logic.widgetLayout(size[0], size[1], true);
-            assertTrue(w.twoParts);
-            assertTrue(w.columnWidth > 0);
-            assertTrue(w.rowHeight > 0);
-            assertTrue(w.rowTop + w.rowHeight <= w.barTop);
-            assertTrue(w.barTop + w.barHeight + w.labelHeight <= size[1] - w.pad + .01f);
-            assertTrue(w.headerSize >= 11 && w.headerSize <= 13);
-            assertTrue(w.labelSize >= 10 && w.labelSize <= 13);
-            assertEquals(size[1] - w.pad - w.tomorrowHeight, w.tomorrowTop, .01f);
-            assertTrue(w.barTop + w.barHeight + w.labelHeight <= w.tomorrowTop + .01f);
-        }
-        assertFalse(Logic.widgetLayout(180,80,true).twoParts);
-        assertFalse(Logic.widgetLayout(360,80,true).twoParts);
-    }
-
-    @Test
-    public void aRoomyLargeWidgetGivesItsSpaceToALineAboutTomorrowAndALargerBar() {
-        Logic.WidgetLayout low = Logic.widgetLayout(250, 120, true);
-        assertEquals(0f, low.tomorrowHeight, 0f);
-        Logic.WidgetLayout usual = Logic.widgetLayout(300, 176, true);
-        assertTrue(usual.tomorrowHeight >= 16);
-        assertTrue(usual.barHeight >= 16);
-        assertTrue(usual.rowHeight >= 70);
-        Logic.WidgetLayout tall = Logic.widgetLayout(360, 260, true);
-        assertTrue(tall.barHeight > usual.barHeight);
-        assertTrue(tall.rowHeight > usual.rowHeight);
-    }
-
-    @Test
-    public void widgetTomorrowLineTellsTheDayInTheShortestHonestWords() {
-        assertEquals(Arrays.asList("Завтра без вимкнень", "Завтра без вимкнень"),
-                Arrays.asList(Logic.widgetTomorrow(repeat('1', 48))));
-        assertEquals(Arrays.asList("Завтра: графіка ще немає", "Завтра: графіка ще немає"),
-                Arrays.asList(Logic.widgetTomorrow(repeat('2', 48))));
-        assertEquals(Arrays.asList("Завтра: графіка ще немає", "Завтра: графіка ще немає"),
-                Arrays.asList(Logic.widgetTomorrow(null)));
-        String two = repeat('1', 12) + repeat('0', 6) + repeat('1', 14) + repeat('0', 14) + repeat('1', 2);
-        assertEquals(Arrays.asList("Завтра: 06:00–09:00, 16:00–23:00", "Завтра: 2 вимкнення · 10 год"),
-                Arrays.asList(Logic.widgetTomorrow(two)));
-        String possible = repeat('1', 20) + repeat('3', 10) + repeat('1', 18);
-        assertEquals(Arrays.asList("Завтра можливо: 10:00–15:00", "Завтра можливо: 5 год"),
-                Arrays.asList(Logic.widgetTomorrow(possible)));
-        String partial = repeat('1', 24) + repeat('2', 24);
-        assertEquals(Arrays.asList("Завтра: графік неповний", "Завтра: графік неповний"),
-                Arrays.asList(Logic.widgetTomorrow(partial)));
-    }
-
-    @Test
-    public void widgetTodaySaysHowMuchLightAsTheCardDoes() {
-        assertEquals("24 год світла · 100%", Logic.widgetToday(repeat('1', 48)));
-        assertEquals("", Logic.widgetToday(null));
-        assertEquals("14 год світла · 58%",
-                Logic.widgetToday(repeat('1', 12) + repeat('0', 6) + repeat('1', 14) + repeat('0', 14) + repeat('1', 2)));
-    }
-
-    @Test
     public void aNewWidgetIsNotMarkedAsAlreadyShowingAPlace() {
         Logic.Place home = new Logic.Place(); home.id = "p1";
         Logic.Place work = new Logic.Place(); work.id = "p2";
@@ -1210,23 +1102,6 @@ public class LogicTest {
         assertTrue(Logic.widgetTomorrowMissing(repeat('2', 48)));
         assertFalse(Logic.widgetTomorrowMissing(repeat('1', 48)));
         assertFalse(Logic.widgetTomorrowMissing(repeat('1', 24) + repeat('2', 24)));
-    }
-
-    @Test
-    public void hoursOfAWindowStandInTheMiddleOfTheWholeWindow() {
-        // the number is the length of all of it, wherever now is
-        assertEquals(24f, Logic.barHoursCentre(0, 48), 0f);
-        assertEquals(15f, Logic.barHoursCentre(10, 20), 0f);
-    }
-
-    @Test
-    public void tomorrowGetsItsBarAsSoonAsItsScheduleExists() {
-        Logic.WidgetLayout w = Logic.widgetLayout(300, 176, true);
-        // the second bar takes the place of the line about tomorrow, the hours stay at the bottom
-        assertEquals(w.barTop + w.barHeight + 2, w.tomorrowBarTop, .01f);
-        assertEquals(w.tomorrowHeight - 2, w.tomorrowBarHeight, .01f);
-        assertTrue(w.tomorrowBarHeight >= 12);
-        assertEquals(176 - w.pad - w.labelHeight, w.tomorrowBarTop + w.tomorrowBarHeight, .01f);
     }
 
     @Test
@@ -1361,18 +1236,6 @@ public class LogicTest {
     }
 
     @Test
-    public void onlyARealEventWithATimeIsShownBig() throws Exception {
-        // a change with a clock: the big line of the card
-        assertTrue(Logic.hintIsEvent(Logic.now(tl(TODAY_ONLY), OCT30, at(3, 0), false)));
-        // statements about the schedule: a quiet line
-        assertFalse(Logic.hintIsEvent(Logic.now(repeat('1', 48) + repeat('2', 48), OCT30, at(12, 0), false)));
-        assertFalse(Logic.hintIsEvent(Logic.now(repeat('1', 96), OCT30, at(12, 0), false)));
-        assertFalse(Logic.hintIsEvent(Logic.now(repeat('0', 96), OCT30, at(12, 0), false)));
-        assertFalse(Logic.hintIsEvent(Logic.now(repeat('2', 96), OCT30, at(12, 0), false)));
-        assertFalse(Logic.hintIsEvent(Logic.now(repeat('1', 96), OCT30, at(12, 0), true)));
-    }
-
-    @Test
     public void timePhrasesAreWhatPeopleSay() throws Exception {
         String tl = repeat('0', 20) + repeat('1', 76);
         assertEquals("менш ніж за хвилину", Logic.nextDetail(Logic.now(tl, OCT30, at(10, 0) - 30, false)));
@@ -1390,16 +1253,6 @@ public class LogicTest {
     @Test
     public void sharedPictureNamesTheSite() {
         assertEquals("Світлячок · abovsh.github.io/svitlyachok", Logic.SHARE_SIGNATURE);
-    }
-
-    private static boolean has(List<Logic.Label> l, int slot) {
-        for (Logic.Label x : l) if (x.slot == slot) return true;
-        return false;
-    }
-
-    private static int kind(List<Logic.Label> l, int slot) {
-        for (Logic.Label x : l) if (x.slot == slot) return x.kind;
-        return -99;
     }
 
     @Test public void missingHoursStayUnknown() throws Exception {
@@ -1977,15 +1830,6 @@ public class LogicTest {
     }
 
     @Test
-    public void numberOfTheRunUnderNowIsActive() {
-        assertTrue(Logic.barHoursActive(10, 20, 10f));
-        assertTrue(Logic.barHoursActive(10, 20, 19.5f));
-        assertFalse(Logic.barHoursActive(10, 20, 20f));
-        assertFalse(Logic.barHoursActive(10, 20, 9.5f));
-        assertFalse(Logic.barHoursActive(10, 20, -1f));
-    }
-
-    @Test
     public void alertsLabelSaysWhenThePlaceHasNone() {
         Logic.Alerts a = new Logic.Alerts();
         assertEquals("Сповіщення", Logic.alertsLabel(a));
@@ -2079,45 +1923,6 @@ public class LogicTest {
     public void theDuplicateMessageNamesThePlaceAlreadyAdded() {
         assertEquals("Черга 3.1, Київська область, уже додана як «Дім».",
                 Logic.duplicateMessage(place("a", "Дім", "kyiv_region", "GPV3.1")));
-    }
-
-    @Test
-    public void statLineGivesShareAndHoursOnEqualTerms() {
-        assertEquals("69% · 16,5 год", Logic.statLine(69, 16 * 60 + 40));
-        assertEquals("31% · 7,5 год", Logic.statLine(31, 7 * 60 + 20));
-        assertEquals("100% · 24 год", Logic.statLine(100, 24 * 60));
-        assertEquals("0% · 0 год", Logic.statLine(0, 0));
-    }
-
-    @Test
-    public void statLineRoundsToTheHalfHourTheScheduleIsMadeOf() {
-        assertEquals("50% · 12 год", Logic.statLine(50, 12 * 60 + 14));
-        assertEquals("50% · 12,5 год", Logic.statLine(50, 12 * 60 + 15));
-        assertEquals("50% · 12,5 год", Logic.statLine(50, 12 * 60 + 44));
-        assertEquals("50% · 13 год", Logic.statLine(50, 12 * 60 + 45));
-    }
-
-    @Test
-    public void statLineSaysSoWithoutData() {
-        assertEquals("—", Logic.statLine(-1, -1));
-        assertEquals("—", Logic.statLine(50, -1));
-        assertEquals("—", Logic.statLine(-1, 60));
-    }
-
-    @Test
-    public void hoursOnTheBarAreWhiteExceptWhereWhiteCannotRead() {
-        // the light theme: white on every power and outage section, past or not
-        assertEquals(Logic.INK_WHITE, Logic.barHoursInk('1', true, false, false));
-        assertEquals(Logic.INK_WHITE, Logic.barHoursInk('0', true, true, false));
-        assertEquals(Logic.INK_WHITE, Logic.barHoursInk('0', false, false, false));
-        // the dark theme: a window that is over stays quiet, the one going on is white
-        assertEquals(Logic.INK_QUIET, Logic.barHoursInk('1', true, false, true));
-        assertEquals(Logic.INK_WHITE, Logic.barHoursInk('1', true, true, true));
-        assertEquals(Logic.INK_WHITE, Logic.barHoursInk('0', false, false, true));
-        // a possible outage is pale amber: white would not read on it
-        assertEquals(Logic.INK_DARK, Logic.barHoursInk('3', false, false, true));
-        assertEquals(Logic.INK_DARK, Logic.barHoursInk('3', true, false, false));
-        assertEquals(Logic.INK_QUIET, Logic.barHoursInk('3', true, false, true));
     }
 
     @Test
@@ -2418,13 +2223,6 @@ public class LogicTest {
     }
 
     @Test
-    public void aRunOfTheBarWritesItsHoursWhenThereIsRoom() {
-        assertEquals("4 год", Logic.barHoursWord(8));
-        assertEquals("6,5 год", Logic.barHoursWord(13));
-        assertEquals("0,5 год", Logic.barHoursWord(1));
-    }
-
-    @Test
     public void aTouchFindsTheWholeRun() {
         String day = repeat('0', 18) + repeat('1', 13) + repeat('0', 8) + repeat('1', 9);
         assertEquals(Arrays.asList(0, 18), asList(Logic.barRun(day, 0)));
@@ -2446,26 +2244,6 @@ public class LogicTest {
         assertEquals("09:00–15:30 · зі світлом · 6 год 30 хв", Logic.barTip(day, 18, 31));
         assertEquals("19:30–20:00 · можливе увімкнення · 30 хв", Logic.barTip(day, 39, 40));
         assertEquals("20:00–24:00 · графіка немає · 4 год", Logic.barTip(day, 40, 48));
-    }
-
-    @Test
-    public void underTheBarOnlyChangesAndInTwoRowsWhenTheyDoNotFitInOne() {
-        String calm = repeat('0', 18) + repeat('1', 13) + repeat('0', 8) + repeat('1', 9);
-        List<Logic.Label> one = Logic.barLabelRows(calm, 26, 357, 36, 5);
-        assertEquals(3, one.size());
-        for (Logic.Label l : one) assertEquals(0, l.row);
-        StringBuilder many = new StringBuilder();
-        for (int i = 0; i < 5; i++) many.append(repeat('0', 4)).append(repeat('1', 6));
-        String crowded = many.substring(0, 48);
-        List<Logic.Label> two = Logic.barLabelRows(crowded, -1, 357, 36, 5);
-        for (int slot : new int[] {4, 10, 14, 20, 24, 30, 34, 40, 44}) assertTrue("slot " + slot, has(two, slot));
-        for (Logic.Label l : two) assertEquals(l.kind == Logic.ON ? 1 : 0, l.row);
-        for (int i = 0; i < two.size(); i++) for (int j = i + 1; j < two.size(); j++) {
-            if (two.get(i).row == two.get(j).row) assertTrue(Math.abs(two.get(i).x - two.get(j).x) >= 41 - .01f);
-        }
-        assertEquals(2, Logic.barLabelLines(two));
-        assertEquals(1, Logic.barLabelLines(one));
-        assertEquals(0, Logic.barLabelLines(Logic.barLabelRows(repeat('1', 48), -1, 357, 36, 5)));
     }
 
     @Test
@@ -2534,34 +2312,10 @@ public class LogicTest {
     }
 
     @Test
-    public void aLargeWidgetKeepsItsHalvesAsTheyWereWhileItShowsTheDaysInSections() {
-        Logic.WidgetLayout compact = Logic.widgetLayout(360, 150, true);
-        assertFalse(compact.sections);
-        for (int[] size : new int[][] {{360, 190}, {420, 220}, {300, 190}}) {
-            Logic.WidgetLayout w = Logic.widgetLayout(size[0], size[1], true);
-            assertTrue(w.sections);
-            assertTrue(w.rowHeight >= 69);
-            assertTrue(w.rowTop + w.rowHeight <= w.barTop);
-            assertTrue(w.tomorrowBarTop + w.tomorrowBarHeight + w.labelHeight <= size[1] - w.pad + .01f);
-            assertTrue(w.tomorrowTitleTop >= w.barTop + w.barHeight + w.labelHeight - .01f);
-            assertTrue(w.tomorrowBarTop >= w.tomorrowTitleTop + w.tomorrowHeight - .01f);
-        }
-        assertFalse(Logic.widgetLayout(250, 120, true).sections);
-    }
-
-    @Test
     public void stretchingTheSmallWidgetKeepsTheSmallLayout() {
         assertEquals(Logic.W_ROW, Logic.widgetForm(250, 56));
         assertEquals(Logic.W_ROW, Logic.widgetForm(360, 72));
         assertEquals(Logic.W_FULL, Logic.widgetForm(300, 130));
-    }
-
-    @Test
-    public void aWidgetIsRedrawnWhenItsEventLightsUp() {
-        String tl = DAY_11 + repeat('1', 48);
-        // 14:30 is the change: its half hour and its quarter hour both wake the refresh
-        assertEquals(at(14, 15), Logic.nextRefresh(Arrays.asList(tl), OCT30, at(14, 5), at(14, 5)));
-        assertTrue(Logic.exactRefresh(Arrays.asList(tl), OCT30, at(14, 5), at(14, 15)));
     }
 
     @Test
@@ -2587,9 +2341,7 @@ public class LogicTest {
     @Test
     public void percentSignStaysWithItsNumber() {
         String day = repeat('1', 22) + repeat('0', 26);
-        assertEquals("46%", Logic.tilePercent(day));
         for (String s : Logic.daySummaries(day)) assertFalse(s, s.contains(" %") || s.contains("\u00A0%"));
-        assertFalse(Logic.dayLight(day).contains(" %"));
     }
 
     private static String halves(String hours) {
@@ -2641,22 +2393,6 @@ public class LogicTest {
         assertEquals("увімкнення · одразу", Logic.alertsShort(a));
         a.off = true; a.leadOff = 15;
         assertEquals("за 15 хв, одразу", Logic.alertsShort(a));
-    }
-
-    @Test
-    public void crowdedBarTimesStayWithinTheirRowsWithoutOverlap() {
-        String day = "01".repeat(24);
-        List<Logic.Label> labels = Logic.barLabelRows(day, 12, 90, 36, 5);
-        assertFalse(labels.isEmpty());
-        assertTrue(labels.size() < 47);
-        for (int i = 0; i < labels.size(); i++) {
-            Logic.Label a = labels.get(i);
-            assertTrue(a.x >= 18 && a.x <= 72);
-            for (int j = i + 1; j < labels.size(); j++) {
-                Logic.Label b = labels.get(j);
-                if (a.row == b.row) assertTrue(Math.abs(a.x - b.x) >= 41 - .01f);
-            }
-        }
     }
 
     @Test
@@ -2715,9 +2451,6 @@ public class LogicTest {
         assertEquals("—", Logic.dayPercent(null));
         assertEquals("—", Logic.dayPercent(""));
         assertEquals("—", Logic.dayPercent(repeat('1', 47) + "2"));
-        assertEquals("46%", Logic.tilePercent(repeat('1', 22) + repeat('0', 26)));
-        assertEquals("≥50%", Logic.tilePercent(repeat('1', 24) + repeat('3', 24)));
-        assertEquals("—", Logic.tilePercent(null));
         assertEquals(java.util.Collections.nCopies(3, "Графік неповний"), Logic.daySummaries(repeat('1', 47) + "2"));
     }
 

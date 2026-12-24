@@ -189,6 +189,7 @@ final class SimLife {
         if (nameless && before != null) chosen.name = before.name;  // the form shows the name it has, and nobody types another one
         phone.save(ids.get(name), chosen);
         for (Logic.Place place : Prefs.places(phone.context)) if (!ids.containsValue(place.id)) ids.put(name, place.id);
+        if (!ids.get(name).equals(Prefs.current(phone.context))) broke("CURRENT", name + " is saved, and the main screen is of another place");
         String called = Prefs.place(phone.context, ids.get(name)).name;
         if (!called.equals(nameless ? "Черга " + Logic.queue(queue) : name)) broke("NAME", "a place of the queue " + queue + " is called " + called);
         Logic.Alerts alerts = Prefs.alerts(phone.context, ids.get(name));

@@ -85,6 +85,13 @@ final class ViewGeometry {
         }
     }
 
+    /** «змінено 12:40 ›» looks like a link: it, or what holds it, answers a tap. */
+    static boolean deadLink(android.widget.TextView line) {
+        if (!line.getText().toString().stripTrailing().endsWith("›")) return false;
+        for (Object view = line; view instanceof View one; view = one.getParent()) if (one.hasOnClickListeners()) return false;
+        return true;
+    }
+
     static <T extends View> T one(View root, Class<T> type, Predicate<T> predicate, String label) {
         List<T> matches = visible(root, type, predicate);
         assertTrue(label + " expected one " + type.getSimpleName() + ", found " + matches.size(), matches.size() == 1);

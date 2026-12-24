@@ -611,7 +611,7 @@ final class SimRules {
 
     /** The main screen, as it stands after the app was opened. */
     void screen(MainActivity screen) {
-        if (phone.asked > 1) life.broke("ASKED-TWICE", "the app has asked for its permission " + phone.asked + " times");
+        if (phone.questions > 1) life.broke("ASKED-TWICE", "the app has asked for its permission " + phone.questions + " times");
         look("screen");
         surfaces(screen);
     }
@@ -642,6 +642,7 @@ final class SimRules {
             for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, view -> view.getText().toString().startsWith("перевірено "))) {
                 small.times(line.getText().toString(), Prefs.place(phone.context, chosen).region);
             }
+            for (android.widget.TextView line : ViewGeometry.visible(root, android.widget.TextView.class, ViewGeometry::deadLink)) life.broke("DEAD-LINK", "nothing opens «" + line.getText() + "»");
             stale(root, Prefs.place(phone.context, chosen).region);
         }
         tiles(root);
@@ -656,7 +657,7 @@ final class SimRules {
         SimWorld.Page page = life.world.page(region, now());
         boolean refused = page != null && !page.clear() && !page.days().containsKey(Logic.today(now()));  // no file without today takes away the one shown, and that one is of an older hour
         if (said && works && !refused) life.broke("STALE", "everything works since " + when(healthySince) + ", it says that nothing is renewed");
-        if (!said && silent > 0 && now() - silent > 4 * HOUR && Store.data(phone.context, region) != null) life.broke("STALE", "nothing has come since " + when(silent) + ", and it does not say so");
+        if (!said && silent > 0 && now() - silent > Logic.STALE_S + 2 * Logic.POLL_S && Store.data(phone.context, region) != null) life.broke("STALE", "nothing has come since " + when(silent) + ", and it does not say so");
         if (said && offline == 0 && healthySince > 0 && now() - healthySince > HOUR) screens.cause(region);
     }
 

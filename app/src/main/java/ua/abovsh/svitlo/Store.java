@@ -45,6 +45,7 @@ final class Store {
     private static final String WHOLE = "full_";
     private static final String SOURCE = "source_";
     private static final String DOWN = "down_";
+    private static final String BLIND = "blind_";    // the first of two twins said in its file that it does not see the site
     private static final String NOTICE = "notice_";
     private static final String NOTICE_AT = "noticed_";  // when the file with that notice was collected
     private static final String TAIL = "tail_";      // the tag of the end of the file, seen at the last check
@@ -264,6 +265,7 @@ final class Store {
             if (i > 0 && best == FAILED && !request.allQueues && firstMayReturn(c, source)) return WAITS;
             int result = fetchFrom(c, source.id, source.urls[i], end, request);
             if (result == FAILED && !expired(request, end)) unheard(c, source.id, i);
+            if (i == 0 && result == OLDER) stillBlind(c, source.id);
             best = better(best, result);
             if ((result == SAME || result == NEW) && Logic.settled(data(c, source.id), source, Sync.now())) return best;
         }
@@ -459,6 +461,10 @@ final class Store {
         if (expired(request, end)) return FAILED;
         if (RegionalFeed.IF.equals(region) && !RegionalFeed.API.equals(url) && !hasToday(candidate)) return FAILED;
         heard(c, region, url, candidate.sourceTime);
+        boolean first = firstTwin(region, url);
+        if (first && candidate.sourceOk == state(c).getBoolean(BLIND + region, false)) {
+            state(c).edit().putBoolean(BLIND + region, !candidate.sourceOk).apply();
+        }
         Logic.Data previous = data(c, region);
         if (RegionalFeed.API.equals(url) && url.equals(saved(c, URL_OF + region))
                 && previous != null && candidate.days.equals(previous.days)) {
@@ -472,7 +478,7 @@ final class Store {
         String from = saved(c, URL_OF + region);
         if (from != null && !from.equals(url) && covers(c, region, previous)
                 && !Logic.preferSource(candidate, previous, Logic.region(region), url, Sync.now())) {
-            looked(c, Logic.region(region), url, candidate.sourceOk);
+            if (first && candidate.sourceOk) sees(c, region);
             return OLDER;
         }
         calm(c, region, candidate, previous);
@@ -486,11 +492,24 @@ final class Store {
         return same ? SAME : NEW;
     }
 
-    /** The first of two twins, behind the other one, still says whether it sees the site; the other one speaks after it. */
-    private static void looked(Context c, Logic.Region source, String url, boolean ok) {
-        if (!source.twins() || !source.urls[0].equals(url) || ok != state(c).getBoolean(DOWN + source.id, false)) return;
-        state(c).edit().putBoolean(DOWN + source.id, !ok).apply();
-        forgetParsed(source.id);  // the schedule in memory remembers the last word
+    private static boolean firstTwin(String region, String url) {
+        Logic.Region source = Logic.region(region);
+        return source != null && source.twins() && source.urls[0].equals(url);
+    }
+
+    /** The first of two twins, behind the other one, has looked at the site and seen it; the other one speaks after it. */
+    private static void sees(Context c, String region) {
+        if (!state(c).getBoolean(DOWN + region, false)) return;
+        state(c).edit().remove(DOWN + region).apply();
+        forgetParsed(region);  // the schedule in memory remembers the last word
+    }
+
+    /**
+     * A blind first twin stays blind until its file says otherwise, also when the file stands still or has only days
+     * gone by. One that rests and was not blind says nothing here: it has not looked.
+     */
+    private static void stillBlind(Context c, String region) {
+        if (state(c).getBoolean(BLIND + region, false)) state(c).edit().putBoolean(DOWN + region, true).apply();
     }
 
     /** A file without a usable schedule may still carry a newer notice of the oblenergo: the schedule stays, the notice is told. */

@@ -19,6 +19,13 @@ final class ChangeSheet {
 
     static void show(Base a, Logic.Place place, Logic.Changed c) {
         LinearLayout col = Ui.column(a);
+        fill(a, place, c, col);
+        // the mark of now moves by the clock; in less than five minutes it would not move by a pixel worth redrawing
+        BottomSheet.follow(a, BottomSheet.show(a, col, () -> { }), () -> Long.toString(Sync.now() / 300), () -> fill(a, place, c, col));
+    }
+
+    private static void fill(Base a, Logic.Place place, Logic.Changed c, LinearLayout col) {
+        col.removeAllViews();
         BottomSheet.grip(a, col);
         if (place != null) Logic.changeHistory(c, Prefs.knownHistory(a, place, Store.data(a, place.region)));
         String span = c.next == null ? "" : Logic.overnight(c.display, c.next.display);
@@ -26,7 +33,6 @@ final class ChangeSheet {
         String location = place != null && places.size() > 1 ? Logic.withQueue(place, Logic.placeLabel(place, places)) : "";
         append(a, col, c, span, location);
         if (c.next != null) append(a, col, c.next, span, "");
-        BottomSheet.show(a, col, () -> { });
     }
 
     private static void append(Base a, LinearLayout col, Logic.Changed c, String span, String location) {

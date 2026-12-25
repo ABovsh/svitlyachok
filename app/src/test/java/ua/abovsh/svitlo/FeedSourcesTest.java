@@ -441,6 +441,73 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         assertEquals(EVENING_CUT, slots(TOWN));
     }
 
+    /** The same, but the first archive said so once: its file stands still, and the wire sends an empty answer. */
+    @Test
+    public void aBlindArchiveWhoseFileStandsStillIsNoProofEither() throws Exception {
+        String[] urls = urls(TOWN);
+        clock(at(9, 0));
+        archive(urls[0], at(8, 58), at(8, 30), NOON_CUT);
+        fetch(TOWN);
+        clock(at(10, 0));
+        archive(urls[1], at(9, 57), at(9, 50), EVENING_CUT);
+        fetch(TOWN);
+        blind(urls[0], at(10, 5));
+        for (int minutes = 15; minutes <= 60; minutes += 15) {
+            clock(at(10, minutes));
+            archive(urls[1], at(10, minutes - 3), at(9, 50), EVENING_CUT);
+            fetch(TOWN);
+            assertNull("the twin sees the site", Store.stale(context, TOWN, Sync.now()));
+        }
+        REPLIES.remove(urls[1]);
+        for (int minutes = 15; minutes <= 4 * 60; minutes += 15) {
+            clock(at(11, minutes));
+            fetch(TOWN);
+            assertEquals(EVENING_CUT, slots(TOWN));
+        }
+        assertTrue("an empty answer", SENT.contains("same " + urls[0]));
+        assertNotNull("nobody has seen the site for four hours", Store.stale(context, TOWN, Sync.now()));
+    }
+
+    /** An archive that lost the site for good has only days gone by: it still says that it sees nothing. */
+    @Test
+    public void aBlindArchiveWithoutTodayIsNoProofEither() throws Exception {
+        String[] urls = urls(TOWN);
+        clock(at(0, 30));
+        archive(urls[1], at(0, 27), at(0, 20), EVENING_CUT);
+        TAGGED.add(urls[0]);
+        REPLIES.put(urls[0], file(at(0, 0) - 3 * 3600, at(0, 0) - 4 * 3600, NOON_CUT, -1));
+        blind(urls[0], at(0, 25));
+        fetch(TOWN);
+        assertEquals(EVENING_CUT, slots(TOWN));
+        REPLIES.remove(urls[1]);
+        for (int minutes = 45; minutes <= 5 * 60; minutes += 15) {
+            clock(at(0, minutes));
+            blind(urls[0], at(0, minutes - 3));
+            fetch(TOWN);
+            assertEquals(EVENING_CUT, slots(TOWN));
+        }
+        assertNotNull("nobody has seen the site since half past midnight", Store.stale(context, TOWN, Sync.now()));
+    }
+
+    /** The first archive looks at the site only with a change: an empty answer from it is no look, and proves nothing. */
+    @Test
+    public void aRestingArchiveDoesNotTakeBackTheWordOfItsTwin() throws Exception {
+        String[] urls = urls(TOWN);
+        clock(at(9, 0));
+        archive(urls[0], at(8, 58), at(8, 30), NOON_CUT);
+        fetch(TOWN);
+        clock(at(10, 0));
+        archive(urls[1], at(9, 57), at(9, 50), EVENING_CUT);
+        fetch(TOWN);
+        for (int minutes = 15; minutes <= 4 * 60; minutes += 15) {
+            clock(at(10, minutes));
+            if (minutes == 15) blind(urls[1], at(10, 12));
+            if (minutes == 30) REPLIES.remove(urls[1]);
+            fetch(TOWN);
+        }
+        assertNotNull("the last one who looked saw nothing", Store.stale(context, TOWN, Sync.now()));
+    }
+
     /** The last look of this archive at the site brought nothing: its schedule stands as it was. */
     private static void blind(String url, long at) throws Exception {
         JSONObject file = new JSONObject(REPLIES.get(url));

@@ -430,6 +430,60 @@ public class ScreenStateTest extends ScreenFixture {
         }
     }
 
+    /** The oblenergo takes its words back while a person reads them: an emergency that is over is not left on view. */
+    @Test
+    public void thePanelOfANoticeFollowsTheOblenergo() throws Exception {
+        clock(10, 0);
+        home.region = "kyiv_region";
+        Prefs.savePlaces(context, List.of(home));
+        emergency(home.region);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            Notices.show(host.get(), home.region);
+            var panel = ShadowDialog.getLatestDialog();
+            assertTrue(said(sheet()).contains("Діють екстрені відключення."));
+            host.pause();
+            clock(12, 0);
+            notice(home.region, "Діють графіки погодинних відключень.");
+            host.resume();
+            settle(host.get());
+            assertTrue(panel.isShowing());
+            assertFalse(said(sheet()), said(sheet()).contains("екстрені"));
+            assertTrue(said(sheet()).contains("станом на 12:00"));
+            host.pause();
+            notice(home.region, "");
+            host.resume();
+            settle(host.get());
+            assertFalse("nothing is said any more", panel.isShowing());
+        }
+    }
+
+    /** The mark of now on the open changes moves with the clock, as it does on every other grid. */
+    @Test
+    public void theOpenChangesFollowTheClock() throws Exception {
+        clock(10, 0);
+        publish(cut(30, 32), null);
+        try (var host = Robolectric.buildActivity(MainActivity.class).setup()) {
+            settle(host.get());
+            ChangeSheet.show(host.get(), home, Logic.changed(DAY + "|" + cut(30, 32) + "|" + cut(34, 36) + "|" + at(9, 50) + "|26", DAY, at(10, 0)));
+            Bitmap before = grid();
+            host.pause();
+            clock(14, 0);
+            host.resume();
+            settle(host.get());
+            assertFalse(before.sameAs(grid()));
+        }
+    }
+
+    private static Bitmap grid() {
+        View bar = find(sheet(), BarView.class, v -> true);
+        bar.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
+        bar.layout(0, 0, bar.getMeasuredWidth(), bar.getMeasuredHeight());
+        Bitmap out = Bitmap.createBitmap(bar.getWidth(), bar.getHeight(), Bitmap.Config.ARGB_8888);
+        bar.draw(new android.graphics.Canvas(out));
+        return out;
+    }
+
     // ---- widgets ------------------------------------------------------------------------
 
     private void widget(String place) {

@@ -74,6 +74,24 @@ final class Notices {
         top.addView(header, Base.fill());
 
         LinearLayout col = Ui.column(a);
+        fill(a, region, d, col);
+        android.app.Dialog dialog = BottomSheet.show(a, top, col, () -> { });
+        dialog.setCanceledOnTouchOutside(true);
+        close.setOnClickListener(v -> dialog.dismiss());
+        // words the oblenergo has taken back are not left on view
+        BottomSheet.follow(a, dialog, () -> {
+            Logic.Data now = Store.data(a, region);
+            return now == null || now.notice.isEmpty() ? "" : now.notice + Logic.noticeWhere(region, Logic.noticeTime(now), Sync.now());
+        }, () -> {
+            Logic.Data now = Store.data(a, region);
+            if (now == null || now.notice.isEmpty()) dialog.dismiss();
+            else fill(a, region, now, col);
+        });
+    }
+
+    private static void fill(Base a, String region, Logic.Data d, LinearLayout col) {
+        String source = Logic.noticeSource(region);
+        col.removeAllViews();
         col.addView(labels(a, d, region), labelsAt(a));
         TextView text = Ui.text(a, 15, Ui.body(a), a.pal.text);
         text.setLineSpacing(0, 1.15f);
@@ -90,10 +108,6 @@ final class Notices {
         note.setText("Текст наведено дослівно з сайту " + source + ". Район місця застосунок не визначає.");
         note.setPadding(Ui.dp(a, 6), Ui.dp(a, 12), Ui.dp(a, 6), 0);
         col.addView(note, Base.fill());
-
-        android.app.Dialog dialog = BottomSheet.show(a, top, col, () -> { });
-        dialog.setCanceledOnTouchOutside(true);
-        close.setOnClickListener(v -> dialog.dismiss());
     }
 
     /** The level as a chip, then the region and the time the text was on the site. */

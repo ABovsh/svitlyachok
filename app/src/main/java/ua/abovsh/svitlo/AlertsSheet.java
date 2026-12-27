@@ -324,6 +324,7 @@ final class AlertsSheet {
         change.accept(al);
         Prefs.setAlerts(a, place.id, al);
         Sync.apply(a.getApplicationContext());
+        a.followPanels();  // the next reminder is another one: remembered, so that its hour takes it away
         build();
     }
 }

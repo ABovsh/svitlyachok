@@ -92,7 +92,7 @@ public class MainActivity extends Base {
         Sync.onChanged(() -> runOnUiThread(() -> {
             if (loading) return;  // a running refresh draws once, when it ends
             onTick();
-            panel.run();
+            followPanels();
         }));
         if (Prefs.places(this).isEmpty()) {
             startActivity(new Intent(this, SetupActivity.class));
@@ -252,7 +252,7 @@ public class MainActivity extends Base {
                 if (isFinishing()) return;
                 if (!failed.isEmpty()) Toast.makeText(this, refreshError(failed), Toast.LENGTH_SHORT).show();
                 onTick();
-                panel.run();
+                followPanels();
             });
         }).start();
     }

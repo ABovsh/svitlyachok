@@ -579,7 +579,8 @@ public final class Logic {
 
     /** Whether every day ahead of this file is on the screen already, as it is or as it was. */
     static boolean sameDaysAhead(Data d, Data shown, LocalDate today) {
-        return shown != null && d.days.keySet().stream().filter(day -> day.isAfter(today)).allMatch(shown.days::containsKey);
+        return shown != null && d.days.keySet().stream().filter(day -> day.isAfter(today))
+                .allMatch(day -> !shown.days.getOrDefault(day, Collections.emptyMap()).isEmpty());
     }
 
     /** The same schedule before this day was known. */
@@ -1129,7 +1130,7 @@ public final class Logic {
     }
 
     private static final String TODAY_WORD = "сьогодні";
-    private static final String TOMORROW_WORD = "завтра";
+    static final String TOMORROW_WORD = "завтра";
     private static final String TOMORROW_SUFFIX = " " + TOMORROW_WORD;
 
     static String dayWord(long t, long now) {

@@ -136,6 +136,7 @@ final class DayIntervals {
             String placeLine = Base.placeWhere(place);
             where.setText(both ? fullDate + " · " + placeLine : placeLine);
             summary.setText(Logic.intervalsSummary(day, date));
+            summary.setTextColor(page.pal.dayTotal(day));
             rows(current, now, date.equals(today) ? Logic.carryOver(day, tomorrow) : null);
             change = Logic.nextIntervalChange(day, date, now);
         }

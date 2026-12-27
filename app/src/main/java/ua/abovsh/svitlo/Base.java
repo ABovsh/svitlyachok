@@ -23,16 +23,25 @@ abstract class Base extends Activity {
     Ui.Pal pal;
     ScrollView scroll;
     LinearLayout page;
-    /** An open panel that names what is true now: asked when the page is, see BottomSheet.follow. */
-    Runnable panel = () -> { };
+    /** Open panels that name what is true now, one over another: asked when the page is, see BottomSheet.follow. */
+    private final java.util.Map<android.app.Dialog, Runnable> panels = new java.util.LinkedHashMap<>();
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             onTick();
-            panel.run();
+            followPanels();
             handler.postDelayed(this, Logic.toNextMinute(System.currentTimeMillis()));
         }
     };
+
+    void follow(android.app.Dialog d, Runnable refresh) {
+        panels.keySet().removeIf(open -> !open.isShowing());
+        panels.put(d, refresh);
+    }
+
+    final void followPanels() {
+        for (Runnable refresh : new java.util.ArrayList<>(panels.values())) refresh.run();
+    }
 
     abstract void render();
 
@@ -99,7 +108,7 @@ abstract class Base extends Activity {
             return;
         }
         onTick();
-        panel.run();
+        followPanels();
         if (hasClock()) handler.postDelayed(tick, Logic.toNextMinute(System.currentTimeMillis()));
     }
 

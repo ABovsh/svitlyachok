@@ -26,8 +26,10 @@ import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowPausedLooper;
 
+@Config(sdk = 35, instrumentedPackages = "ua.abovsh.svitlo")
 public class AndroidSyncTest extends AndroidRegressionFixture {
     private static final String FIRST = "p1";
     private static final String SECOND = "p2";

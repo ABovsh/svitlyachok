@@ -77,7 +77,8 @@ final class HeroCard extends ViewGroup {
         currentClock = text(start[0], 27, clockFace(c, start[0]), pal.status(now.state));
         futureClock = text(next[1], 27, clockFace(c, next[1]), valueInk);
         currentSide = text(start[1], 13, Ui.bold(c), pal.muted);
-        futureSide = text(beside && !now.dayEnd ? next[2] : "", 13, Ui.bold(c), lit ? nextInk : pal.muted);
+        String gapEnds = now.currentGap && now.tomorrow ? Logic.TOMORROW_WORD : "";
+        futureSide = text(beside && !now.dayEnd ? next[2] : gapEnds, 13, Ui.bold(c), lit ? nextInk : pal.muted);
         elapsed = text(now.already, 13.5f, Ui.body(c), pal.muted);
         // "уже…" and "через…" read alike; a highlighted event keeps its own
         remaining = text(Logic.heroCountdown(now), 13.5f, lit ? Ui.bold(c) : Ui.body(c), lit ? nextInk : pal.muted);

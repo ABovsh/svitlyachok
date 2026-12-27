@@ -337,6 +337,7 @@ final class Sync {
             if (!reminder || silent) withdraw(c, id);
             return;
         }
+        if (!reminder && n.until > 0 && n.until <= now) return;  // the day ended while the source was asked
         channel = routed(c, channel);
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(MainActivity.EXTRA_PLACE, place);
@@ -498,10 +499,10 @@ final class Sync {
         for (android.service.notification.StatusBarNotification active : manager.getActiveNotifications()) {
             Notification shown = active.getNotification();
             LocalDate date = publicationDate(shown);
-            if (date == null || date.isAfter(today)) continue;
-            if (date.isBefore(today)) {
+            if (date == null) continue;
+            if (date.isBefore(today) || (date.isAfter(today) && takenBack(c, shown, date))) {
                 cancel(manager, active.getId());
-            } else if (Logic.SCHEDULE_TOMORROW.contentEquals(shown.extras.getCharSequence(Notification.EXTRA_TITLE, ""))
+            } else if (date.equals(today) && Logic.SCHEDULE_TOMORROW.contentEquals(shown.extras.getCharSequence(Notification.EXTRA_TITLE, ""))
                     && stillActive(manager, active.getId())) {
                 String title = Logic.datedPublication(date);
                 Notification.Builder update = Notification.Builder.recoverBuilder(c, shown)
@@ -517,6 +518,13 @@ final class Sync {
                 }
             }
         }
+    }
+
+    /** The source no longer has this day for the place of the notice: its hours are not to come. */
+    private static boolean takenBack(Context c, Notification shown, LocalDate date) {
+        Logic.Place p = Prefs.place(c, shown.extras.getString(NOTICE_PLACE, ""));
+        Logic.Data d = p == null ? null : Store.data(c, p.region);
+        return d != null && Logic.day(d, p.group, date) == null;
     }
 
     private static boolean hasPublication(Context c) {

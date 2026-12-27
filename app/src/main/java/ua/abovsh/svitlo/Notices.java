@@ -75,6 +75,7 @@ final class Notices {
 
         LinearLayout col = Ui.column(a);
         fill(a, region, d, col);
+        String[] words = {d.notice};
         android.app.Dialog dialog = BottomSheet.show(a, top, col, () -> { });
         dialog.setCanceledOnTouchOutside(true);
         close.setOnClickListener(v -> dialog.dismiss());
@@ -85,7 +86,13 @@ final class Notices {
         }, () -> {
             Logic.Data now = Store.data(a, region);
             if (now == null || now.notice.isEmpty()) dialog.dismiss();
-            else fill(a, region, now, col);
+            else if (now.notice.equals(words[0])) {  // checked again: a person may be copying the words
+                col.removeViewAt(0);
+                col.addView(labels(a, now, region), 0, labelsAt(a));
+            } else {
+                words[0] = now.notice;
+                fill(a, region, now, col);
+            }
         });
     }
 

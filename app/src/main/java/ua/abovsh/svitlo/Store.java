@@ -118,7 +118,10 @@ final class Store {
     private static void calm(Context c, String region, Logic.Data d, Logic.Data shown) {
         LocalDate today = Logic.today(Sync.now());
         String ahead = Logic.DRAFT_REGION.equals(region) ? Logic.daysAhead(d, today) : "";
-        if (ahead.isEmpty()) return;
+        if (ahead.isEmpty()) {  // taken back: when it returns, it is new again
+            if (state(c).contains(CALM + region)) state(c).edit().remove(CALM + region).apply();
+            return;
+        }
         long known = calmSince(c, region, d);
         long since = known;
         if (since == 0) since = d.updated > 0 ? d.updated : Sync.now();

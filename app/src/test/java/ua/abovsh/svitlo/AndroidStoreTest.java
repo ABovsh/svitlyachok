@@ -90,11 +90,14 @@ public class AndroidStoreTest extends AndroidRegressionFixture {
     }
 
     private int save(String body, long end) throws Exception {
-        // Enter at the real persistence boundary, without a network dependency.
+        return save(context, REGION, "https://example.org/schedule.json", body, end);
+    }
+
+    /** Enters at the real persistence boundary, without a network dependency. */
+    static int save(Context context, String region, String url, String body, long end) throws Exception {
         Method save = Store.class.getDeclaredMethod("save", Context.class, String.class, String.class,
                 String.class, String.class, long.class, Store.Request.class);
         save.setAccessible(true);
-        return (int) save.invoke(null, context, REGION, "https://example.org/schedule.json",
-                body, null, end, new Store.Request());
+        return (int) save.invoke(null, context, region, url, body, null, end, new Store.Request());
     }
 }

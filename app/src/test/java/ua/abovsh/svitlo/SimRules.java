@@ -182,8 +182,13 @@ final class SimRules {
 
     /** A draft becomes the schedule with time alone, and the app says so at its next wake, not at a step of the life. */
     private boolean ripened(Logic.Place place, Watch watch, Map<LocalDate, String> days, String why) {
-        LocalDate tomorrow = Logic.today(now()).plusDays(1);
-        boolean ripe = why.startsWith("step") && Logic.DRAFT_REGION.equals(place.region) && days.containsKey(tomorrow) && !watch.said.containsKey(tomorrow)
+        LocalDate today = Logic.today(now());
+        LocalDate tomorrow = today.plusDays(1);
+        // A draft can also become today's schedule at midnight while the phone sleeps.
+        boolean rolled = today.toString().equals(Prefs.held(phone.context, place.id))
+                && days.containsKey(today) && !watch.said.containsKey(today);
+        boolean ripe = why.startsWith("step") && Logic.DRAFT_REGION.equals(place.region)
+                && (rolled || days.containsKey(tomorrow) && !watch.said.containsKey(tomorrow))
                 && (watch.ripe == 0 || now() - watch.ripe < 3600);
         if (!ripe) watch.ripe = 0;
         else if (watch.ripe == 0) watch.ripe = now();
@@ -388,7 +393,11 @@ final class SimRules {
     private boolean cameWithMidnight(Logic.Place place, Watch watch, LocalDate date) {
         SimWorld.Page page = life.world.page(place.region, offline > 0 ? offline : now());
         long midnight = Logic.today(now()).atStartOfDay(Logic.KYIV).toEpochSecond();
-        return page != null && page.clear() && page.at() < midnight && date.isAfter(Logic.today(now())) && !watch.said.containsKey(date);
+        if (!date.isAfter(Logic.today(now())) || watch.said.containsKey(date)) return false;
+        // The site may already have withdrawn the announcement while the phone still shows it.
+        Logic.Data cached = Store.data(phone.context, place.region);
+        return page != null && page.clear() && page.at() < midnight
+                || cached != null && cached.none && cached.sourceTime < midnight;
     }
 
     /** What the notice in the shade says of a day must be what the app shows of it. */
@@ -677,7 +686,9 @@ final class SimRules {
         boolean works = offline == 0 && life.world.slow == 0 && life.world.confirmed(region) && now() - healthySince > HOUR;
         SimWorld.Page page = life.world.page(region, now());
         boolean refused = page != null && !page.clear() && !page.days().containsKey(Logic.today(now()));  // no file without today takes away the one shown, and that one is of an older hour
-        if (said && works && !refused) life.broke("STALE", "everything works since " + when(healthySince) + ", it says that nothing is renewed");
+        // Doze can defer the next check for hours even while the network is up.
+        boolean deferred = phone.doze && now() - Store.tried(phone.context, region) > Logic.STALE_S;
+        if (said && works && !refused && !deferred) life.broke("STALE", "everything works since " + when(healthySince) + ", it says that nothing is renewed");
         if (!said && silent > 0 && now() - silent > Logic.STALE_S + 2 * Logic.POLL_S && Store.data(phone.context, region) != null) life.broke("STALE", "nothing has come since " + when(silent) + ", and it does not say so");
         if (said && offline == 0 && healthySince > 0 && now() - healthySince > HOUR) screens.cause(region);
     }

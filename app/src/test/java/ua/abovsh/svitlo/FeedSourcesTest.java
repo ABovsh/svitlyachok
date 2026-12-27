@@ -474,19 +474,28 @@ public class FeedSourcesTest extends AndroidRegressionFixture {
         String[] urls = urls(TOWN);
         clock(at(0, 30));
         archive(urls[1], at(0, 27), at(0, 20), EVENING_CUT);
-        TAGGED.add(urls[0]);
-        REPLIES.put(urls[0], file(at(0, 0) - 3 * 3600, at(0, 0) - 4 * 3600, NOON_CUT, -1));
-        blind(urls[0], at(0, 25));
         fetch(TOWN);
         assertEquals(EVENING_CUT, slots(TOWN));
+
         REPLIES.remove(urls[1]);
-        for (int minutes = 45; minutes <= 5 * 60; minutes += 15) {
+        TAGGED.add(urls[0]);
+        REPLIES.put(urls[0], file(at(0, 0) - 3 * 3600, at(0, 0) - 4 * 3600, NOON_CUT, -1));
+        blind(urls[0], at(0, 40));
+        clock(at(0, 45));
+        fetch(TOWN);
+
+        SENT.clear();
+        for (int minutes = 60; minutes <= 5 * 60; minutes += 15) {
             clock(at(0, minutes));
-            blind(urls[0], at(0, minutes - 3));
             fetch(TOWN);
             assertEquals(EVENING_CUT, slots(TOWN));
         }
-        assertNotNull("nobody has seen the site since half past midnight", Store.stale(context, TOWN, Sync.now()));
+        assertTrue("the old primary file was confirmed by a 304", SENT.contains("same " + urls[0]));
+        Sources.Stale stale = Store.stale(context, TOWN, Sync.now());
+        assertNotNull("nobody has seen the site since half past midnight", stale);
+        List<Sources.Answer> answers = List.of(Store.answer(context, TOWN, 0), Store.answer(context, TOWN, 1));
+        String why = Sources.facts(stale, Logic.region(TOWN), Store.data(context, TOWN), answers, Store.tried(context, TOWN), Sync.now()).get(0)[1];
+        assertEquals("Сайт ДТЕК не віддає графік", why);
     }
 
     /** The first archive looks at the site only with a change: an empty answer from it is no look, and proves nothing. */

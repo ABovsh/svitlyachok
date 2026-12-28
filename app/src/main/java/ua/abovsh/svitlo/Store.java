@@ -266,16 +266,21 @@ final class Store {
         int best = FAILED;
         for (int i = 0; i < source.urls.length && !expired(request, end); i++) {
             if (i > 0 && best == FAILED && !request.allQueues && firstMayReturn(c, source)) return WAITS;
-            // Keep time for a backup even when the primary accepts a connection and goes silent.
-            long attemptEnd = i + 1 < source.urls.length
-                    ? RegionalFeed.officialEnd(SystemClock.elapsedRealtime(), end) : end;
-            int result = fetchFrom(c, source.id, source.urls[i], attemptEnd, request);
-            if (result == FAILED && !expired(request, end)) unheard(c, source.id, i);
+            int result = askSource(c, source, i, end, request);
             if (i == 0 && result == OLDER) stillBlind(c, source.id);
             best = better(best, result);
             if ((result == SAME || result == NEW) && Logic.settled(data(c, source.id), source, Sync.now())) return best;
         }
         return best;
+    }
+
+    private static int askSource(Context c, Logic.Region source, int index, long end, Request request) {
+        // Keep time for a backup even when the primary accepts a connection and goes silent.
+        long attemptEnd = index + 1 < source.urls.length
+                ? RegionalFeed.officialEnd(SystemClock.elapsedRealtime(), end) : end;
+        int result = fetchFrom(c, source.id, source.urls[index], attemptEnd, request);
+        if (result == FAILED && !expired(request, end)) unheard(c, source.id, index);
+        return result;
     }
 
     /**

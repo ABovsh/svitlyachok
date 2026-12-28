@@ -361,8 +361,11 @@ final class Sync {
         if (reminder) decorateReminder(b, place, n);
         b.setStyle(expanded(n));
         if (n.until > now) b.setTimeoutAfter((n.until - now) * 1000);
+        post(c, id, b.build());
+    }
+
+    private static void post(Context c, int id, Notification notice) {
         try {
-            Notification notice = b.build();
             if (isGroupChild(id, notice)) queued.put(id, new Child(id, notice, System.currentTimeMillis()));
             c.getSystemService(NotificationManager.class).notify(id, notice);
             updateNotificationGroup(c);

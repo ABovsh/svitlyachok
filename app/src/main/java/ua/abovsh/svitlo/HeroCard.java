@@ -85,14 +85,19 @@ final class HeroCard extends ViewGroup {
         bulb = new BulbView(c, pal); bulb.bare(); bulb.still(); bulb.set(now.state);
         bulb.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); addView(bulb, 0);  // under the words: its glow must not tint them
         setClipChildren(false);
-        int right = Logic.widgetRightState(now, next[1]);
-        int[] glow = new int[17];
-        for (int i = 0; i < glow.length; i++) glow[i] = Logic.widgetGlow(pal.soft(now.state), pal.soft(right), pal.card, .5f, i / 16f);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, glow);
-        bg.setCornerRadius(Ui.px(c, 18)); setBackground(bg);
+        setBackground(glow(now.state, Logic.widgetRightState(now, next[1])));
         wideRows = new TextView[][] {{label}, {currentTitle, futureTitle}, {currentClock, currentSide, futureClock, futureSide}, {elapsed, remaining}};
         narrowRows = new TextView[][] {{label}, {currentTitle}, {currentClock, currentSide}, {elapsed}, {futureTitle}, {futureClock, futureSide}, {remaining}};
         update(now);
+    }
+
+    /** The light of the state now on the left passing into the light of what comes. */
+    private GradientDrawable glow(int left, int right) {
+        int[] glow = new int[17];
+        for (int i = 0; i < glow.length; i++) glow[i] = Logic.widgetGlow(pal.soft(left), pal.soft(right), pal.card, .5f, i / 16f);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, glow);
+        bg.setCornerRadius(Ui.px(getContext(), 18));
+        return bg;
     }
 
     /** Room above the name beyond the compact card; the page gives it only from height left free. */

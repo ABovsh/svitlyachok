@@ -465,9 +465,7 @@ final class Store {
         if (RegionalFeed.IF.equals(region) && !RegionalFeed.API.equals(url) && !hasToday(candidate)) return FAILED;
         heard(c, region, url, candidate.sourceTime);
         boolean first = firstTwin(region, url);
-        if (first && candidate.sourceOk == state(c).getBoolean(BLIND + region, false)) {
-            state(c).edit().putBoolean(BLIND + region, !candidate.sourceOk).apply();
-        }
+        looked(c, region, first, candidate);
         Logic.Data previous = data(c, region);
         if (RegionalFeed.API.equals(url) && url.equals(saved(c, URL_OF + region))
                 && previous != null && candidate.days.equals(previous.days)) {
@@ -498,6 +496,13 @@ final class Store {
     private static boolean firstTwin(String region, String url) {
         Logic.Region source = Logic.region(region);
         return source != null && source.twins() && source.urls[0].equals(url);
+    }
+
+    /** What the first of two twins says about its own sight is kept, whatever becomes of its file. */
+    private static void looked(Context c, String region, boolean first, Logic.Data candidate) {
+        if (first && candidate.sourceOk == state(c).getBoolean(BLIND + region, false)) {
+            state(c).edit().putBoolean(BLIND + region, !candidate.sourceOk).apply();
+        }
     }
 
     /** The first of two twins, behind the other one, has looked at the site and seen it; the other one speaks after it. */

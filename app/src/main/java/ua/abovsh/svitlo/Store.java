@@ -266,7 +266,10 @@ final class Store {
         int best = FAILED;
         for (int i = 0; i < source.urls.length && !expired(request, end); i++) {
             if (i > 0 && best == FAILED && !request.allQueues && firstMayReturn(c, source)) return WAITS;
-            int result = fetchFrom(c, source.id, source.urls[i], end, request);
+            // Keep time for a backup even when the primary accepts a connection and goes silent.
+            long attemptEnd = i + 1 < source.urls.length
+                    ? RegionalFeed.officialEnd(SystemClock.elapsedRealtime(), end) : end;
+            int result = fetchFrom(c, source.id, source.urls[i], attemptEnd, request);
             if (result == FAILED && !expired(request, end)) unheard(c, source.id, i);
             if (i == 0 && result == OLDER) stillBlind(c, source.id);
             best = better(best, result);
@@ -308,7 +311,7 @@ final class Store {
     }
     private static int fetchFrom(Context c, String region, String url, long end, Request request) {
         if (!url.startsWith("https://")) return FAILED;
-        if (RegionalFeed.API.equals(url)) return official(c, RegionalFeed.officialEnd(SystemClock.elapsedRealtime(), end), request);
+        if (RegionalFeed.API.equals(url)) return official(c, end, request);
         return unchanged(c, region, url, end, request) ? SAME : download(c, region, url, end, request);
     }
 

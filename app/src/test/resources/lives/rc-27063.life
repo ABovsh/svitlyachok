@@ -1,0 +1,67 @@
+# PREMATURE: 26.10 20:18:02 a draft of 2026-10-27, posted at 26.10 18:28, is shown as the schedule
+start 2026-10-24
+0 00:01 publish kyiv_region GPV1.1 0 111111111100000000000000000000011111111111111111
+0 00:01 publish ivano_frankivsk GPV2.2 0 111111000000011111111000000001111111111111111111
+0 00:01 notice kyiv_region Екстрені відключення скасовано, діють графіки погодинних відключень.
+0 00:31 place work kyiv_region GPV1.1
+0 00:31 alerts work off:15 on:0 schedule
+0 00:31:14 place parents ivano_frankivsk GPV2.2
+0 00:31:14 alerts parents off:30 on:0
+0 00:32:35 widget 1 parents small
+0 04:00:33 stay alerts
+0 04:04:09 notice ivano_frankivsk Застосовано екстрені відключення.
+0 04:12:15 leave
+0 04:17:32 look
+0 05:53:07 look
+0 05:56:18 publish ivano_frankivsk GPV2.2 0 111111000000011111111110000001111111111111111111
+0 06:09:20 look
+0 11:01:11 allow off
+0 11:29:08 swipe parents schedule
+0 11:51:08 allow on
+0 11:52:59 look
+0 15:31:17 channel schedule off
+0 15:33:58 notice kyiv_region Застосовано екстрені відключення.
+0 15:38:26 channel schedule on
+0 15:47:25 look
+0 17:42 publish kyiv_region GPV1.1 1 111111111111111111111111111111111111111111111111
+0 18:28 publish kyiv_region GPV1.1 1 111111111111111111111111111111111111111111111111
+0 18:28 publish ivano_frankivsk GPV2.2 1 111110000001100000000111111100000000111111111111
+0 20:42:29 channel remind off
+0 21:37:33 channel remind on
+0 21:39:18 look
+0 23:48:24 slow 16
+0 23:48:54 swipe parents schedule
+0 23:59:27 slow 0
+1 00:59 doze on
+1 01:04:13 alerts work off:15 on:15
+1 01:24:24 doze off
+1 01:28:07 look
+1 02:02:01 archive ivano_frankivsk 0 blind
+1 02:44:31 archive ivano_frankivsk 0 works
+1 02:46:20 look
+1 05:33:24 archive ivano_frankivsk 0 still
+1 05:37:07 alerts parents off:15 on:15
+1 06:08:39 archive ivano_frankivsk 0 works
+1 06:14:32 look
+1 17:37 publish kyiv_region GPV1.1 1 111111111000111111111111111111111111111111111111
+1 18:22 publish kyiv_region GPV1.1 1 111111111000000000000001111111111111111111111111
+1 18:22 publish ivano_frankivsk GPV2.2 1 111100000111111111111111111111111111111111111111
+1 19:31:52 archive ivano_frankivsk 0 down
+1 19:45:14 archive ivano_frankivsk 0 works
+1 19:52:47 look
+1 23:49:22 net off
+2 00:20:02 net wifi
+2 00:24:36 look
+2 02:38:51 kill
+2 03:24:43 look
+2 04:10:07 remove parents
+2 11:18:22 during swipe work reminder
+2 11:18:22 publish kyiv_region GPV1.1 1 111100000011111111111111111111111111111111111111
+2 18:28 publish kyiv_region GPV1.1 1 100111111111111111111111111111111111111111111111
+2 18:54 publish kyiv_region GPV1.1 1 100111111111111111111111111111111111111111111111
+2 19:40:25 stay help
+2 19:42:41 publish kyiv_region GPV4.2 0 000000333300000111111111111111111111111111111111
+2 19:48:41 place guest1 kyiv_region GPV4.2
+2 19:48:41 alerts guest1 off:60 on:15 schedule
+2 20:18:02 leave
+end 3

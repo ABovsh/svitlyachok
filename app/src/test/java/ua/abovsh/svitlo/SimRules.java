@@ -42,9 +42,8 @@ final class SimRules {
         final Map<Long, Boolean> told = new HashMap<>();
         Map<LocalDate, String> said = new HashMap<>();
         final Map<LocalDate, String> printed = new HashMap<>();
-        /** The day ahead that is on the screen, and since when. */
+        /** The day ahead that is on this place's screen. */
         LocalDate ahead;
-        long aheadAt;
         /** Days shown and never told: those of the first look, and one that came with midnight, of an announcement made before. */
         final Set<LocalDate> silent = new HashSet<>();
         /** Every day as it was last known while it went on. */
@@ -70,6 +69,9 @@ final class SimRules {
     private final SimScreens screens;
     private final SimWords small;
     private final Map<String, Watch> watches = new TreeMap<>();
+    /** Whether any place already showed the Kyiv region's next day before this update. */
+    private LocalDate regionalAhead;
+    private long regionalAheadAt;
     /** A check every five minutes and a few by hand: with a good network nobody has to ask more often. */
     private static final long HURRY = 16;
     private static final long HOUR = 3600;
@@ -455,12 +457,18 @@ final class SimRules {
         boolean gone = life.world.day(place.region, place.group, tomorrow, now()) == null;
         Logic.Data data = Store.data(phone.context, place.region);
         boolean announced = data != null && data.none;  // «no outages» until further notice is no schedule of tomorrow, and it ends with the notice
+        SimWorld.Page page = life.world.page(place.region, now());
+        if (!tomorrow.equals(regionalAhead) || announced || page == null
+                || page.clear() || !page.days().containsKey(tomorrow)) regionalAhead = null;
+        if (regionalAhead == null && !gone && !announced && days.containsKey(tomorrow)) {
+            regionalAhead = tomorrow;
+            regionalAheadAt = now();
+        }
         if (gone || announced || !tomorrow.equals(watch.ahead)) watch.ahead = null;
         if (days.get(tomorrow) == null) {
             if (watch.ahead != null && phone.online() && !life.world.down()) life.broke("VANISHED", place.region + " " + tomorrow + " was shown, the site has it, and it is gone from the app");
         } else if (watch.ahead == null && !gone && !announced) {
             watch.ahead = tomorrow;
-            watch.aheadAt = now();
         }
     }
 
@@ -480,7 +488,7 @@ final class SimRules {
         for (int day = 0; day < ahead; day++) {
             LocalDate date = today.plusDays(day);
             String real = life.world.day(place.region, place.group, date, now());
-            if (day == 1 && days.get(date) != null) early(place.region, date, watch);
+            if (day == 1 && days.get(date) != null) early(place.region, date);
             boolean draft = day == 1 && Logic.DRAFT_REGION.equals(place.region) && days.get(date) == null;
             if (real == null || draft && now() - page.at() < 4 * 3600L) continue;
             if (!same(date, real, days.get(date))) {
@@ -490,9 +498,9 @@ final class SimRules {
     }
 
     /** Kyiv region posts tomorrow with its night alone first; for three hours it is a draft and nobody is shown it. */
-    private void early(String region, LocalDate day, Watch watch) {
+    private void early(String region, LocalDate day) {
         long since = life.world.since(region, day, now());
-        if (watch.aheadAt < since && day.equals(watch.ahead)) return;  // shown already: a change of it is no draft
+        if (regionalAheadAt < since && day.equals(regionalAhead)) return;  // shown already: a change of it is no draft
         LocalDate today = Logic.today(now());
         if (!Logic.DRAFT_REGION.equals(region) || now() - since > 3 * HOUR - 600 || life.world.daytime(region, day, now())) return;
         if (life.world.daytime(region, today, now()) && life.world.daytime(region, today, since)) life.broke("PREMATURE", "a draft of " + day + ", posted at " + when(since) + ", is shown as the schedule");

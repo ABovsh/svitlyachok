@@ -146,11 +146,16 @@ final class Sync {
         // in turn over one open connection: each new one costs more than the answer itself
         List<String> regions = new ArrayList<>(Prefs.regions(c));
         int next = 0;
+        boolean bounded = deadlineMs != Long.MAX_VALUE;
         boolean slow = false;
         while (next < regions.size() && !slow) {
             long from = android.os.SystemClock.elapsedRealtime();
-            take.accept(ask.apply(regions.get(next++)));
-            slow = android.os.SystemClock.elapsedRealtime() - from > SLOW_MS;
+            long started = System.currentTimeMillis();
+            // Keep a share of an alarm's short window for every region. A fast
+            // response leaves its unused time for the regions still to check.
+            long regionEnd = bounded ? started + (deadlineMs - started) / (regions.size() - next) : deadlineMs;
+            take.accept(fetchOne(c, regions.get(next++), always, regionEnd, request));
+            slow = !bounded && android.os.SystemClock.elapsedRealtime() - from > SLOW_MS;
         }
         if (next < regions.size()) together(regions.subList(next, regions.size()), ask, take);
         if (request.stopped) return regions;
